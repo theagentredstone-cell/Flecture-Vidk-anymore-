@@ -15,7 +15,9 @@ import { startStaticServer } from './serve.mjs';
 import { startMock } from './mock-live-server.mjs';
 import { rankLiveModels, candidateModels } from '../app/js/brain/models.js';
 import { buildSystemInstruction, CAPABILITIES } from '../app/js/persona.js';
-import { buildTools } from '../app/js/tools.js';
+import { buildTools, runTool } from '../app/js/tools.js';
+import { readErrandStatus, cleanMarkdown } from '../app/js/github/watcher.js';
+import { CLAUDE_WORKFLOW } from '../app/js/github/claude-workflow.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -54,13 +56,33 @@ check('ranks live models newest first, skipping non-chat ones',
 check('a chosen model is the only candidate', JSON.stringify(candidateModels({ chosen: 'x', working: 'y', discovered: ['z'] })) === '["x"]');
 check('auto tries the last working model first', candidateModels({ chosen: 'auto', working: 'y', discovered: ['z'] })[0] === 'y');
 const prompt = buildSystemInstruction(CAPABILITIES);
-check('persona says what he cannot do yet', /can't yet send Claude Code off on errands/.test(prompt));
+check('persona says what he cannot do yet', /can't yet upgrade your own code/.test(prompt));
 check('persona knows he can see through the camera', /see through the camera when they turn it on/.test(prompt) && /Seeing/.test(prompt));
 check('on a phone, persona says screen sharing needs a computer', /iPhones don't allow it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: false })));
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-check('satchel tools are remember and forget', JSON.stringify(toolNames(buildTools({ search: true }))) === '["remember","forget"]');
+const ALL_TOOLS = '["remember","forget","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand"]';
+check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false }))) === '["remember","forget"]');
+check('GitHub tools explain when GitHub is not connected',
+  /GitHub is not connected/.test((await runTool('github_overview', {}, { github: { connected: false } })).response.error));
+check("the repo's Claude workflow matches the one Fletcher installs",
+  readFileSync(new URL('../.github/workflows/claude.yml', import.meta.url), 'utf8') === CLAUDE_WORKFLOW);
+const t0s = Date.now();
+const iso = (ms) => new Date(ms).toISOString();
+check('errand waiting before Claude answers', readErrandStatus([], { sentAt: t0s }).status === 'waiting');
+check('errand stuck if nothing happens for minutes', readErrandStatus([], { sentAt: t0s - 10 * 60000 }).status === 'stuck');
+const working = [{ user: { login: 'claude[bot]' }, created_at: iso(t0s + 1000), body: '**Claude is working…** <img src="x.gif">\n- [ ] Read the code' }];
+check('errand working when Claude posts', readErrandStatus(working, { sentAt: t0s }).status === 'working');
+const finished = [{ user: { login: 'claude[bot]' }, created_at: iso(t0s + 1000), updated_at: iso(t0s + 60000),
+  body: "**Claude finished @fox's task in 1m** —— [View job](https://github.com/a/b/actions/runs/1) • [Create PR ➔](https://github.com/a/b/compare/main...claude/issue-3?quick_pull=1)\n\nAdded it.\n- [x] Add toggle" },
+{ user: { login: 'github-actions[bot]' }, created_at: iso(t0s + 61000), body: "Fletcher errand update: Claude's run finished with result: success." }];
+const fin = readErrandStatus(finished, { sentAt: t0s });
+check('errand done when Claude finishes', fin.status === 'done' && fin.prUrl === 'https://github.com/a/b/compare/main...claude/issue-3?quick_pull=1', JSON.stringify(fin));
+check('errand failed when the run fails', readErrandStatus([{ created_at: iso(t0s + 5000), body: "Fletcher errand update: Claude's run finished with result: failure." }], { sentAt: t0s }).status === 'failed');
+check('old comments from before the errand are ignored', readErrandStatus(finished, { sentAt: t0s + 10 * 60000 }).status !== 'done');
+check('comments become plain text', cleanMarkdown('**Hi** [docs](http://x) <img src=y>\n- [x] one\n- [ ] two') === 'Hi docs \n- done: one\n- to do: two');
 check('Google Search is added only when wanted',
   buildTools({ search: true }).some((t) => t.googleSearch) && !buildTools({ search: false }).some((t) => t.googleSearch));
 const withNotes = buildSystemInstruction(CAPABILITIES, { screenShare: false }, { now: new Date('2026-12-12T15:04:00'), notes: [{ text: 'Their name is Sam.' }] });
@@ -122,10 +144,76 @@ await context.addInitScript(() => {
     return c.captureStream(5);
   };
 });
+// A fake GitHub, so errands can be tested without touching real projects.
+const now0 = Date.now();
+const gh = {
+  repos: [
+    { full_name: 'fox-owner/fletcher', name: 'fletcher', description: 'Fletcher', pushed_at: iso(now0), archived: false },
+    { full_name: 'fox-owner/my-site', name: 'my-site', description: 'My website', pushed_at: iso(now0 - 86400000), archived: false },
+    { full_name: 'fox-owner/old-thing', name: 'old-thing', description: '', pushed_at: iso(now0 - 90 * 86400000), archived: false },
+  ],
+  workflows: { 'fox-owner/fletcher': ['pages.yml', 'claude.yml'], 'fox-owner/old-thing': [] },
+  pulls: { 'fox-owner/fletcher': [{ number: 5, title: 'Step 3: Fletcher can search and remember', user: { login: 'claude' }, html_url: 'https://github.com/fox-owner/fletcher/pull/5', updated_at: iso(now0), draft: false,
+    body: '## Summary\n- **Search:** Google Search with [sources](https://x).\n- **Satchel:** notes on the phone.' }] },
+  issues: [],
+  comments: {},
+  puts: [],
+  requests: [],
+};
+await context.route('https://api.github.com/**', async (route) => {
+  const req = route.request();
+  const u = new URL(req.url());
+  const p = u.pathname;
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE' };
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+  gh.requests.push(`${req.method()} ${p}`);
+  const reply = (status, body) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) });
+  if (req.headers().authorization !== 'Bearer gh-test-token') return reply(401, { message: 'Bad credentials' });
+  let m;
+  if (p === '/user') return reply(200, { login: 'fox-owner' });
+  if (p === '/user/repos') return reply(200, gh.repos);
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/\.github\/workflows$/))) {
+    const files = gh.workflows[m[1]];
+    return files ? reply(200, files.map((name) => ({ name }))) : reply(404, { message: 'Not Found' });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/)) && req.method() === 'PUT') {
+    const body = req.postDataJSON();
+    gh.puts.push({ repo: m[1], path: m[2], ...body });
+    gh.workflows[m[1]] = [...(gh.workflows[m[1]] || []), m[2].split('/').pop()];
+    return reply(201, { content: { path: m[2] } });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/pulls$/))) return reply(200, gh.pulls[m[1]] || []);
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/))) {
+    const pr = (gh.pulls[m[1]] || []).find((x) => x.number === Number(m[2]));
+    return pr ? reply(200, { ...pr, state: 'open', merged: false }) : reply(404, { message: 'Not Found' });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/issues$/)) && req.method() === 'POST') {
+    const body = req.postDataJSON();
+    const number = 10 + gh.issues.length;
+    gh.issues.push({ repo: m[1], number, ...body });
+    return reply(201, { number, html_url: `https://github.com/${m[1]}/issues/${number}` });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)\/comments$/))) {
+    const key = `${m[1]}#${m[2]}`;
+    if (req.method() === 'POST') {
+      const c = { user: { login: 'fox-owner' }, created_at: iso(Date.now()), body: req.postDataJSON().body };
+      (gh.comments[key] ||= []).push(c);
+      return reply(201, c);
+    }
+    return reply(200, gh.comments[key] || []);
+  }
+  return reply(404, { message: `fake GitHub has no ${p}` });
+});
 const page = await context.newPage();
+page.on('dialog', (d) => d.accept()); // "Add Claude to this repo?" and similar
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('console', (m) => {
+  if (m.type() !== 'error') return;
+  // The fake GitHub answers 401/404 on purpose (wrong token, no workflows folder).
+  if (/^Failed to load resource: .*\((Unauthorized|Not Found)\)$/.test(m.text()) && m.location().url.startsWith('https://api.github.com/')) return;
+  errors.push(m.text());
+});
 const untagged = [];
 page.on('request', (r) => {
   const u = new URL(r.url());
@@ -144,7 +232,7 @@ try {
   await page.click('#onboard-btn');
   await page.fill('#api-key', 'test-key-123');
   await shot(page, '02-settings');
-  await page.click('.sheet-head button');
+  await page.click('#settings .sheet-head button');
   check('key is saved on the device', await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).apiKey === 'test-key-123'));
   check('add-key card hides once a key is saved', !!(await waitFor(async () => !(await page.isVisible('#onboard')), 2000)));
 
@@ -158,7 +246,7 @@ try {
   check('asks for spoken replies', JSON.stringify(c1.setup.generationConfig.responseModalities) === '["AUDIO"]');
   check('sends the Fletcher persona', /You are Fletcher/.test(c1.setup.systemInstruction.parts[0].text));
   check('turns on context compression and transcripts', !!c1.setup.contextWindowCompression?.slidingWindow && !!c1.setup.inputAudioTranscription && !!c1.setup.outputAudioTranscription);
-  check('sends the satchel tools and Google Search', JSON.stringify(toolNames(c1.setup.tools || [])) === '["remember","forget"]' && c1.setup.tools.some((t) => t.googleSearch));
+  check('sends his tools and Google Search', JSON.stringify(toolNames(c1.setup.tools || [])) === ALL_TOOLS && c1.setup.tools.some((t) => t.googleSearch));
   check('says hi on wake', !!(await waitFor(() => c1.counts.text === 1)));
   check('remembers the model that worked', await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).workingModel) === 'gemini-2.5-flash-native-audio-latest');
 
@@ -308,6 +396,98 @@ try {
   await waitFor(async () => (await st()) === 'listening');
   await shot(page, '07-satchel-search');
 
+  // ---------- step 4: GitHub projects and Claude errands ----------
+  const cG = mock.latest();
+  r = await mock.callTool('github_overview', {});
+  check('without a GitHub token, he says to connect it', /GitHub is not connected/.test(r?.response?.error || ''));
+  check("doesn't call GitHub without a token", gh.requests.length === 0);
+
+  await page.click('#settings-btn');
+  await page.fill('#gh-token', 'wrong-token');
+  await page.click('#gh-connect');
+  check('a wrong GitHub token shows a clear message', !!(await waitFor(async () => /GitHub rejected the token/.test(await page.textContent('#gh-status')))));
+  await page.fill('#gh-token', 'gh-test-token');
+  await page.click('#gh-connect');
+  check('connects to GitHub', !!(await waitFor(async () => (await page.textContent('#gh-status')) === 'Connected as fox-owner. Fletcher can see 3 projects.')), await page.textContent('#gh-status'));
+  check('shows which projects are ready for Claude', (await page.textContent('#gh-repos li:has-text("fletcher") .ready')) === 'Claude ready'
+    && (await page.isVisible('#gh-repos li:has-text("my-site") button')));
+  await page.click('#gh-repos li:has-text("my-site") button');
+  check('"Add Claude" commits the workflow to that project', !!(await waitFor(() => gh.puts.length === 1)));
+  const put = gh.puts[0];
+  check('...the right file with the right contents', put.path === '.github/workflows/claude.yml'
+    && Buffer.from(put.content, 'base64').toString('utf8') === CLAUDE_WORKFLOW, put.path);
+  check('...and says what is left to do', !!(await waitFor(async () => /CLAUDE_CODE_OAUTH_TOKEN/.test(await page.textContent('#gh-status')))));
+  check('...and marks it ready', !!(await waitFor(async () => (await page.textContent('#gh-repos li:has-text("my-site")')).includes('Claude ready'))));
+  await shot(page, '09-github-settings');
+  await page.click('#settings .sheet-head button');
+
+  // Watching for pull requests (like the ones Claude Code makes).
+  await S(() => window.__fletcher.github.poll());
+  gh.pulls['fox-owner/fletcher'].push({ number: 6, title: 'Step 4: errands', user: { login: 'claude' }, html_url: 'https://github.com/fox-owner/fletcher/pull/6', updated_at: iso(Date.now()), draft: false, body: 'Errands.' });
+  await S(() => window.__fletcher.github.poll());
+  check('notices a new pull request', !!(await waitFor(async () => /New pull request in fletcher: "Step 4: errands" by claude/.test(await page.locator('#captions li.notice').last().textContent()))));
+  check('...and tells Fletcher', !!(await waitFor(() => cG.texts.some((t) => /^\(GitHub update: New pull request in fletcher/.test(t)))));
+  check('...and shows a badge on the errands button', (await page.textContent('#errands-badge')) === '1');
+
+  r = await mock.callTool('github_overview', {});
+  const fl = r?.response?.projects?.find((x) => x.project === 'fletcher');
+  check('overview lists projects and pull requests', fl?.ready_for_claude_errands === true && fl.open_pull_requests.length === 2, JSON.stringify(r?.response).slice(0, 200));
+  check('overview leaves out projects not touched in a month', !r.response.projects.some((x) => x.project === 'old-thing' && x.open_pull_requests.length));
+  r = await mock.callTool('read_pull_request', { project: 'Fletcher', number: 5 });
+  check('reads what the agent wrote in a pull request', /Summary/.test(r?.response?.description || '') && !/\*\*|\]\(/.test(r.response.description), r?.response?.description);
+
+  // Sending an errand: nothing goes out until the tap.
+  r = await mock.callTool('send_errand', { project: 'old-thing', task: 'Fix it' });
+  check("won't send errands to a project without Claude", /isn't set up for Claude/.test(r?.response?.error || ''));
+  r = await mock.callTool('send_errand', { project: 'my site', task: 'Add a dark mode toggle.' });
+  check('send_errand waits for a tap', r?.response?.status === 'waiting for them to tap Send');
+  check('shows the errand card', !!(await waitFor(() => page.isVisible('#confirm-card'))));
+  check("nothing is sent before the tap", gh.issues.length === 0);
+  check('card shows the project and task', (await page.textContent('#confirm-repo')) === 'Project: fox-owner/my-site' && (await page.inputValue('#confirm-text')) === 'Add a dark mode toggle.');
+  await shot(page, '10-errand-card');
+  await page.fill('#confirm-text', 'Add a dark mode toggle to the header.');
+  await page.click('#confirm-send');
+  check('tapping Send opens a GitHub issue for Claude', !!(await waitFor(() => gh.issues.length === 1)));
+  check('...mentioning @claude with the edited task', gh.issues[0].body.startsWith('@claude Add a dark mode toggle to the header.') && gh.issues[0].repo === 'fox-owner/my-site');
+  check('...and tells Fletcher it went', !!(await waitFor(() => cG.texts.some((t) => /^\(Errand sent to Claude in my-site/.test(t)))));
+  check('card goes away', !(await page.isVisible('#confirm-card')));
+  r = await mock.callTool('send_errand', { project: 'my-site', task: 'Delete everything.' });
+  await waitFor(() => page.isVisible('#confirm-card'));
+  await page.click('#confirm-cancel');
+  check('Cancel sends nothing', gh.issues.length === 1);
+  check('...and tells Fletcher it was cancelled', !!(await waitFor(() => cG.texts.some((t) => /^\(They cancelled the errand/.test(t)))));
+
+  // Claude works on it.
+  const ekey = 'fox-owner/my-site#10';
+  const sent = Date.now();
+  gh.comments[ekey] = [{ id: 1, user: { login: 'claude[bot]' }, created_at: iso(sent + 500), updated_at: iso(sent + 500), body: '**Claude is working…** <img src="spinner.gif">\n- [ ] Read the code' }];
+  await S(() => window.__fletcher.github.poll());
+  check('notices Claude started', !!(await waitFor(() => cG.texts.some((t) => /GitHub update: Claude started the errand "Add a dark mode toggle to the header\."/.test(t)))));
+  gh.comments[ekey] = [
+    { id: 1, user: { login: 'claude[bot]' }, created_at: iso(sent + 500), updated_at: iso(sent + 60000),
+      body: "**Claude finished @fox-owner's task in 1m 2s** —— [View job](https://github.com/fox-owner/my-site/actions/runs/1) • [Create PR ➔](https://github.com/fox-owner/my-site/compare/main...claude/issue-10?quick_pull=1)\n\nAdded a dark mode toggle to the header.\n- [x] Read the code\n- [x] Add the toggle" },
+    { id: 2, user: { login: 'github-actions[bot]' }, created_at: iso(sent + 61000), body: "Fletcher errand update: Claude's run finished with result: success." },
+  ];
+  await S(() => window.__fletcher.github.poll());
+  check('notices Claude finished, with a pull request ready', !!(await waitFor(() => cG.texts.some((t) => /Claude finished the errand .* A pull request is ready to open\./.test(t)))));
+  r = await mock.callTool('check_errands', {});
+  const last = r?.response?.errands?.at(-1);
+  check('check_errands says what Claude said', last?.status === 'done' && /Added a dark mode toggle/.test(last.claude_said) && /done: Add the toggle/.test(last.claude_said), JSON.stringify(last));
+
+  r = await mock.callTool('reply_to_errand', { errand: 'dark mode', message: 'Make it remember the choice.' });
+  check('reply waits for a tap', r?.response?.status === 'waiting for them to tap Send');
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check('reply card says so', (await page.textContent('#confirm-title')) === 'Send this reply to Claude?');
+  await page.click('#confirm-send');
+  check('reply posts an @claude comment on the errand', !!(await waitFor(() => (gh.comments[ekey] || []).some((c) => c.body === '@claude Make it remember the choice.'))));
+
+  await page.click('#errands-btn');
+  check('opening Errands clears the badge', !(await page.isVisible('#errands-badge')));
+  check('Errands lists the errand with a pull request link', !!(await waitFor(async () => (await page.locator('#errand-list li a:has-text("Create pull request")').count()) === 1)));
+  check('Errands lists open pull requests', (await page.locator('#pull-list li').count()) === 2);
+  await shot(page, '11-errands');
+  await page.click('#errands .sheet-head button');
+
   // End the conversation.
   const cEnd = mock.latest();
   await page.click('#wake-btn');
@@ -317,10 +497,16 @@ try {
   check('End turns the camera off', !(await S(() => window.__fletcher.session.vision.source)) && !(await page.isVisible('#viewer')));
   check('camera button is disabled while asleep', await page.isDisabled('#camera-btn'));
 
+  // News that arrives while he's asleep is passed on when he wakes up.
+  gh.pulls['fox-owner/my-site'] = [{ number: 11, title: 'Dark mode toggle', user: { login: 'claude' }, html_url: 'https://github.com/fox-owner/my-site/pull/11', updated_at: iso(Date.now()), draft: false, body: '' }];
+  await S(() => window.__fletcher.github.poll());
+
   // Next conversation: he should already know what's in the satchel.
   await page.click('#wake-btn');
   await waitFor(async () => ['listening', 'speaking'].includes(await st()));
   const cNext = mock.latest();
+  check('on waking, he hears the news from while he was asleep',
+    !!(await waitFor(() => cNext.texts.some((t) => /while they were away: .*New pull request in my-site: "Dark mode toggle"/.test(t)))), JSON.stringify(cNext.texts));
   check('a new conversation starts with the satchel notes', /  - Their name is Sam\./.test(cNext.setup.systemInstruction.parts[0].text));
   await page.click('#wake-btn');
 
@@ -331,7 +517,7 @@ try {
   await shot(page, '08-satchel-settings');
   await page.click('#satchel-list li button');
   check('tapping x removes a note', !!(await waitFor(async () => (await page.textContent('#satchel-list li')) === 'Empty. Ask Fletcher to remember something.')));
-  await page.click('.sheet-head button');
+  await page.click('#settings .sheet-head button');
 
   // A model that refuses Google Search: try again without it, and remember.
   mock.config.rejectSearch = true;
@@ -349,7 +535,7 @@ try {
   // Bad key.
   await page.click('#settings-btn');
   await page.fill('#api-key', 'bad-key');
-  await page.click('.sheet-head button');
+  await page.click('#settings .sheet-head button');
   await page.click('#wake-btn');
   check('a bad key shows a clear error', !!(await waitFor(async () => (await st()) === 'error')));
   const msg = await page.textContent('#message');

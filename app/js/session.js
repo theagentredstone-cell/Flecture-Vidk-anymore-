@@ -7,7 +7,8 @@
 //         | 'paused' (iOS took the mic or audio away; needs a tap) | 'error'
 // Events: 'state' {state, muted, message}, 'transcript' {who, text},
 //         'turnend' {interrupted}, 'vision' {source, facing},
-//         'notice' {text} (e.g. "Saved to satchel: ..."), 'sources' {sources}
+//         'notice' {text} (e.g. "Saved to satchel: ..."), 'sources' {sources},
+//         'confirm' {kind, title, repo, text, resolve(editedTextOrNull)}
 
 import { GeminiLiveBrain, INPUT_RATE, describeKind } from './brain/gemini-live.js';
 import { candidateModels, discoverLiveModels } from './brain/models.js';
@@ -27,8 +28,9 @@ const RECONNECT_DELAYS_MS = [0, 600, 1500, 3000, 6000];
 const FRAME_INTERVAL_MS = 1000; // one camera or screen snapshot per second
 
 export class FletcherSession extends EventTarget {
-  constructor({ endpoint, video } = {}) {
+  constructor({ endpoint, video, github } = {}) {
     super();
+    this.github = github || null; // GitHubWatcher: projects and Claude errands
     this.endpoint = endpoint || null; // dev-only override of Google's address
     this.ctx = null;
     this.mic = null;
@@ -48,6 +50,12 @@ export class FletcherSession extends EventTarget {
     this.lastVisionSource = null;
     this.vision = video ? new Vision({ video, log }) : null;
     this.vision?.addEventListener('ended', () => this.#onVisionEnded());
+    // GitHub news while he's awake: tell him so he can pass it on.
+    this.github?.addEventListener('update', () => {
+      if (!this.brain?.connected) return; // kept as unread until he wakes up
+      const news = this.github.takeUnread();
+      if (news.length) this.brain.sendText(`(GitHub update: ${news.join(' ')})`);
+    });
 
     document.addEventListener('visibilitychange', () => this.#onVisibility());
   }
@@ -213,7 +221,7 @@ export class FletcherSession extends EventTarget {
         { screenShare: Vision.screenShareSupported() },
         { now: new Date(), notes: loadNotes() },
       ),
-      tools: buildTools({ search: capabilities.webSearch }),
+      tools: buildTools({ search: capabilities.webSearch, github: true }),
       endpoint: this.endpoint,
       log,
     });
@@ -275,7 +283,14 @@ export class FletcherSession extends EventTarget {
       this.searchOn = search;
       updateSettings({ workingModel: model });
       this.#attach(brain);
-      if (greet) brain.sendText(WAKE_GREETING);
+      const news = this.github?.takeUnread() || [];
+      if (greet && news.length) {
+        brain.sendText(`(Fletcher just woke up. Say hi in one short sentence, then briefly pass on this news from while they were away: ${news.join(' ')})`);
+      } else if (greet) {
+        brain.sendText(WAKE_GREETING);
+      } else if (news.length) {
+        brain.sendText(`(GitHub update: ${news.join(' ')})`);
+      }
       if (this.vision?.source) this.#sendVisionNote(); // a new conversation doesn't know yet
       return;
     }
@@ -304,19 +319,22 @@ export class FletcherSession extends EventTarget {
       else this.#reconnect(`connection dropped (${e.detail.code})`);
     });
     brain.addEventListener('sources', (e) => this.#emit('sources', e.detail));
-    brain.addEventListener('toolcall', (e) => {
-      const responses = e.detail.calls.map((c) => {
+    brain.addEventListener('toolcall', async (e) => {
+      const ctx = this.#toolContext();
+      const responses = await Promise.all(e.detail.calls.map(async (c) => {
         let result;
         try {
-          result = runTool(c.name, c.args || {});
+          result = await runTool(c.name, c.args || {}, ctx);
         } catch (err) {
           result = { response: { error: err.message } };
         }
         log(`tool ${c.name}: ${JSON.stringify(result.response).slice(0, 120)}`);
         if (result.notice) this.#emit('notice', { text: result.notice });
         return { id: c.id, name: c.name, response: result.response };
-      });
-      brain.sendToolResponse(responses); // always answer, so Gemini never waits forever
+      }));
+      // Always answer, so Gemini never waits forever (unless this connection
+      // was replaced while the tools ran).
+      if (this.brain === brain) brain.sendToolResponse(responses);
     });
   }
 
@@ -441,6 +459,17 @@ export class FletcherSession extends EventTarget {
       this.#visionChanged({ silent: true });
     }
     allowScreenOff();
+  }
+
+  #toolContext() {
+    return {
+      github: this.github,
+      // Shows a Send/Cancel card; resolves to the (maybe edited) text, or null.
+      confirm: (card) => new Promise((resolve) => this.#emit('confirm', { ...card, resolve })),
+      // Tells Fletcher something later, e.g. once they tap Send.
+      note: (text) => { if (this.brain?.connected) this.brain.sendText(text); },
+      notice: (text) => this.#emit('notice', { text }),
+    };
   }
 
   // ---------- seeing ----------

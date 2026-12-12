@@ -324,6 +324,110 @@ body[data-captions="off"] .captions { visibility: hidden; }
 
 .captions li.sources a { color: var(--fox); margin-right: 10px; }
 
+/* ---------- errands ---------- */
+
+#errands-btn { position: relative; }
+
+.badge {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--fox);
+  color: #22140a;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 18px;
+}
+
+.badge[hidden] { display: none; }
+
+.confirm-card {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  z-index: 15;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--fox);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+.confirm-card[hidden] { display: none; }
+.confirm-title { margin: 0 0 2px; font-weight: 700; font-size: 17px; }
+.confirm-repo { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+
+.confirm-card textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 12px;
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.confirm-card .row { justify-content: flex-end; }
+
+.cards, .updates, .repo-list { list-style: none; margin: 0; padding: 0; }
+
+.cards li {
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.cards .card-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.cards .card-title { font-weight: 600; }
+.cards .card-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.cards .card-said { margin-top: 8px; font-size: 14px; white-space: pre-wrap; max-height: 9em; overflow: auto; }
+.cards .card-links { margin-top: 8px; display: flex; gap: 14px; font-size: 14px; }
+.cards .card-links a, .repo-list a { color: var(--fox); }
+.cards li.empty, .updates li.empty { background: none; border: 0; padding: 4px 0; color: var(--muted); }
+
+.chip {
+  flex-shrink: 0;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--bg-2);
+  color: var(--muted);
+}
+
+.chip.working { background: #3a3215; color: var(--warn); }
+.chip.done { background: #173a2e; color: var(--listen); }
+.chip.failed, .chip.stuck { background: #3d1d1b; color: #ffb4ae; }
+
+.updates li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+
+.repo-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.repo-list .ready { color: var(--listen); font-size: 13px; font-weight: 600; }
+.repo-list .btn { padding: 6px 10px; font-size: 13px; }
+
 /* ---------- satchel (settings) ---------- */
 
 .satchel { list-style: none; margin: 0; padding: 0; }

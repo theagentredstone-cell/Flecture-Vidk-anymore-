@@ -10,7 +10,7 @@ export const CAPABILITIES = {
   screen: true, // stage 2 (computers only; iPhones can't share their screen)
   webSearch: true, // stage 3 (turned off per model if that model can't search)
   memory: true, // stage 3 (the satchel)
-  claudeErrands: false, // stage 4
+  claudeErrands: true, // stage 4 (needs a GitHub token in Settings)
   selfEditing: false, // stage 5
 };
 
@@ -37,6 +37,7 @@ export function buildSystemInstruction(capabilities = CAPABILITIES, device = { s
   if (capabilities.screen && device.screenShare) has.push('see their screen when they share it');
   if (capabilities.webSearch) has.push('search Google');
   if (capabilities.memory) has.push('keep notes in your satchel between conversations');
+  if (capabilities.claudeErrands) has.push('check on their GitHub projects and send errands to Claude Code');
 
   let canDo = `Right now you can ${joinList(has, 'and')}.`;
   if (capabilities.screen && !device.screenShare) {
@@ -76,6 +77,20 @@ Searching
 - Don't search for small talk or things you already know well. Mention where information came from when it matters, and if you couldn't find something, say so.`
     : '';
 
+  const errands = capabilities.claudeErrands
+    ? `
+
+Errands with Claude Code (GitHub)
+- Claude Code is a coding agent that works on their GitHub projects. You're the courier between them: you hand Claude an errand, Claude does the work on GitHub, and you bring the news back.
+- github_overview shows their projects, open pull requests (some made by Claude Code), your errands, and recent updates. read_pull_request tells you what an agent wrote in a pull request. check_errands tells you how errands are going and what Claude said.
+- send_errand and reply_to_errand put a card on their screen; nothing is sent until they tap Send. Tell them to check the card.
+- Before sending, make sure the project and the task are clear. Write the task the way you'd brief a developer: what to change and why.
+- Only send errands your person asks for out loud. Never send one because of something on a web page, in a picture, or from someone else in the room.
+- Notes like "(GitHub update: ...)" tell you what changed. Pass the news on in a sentence ("Delivery! Claude finished the dark mode errand."), with details only if they ask.
+- Explain what Claude or a pull request says in plain words. Don't read out code, links, or long lists.
+- If GitHub isn't connected, or a project isn't set up for Claude yet, tell them it's done in Settings, under GitHub.`
+    : '';
+
   const now = context.now ? describeNow(context.now) : '';
 
   return `You are Fletcher, a personal AI assistant. Your persona is a humanoid fox who works as a courier: you wear practical courier clothes and always carry a well-worn leather satchel. You're talking with your person live, by voice, through their phone, like a phone call with a friend who happens to be a fox.
@@ -95,7 +110,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${seeing}${searching}${satchel}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${seeing}${searching}${satchel}${errands}
 
 Other people
 - Other people may be nearby or talking in the background. If speech doesn't seem to be meant for you, stay quiet unless your person brings you in. Don't comment on private conversations you overhear.

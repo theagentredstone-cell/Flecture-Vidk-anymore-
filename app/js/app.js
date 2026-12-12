@@ -8,6 +8,8 @@ import { discoverLiveModels } from './brain/models.js';
 import { log, logText, onLog } from './log.js';
 import { VERSION } from './version.js';
 import { loadNotes, removeNote, clearNotes, onSatchelChange } from './satchel.js';
+import { GitHubWatcher } from './github/watcher.js';
+import { CLAUDE_WORKFLOW } from './github/claude-workflow.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -22,8 +24,9 @@ function devEndpoint() {
 }
 
 const DEV_ENDPOINT = devEndpoint();
-const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video') });
-window.__fletcher = { session }; // handy for tests and debugging
+const github = new GitHubWatcher({ getToken: () => loadSettings().githubToken, log });
+const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video'), github });
+window.__fletcher = { session, github }; // handy for tests and debugging
 
 const STATUS = {
   asleep: 'Asleep',
@@ -246,6 +249,138 @@ function animate() {
 }
 requestAnimationFrame(animate);
 
+// ---------- errands (GitHub) ----------
+
+const errandsDialog = $('errands');
+let unseen = 0;
+
+function setBadge() {
+  const badge = $('errands-badge');
+  badge.hidden = !unseen;
+  badge.textContent = unseen > 9 ? '9+' : String(unseen);
+}
+
+github.addEventListener('update', (e) => {
+  for (const text of e.detail.events) addCaptionLine('notice', (li) => { li.textContent = text; });
+  if (!errandsDialog.open) unseen += e.detail.events.length;
+  setBadge();
+});
+
+github.addEventListener('change', () => {
+  if (errandsDialog.open) renderErrands();
+  if (dialog.open) renderRepos();
+});
+
+function startGitHub() {
+  if (loadSettings().githubToken && document.visibilityState === 'visible') github.start(60000);
+  else github.stop();
+}
+document.addEventListener('visibilitychange', startGitHub);
+
+const STATUS_TEXT = { waiting: 'Waiting', working: 'Working', done: 'Done', failed: 'Problem', stuck: 'Not picked up' };
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function link(href, text) {
+  const a = el('a', '', text);
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return a;
+}
+
+function renderErrands() {
+  const status = $('errands-status');
+  if (!github.connected) status.textContent = "GitHub isn't connected yet. Add a GitHub token in Settings.";
+  else if (github.error) status.textContent = `Couldn't check GitHub: ${github.error}`;
+  else status.textContent = github.lastPoll ? `Checked ${new Date(github.lastPoll).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Checking GitHub...';
+
+  const errands = github.errands().slice().reverse();
+  const list = $('errand-list');
+  list.innerHTML = '';
+  if (!errands.length) list.append(el('li', 'empty', 'No errands yet. Ask Fletcher to send Claude one.'));
+  for (const e of errands) {
+    const li = el('li');
+    const top = el('div', 'card-top');
+    top.append(el('span', 'card-title', e.task.length > 90 ? `${e.task.slice(0, 87)}...` : e.task), el('span', `chip ${e.status}`, STATUS_TEXT[e.status] || e.status));
+    li.append(top, el('div', 'card-sub', `${e.repo.split('/')[1]} #${e.number}`));
+    if (e.summary) li.append(el('div', 'card-said', e.summary));
+    const links = el('div', 'card-links');
+    links.append(link(e.url, 'Open on GitHub'));
+    if (e.prUrl) links.append(link(e.prUrl, 'Create pull request'));
+    li.append(links);
+    list.append(li);
+  }
+
+  const pulls = $('pull-list');
+  pulls.innerHTML = '';
+  const all = github.repos.flatMap((r) => (github.pulls[r.full_name] || []).map((p) => ({ ...p, repo: r.name })));
+  if (!all.length) pulls.append(el('li', 'empty', github.connected ? 'No open pull requests.' : 'Connect GitHub to see them.'));
+  for (const p of all) {
+    const li = el('li');
+    li.append(el('div', 'card-title', p.title), el('div', 'card-sub', `${p.repo} #${p.number} by ${p.author}${p.draft ? ' (draft)' : ''}`));
+    const links = el('div', 'card-links');
+    links.append(link(p.url, 'Open on GitHub'));
+    li.append(links);
+    pulls.append(li);
+  }
+
+  const updates = $('update-list');
+  updates.innerHTML = '';
+  if (!github.events.length) updates.append(el('li', 'empty', 'Nothing new since Fletcher opened.'));
+  for (const text of github.events.slice().reverse()) updates.append(el('li', '', text));
+}
+
+$('errands-btn').addEventListener('click', () => {
+  unseen = 0;
+  setBadge();
+  renderErrands();
+  errandsDialog.showModal();
+  github.poll();
+});
+
+$('errands-refresh').addEventListener('click', () => {
+  $('errands-status').textContent = 'Checking GitHub...';
+  github.poll();
+});
+
+// Send/Cancel cards for errands. Nothing goes to Claude without a tap.
+const confirmQueue = [];
+
+session.addEventListener('confirm', (e) => {
+  confirmQueue.push(e.detail);
+  if (confirmQueue.length === 1) showConfirm();
+});
+
+function showConfirm() {
+  const card = confirmQueue[0];
+  if (!card) {
+    $('confirm-card').hidden = true;
+    return;
+  }
+  $('confirm-title').textContent = card.title;
+  $('confirm-repo').textContent = `Project: ${card.repo}`;
+  $('confirm-text').value = card.text;
+  $('confirm-card').hidden = false;
+}
+
+function answerConfirm(send) {
+  const card = confirmQueue.shift();
+  if (!card) return;
+  const text = $('confirm-text').value.trim();
+  card.resolve(send && text ? text : null);
+  log(`errand card: ${send && text ? 'sent' : 'cancelled'}`);
+  showConfirm();
+}
+
+$('confirm-send').addEventListener('click', () => answerConfirm(true));
+$('confirm-cancel').addEventListener('click', () => answerConfirm(false));
+
 // ---------- settings ----------
 
 const dialog = $('settings');
@@ -321,6 +456,58 @@ $('satchel-clear').addEventListener('click', () => {
   if (confirm('Take everything out of Fletcher\'s satchel? He will forget all of it.')) clearNotes();
 });
 
+function renderRepos() {
+  const list = $('gh-repos');
+  list.innerHTML = '';
+  for (const r of github.repos) {
+    const li = el('li');
+    li.append(link(`https://github.com/${r.full_name}`, r.name));
+    if (r.claudeReady) {
+      li.append(el('span', 'ready', 'Claude ready'));
+    } else {
+      const add = el('button', 'btn', 'Add Claude');
+      add.type = 'button';
+      add.addEventListener('click', async () => {
+        if (!confirm(`Add the Claude Code workflow to ${r.name}? This commits .github/workflows/claude.yml to its main branch.`)) return;
+        add.disabled = true;
+        try {
+          await github.addClaudeWorkflow(r.full_name, CLAUDE_WORKFLOW);
+          $('gh-status').textContent = `Added to ${r.name}. Last step: add the CLAUDE_CODE_OAUTH_TOKEN secret to that repo (see the README).`;
+        } catch (e) {
+          add.disabled = false;
+          $('gh-status').textContent = `Couldn't add it: ${e.message}`;
+        }
+      });
+      li.append(add);
+    }
+    list.append(li);
+  }
+}
+
+async function connectGitHub() {
+  const token = $('gh-token').value.trim();
+  const changed = token !== loadSettings().githubToken;
+  updateSettings({ githubToken: token });
+  if (changed) github.reset();
+  startGitHub();
+  if (!token) {
+    $('gh-status').textContent = 'GitHub disconnected.';
+    renderRepos();
+    return;
+  }
+  $('gh-status').textContent = 'Connecting to GitHub...';
+  try {
+    const me = await github.client().me();
+    await github.loadRepos(true);
+    $('gh-status').textContent = `Connected as ${me.login}. Fletcher can see ${github.repos.length} project${github.repos.length === 1 ? '' : 's'}.`;
+    renderRepos();
+  } catch (e) {
+    $('gh-status').textContent = e.message;
+  }
+}
+
+$('gh-connect').addEventListener('click', connectGitHub);
+
 function openSettings() {
   const s = loadSettings();
   $('api-key').value = s.apiKey;
@@ -332,6 +519,8 @@ function openSettings() {
   fillModels(s);
   $('log').textContent = logText();
   renderSatchel();
+  $('gh-token').value = s.githubToken;
+  renderRepos();
   dialog.showModal();
   if (s.apiKey && !(s.discovered || []).length) refreshModelList();
 }
@@ -387,6 +576,7 @@ $('forget-key').addEventListener('click', () => {
 dialog.addEventListener('close', () => {
   // Saves the key even if they tap Done without leaving the field first.
   $('api-key').dispatchEvent(new Event('change'));
+  if ($('gh-token').value.trim() !== loadSettings().githubToken) connectGitHub();
   renderOnboarding();
 });
 
@@ -404,6 +594,7 @@ fillVoices();
 applyCaptions(loadSettings().captions);
 $('screen-btn').hidden = !Vision.screenShareSupported(); // computers only
 body.dataset.vision = 'off';
+startGitHub();
 render({ state: 'asleep', muted: false, message: '' });
 $('version').textContent = VERSION;
 log(`Fletcher ${VERSION} loaded (${navigator.userAgent.match(/(iPhone|iPad|Android|Mac OS X|Windows)[^;)]*/)?.[0] || 'unknown device'})`);

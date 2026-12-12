@@ -48,6 +48,14 @@ has the user-facing overview and the step-by-step roadmap.
   If a model refuses Google Search, it retries without search and remembers
   that in `settings.noSearch`. Satchel notes and the current date go into the
   system instruction each time he connects.
+- GitHub (`app/js/github/`): a fine-grained token in Settings. `watcher.js`
+  polls about once a minute while the app is visible (new or closed PRs,
+  errand status read from Claude's comment and the workflow's "Fletcher errand
+  update" comment). Errands are issues that start with `@claude`.
+  **`send_errand` and `reply_to_errand` must always wait for the on-screen
+  Send tap.** That stops other people in the room, web pages or pictures from
+  sending errands; never remove it. `.github/workflows/claude.yml` must equal
+  `CLAUDE_WORKFLOW` (a test checks this).
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).
@@ -57,6 +65,8 @@ has the user-facing overview and the step-by-step roadmap.
 - `npm install`, then `npm test`. It runs the real app in headless Chromium with
   a fake mic against `dev/mock-live-server.mjs`. Every check must pass before
   you push.
+- The test fakes GitHub with `context.route('https://api.github.com/**')`.
+  Never let tests touch real GitHub.
 - When you add protocol features (video frames, tool calls, and so on), teach
   the mock server the same messages and add checks to `dev/test-e2e.mjs`.
 - Playwright and Chromium come preinstalled in Claude Code cloud sessions. The

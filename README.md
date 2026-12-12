@@ -6,20 +6,21 @@ courier with a satchel: funny by default, serious when it matters.
 He runs as a web app on your phone. You talk, he answers out loud, and you can
 cut him off mid-sentence like a real conversation. Turn on the camera and he
 can see what you're looking at. He can search Google, and he keeps notes in his
-satchel so he remembers you next time. His voice comes from Google's Gemini
-Live API on the free tier.
+satchel so he remembers you next time. He keeps an eye on your GitHub projects
+and can send errands to Claude Code. His voice comes from Google's Gemini Live
+API on the free tier.
 
 **Open him here:** <https://theagentredstone-cell.github.io/Flecture-Vidk-anymore-/>
 
-## Status: step 3, searching and remembering
+## Status: step 4, errands
 
 | Step | What he can do | Status |
 | --- | --- | --- |
 | 1. Talk | Live voice chat you can interrupt, his personality, voice picker, mute, captions | **Done** |
 | 2. See | Phone camera (front and back), your computer screen | **Done** |
 | 3. Search and satchel | Google Search, memories saved on your phone | **Done** |
-| 4. Errands | Starts Claude Code jobs through GitHub, tells you when they're done | Next |
-| 5. Self-editing | Asks Claude Code to upgrade his own code; you approve each change | Planned |
+| 4. Errands | Watches your GitHub projects; sends Claude Code errands and tells you when they're done | **Done** |
+| 5. Self-editing | Asks Claude Code to upgrade his own code; you approve each change | Next |
 | 6. Group chats | Stays quiet when he's not being talked to, then learns who's who by voice | Planned |
 
 Later: MiniCPM-o running on your own PC instead of Gemini, a real iPhone app
@@ -62,6 +63,48 @@ Tips:
 - **Something wrong?** Open Settings, then Diagnostics, tap **Copy log**, and
   paste it to Claude.
 
+## Connecting GitHub (step 4)
+
+### Part A: let Fletcher watch your projects (on your phone)
+
+1. Open <https://github.com/settings/personal-access-tokens/new>. If the page
+   looks cramped, tap **aA** and choose **Request Desktop Website**.
+2. **Token name:** Fletcher. **Expiration:** pick any (90 days is fine).
+3. **Repository access:** All repositories, or only the ones Fletcher should
+   see.
+4. Under **Repository permissions**, set:
+   - **Issues:** Read and write (errands are GitHub issues)
+   - **Pull requests:** Read-only
+   - **Contents:** Read and write (only needed for "Add Claude")
+   - **Workflows:** Read and write (only needed for "Add Claude")
+5. Tap **Generate token** and copy it.
+6. In Fletcher, open Settings, paste it under **GitHub token**, and tap
+   **Connect**.
+
+Now Fletcher tells you when pull requests show up or close (including ones
+Claude Code makes), and he can read you what the agent wrote. The 📦 button
+shows everything.
+
+### Part B: let Claude do errands (once per project; needs a computer once)
+
+1. Install the Claude GitHub app on the project:
+   <https://github.com/apps/claude>.
+2. In Fletcher's Settings, under GitHub, tap **Add Claude** next to the
+   project.
+3. On a computer with Claude Code, run `claude setup-token`, sign in, and copy
+   the token it prints. It lasts a year and uses your Claude subscription.
+4. On GitHub, open the project, then Settings, then **Secrets and variables**,
+   then **Actions**, then **New repository secret**. Name it
+   `CLAUDE_CODE_OAUTH_TOKEN` and paste the token.
+
+Shortcut for a computer: inside Claude Code, run `/install-github-app`. It does
+steps 1, 3 and 4 for you.
+
+Then just ask: *"Fletcher, have Claude add a dark mode to my-site."* A card
+shows the errand, and **nothing is sent until you tap Send**, so nobody else in
+the room (and no web page) can send errands for you. Fletcher tells you when
+Claude starts and finishes, and what Claude said.
+
 ## Privacy
 
 - Your API key is saved only on your phone, and it's sent only to Google.
@@ -71,6 +114,8 @@ Tips:
   people know.
 - Satchel notes are saved only on your phone. They're sent to Google each time
   he wakes up, so he knows them during the conversation.
+- Your GitHub token is saved only on your phone and sent only to GitHub. The
+  errands list is saved on your phone too.
 - Nothing else is saved, apart from captions on the screen, which go away
   when you reload.
 
@@ -104,6 +149,8 @@ app/                     the web app (this is what gets hosted)
   js/vision.js           camera / screen share, preview, 1-per-second JPEG snapshots
   js/tools.js            his tools: Google Search, plus remember/forget for the satchel
   js/satchel.js          satchel notes (localStorage)
+  js/github/             GitHub client, the project/errand watcher, and the
+                         Claude Code workflow that "Add Claude" installs
   js/persona.js          Fletcher's personality and what he can do so far
 dev/
   serve.mjs              local web server (npm run dev)

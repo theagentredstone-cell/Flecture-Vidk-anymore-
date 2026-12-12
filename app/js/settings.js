@@ -13,6 +13,7 @@ export const DEFAULTS = {
   discovered: [], // live models Google listed for this key
   discoveredAt: 0,
   noSearch: {}, // models that refused Google Search: { modelId: true }
+  githubToken: '', // fine-grained personal access token, for projects and errands
 };
 
 // Voice names and Google's one-word descriptions of them.
