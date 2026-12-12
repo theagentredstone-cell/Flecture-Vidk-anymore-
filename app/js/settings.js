@@ -1,0 +1,53 @@
+// Settings saved on this device only (localStorage). The API key never leaves
+// the phone except to go straight to Google.
+
+const KEY = 'fletcher.settings.v1';
+
+export const DEFAULTS = {
+  apiKey: '',
+  voice: 'Puck',
+  model: 'auto', // 'auto' or a specific model id
+  captions: true,
+  greet: true,
+  workingModel: '', // last model that connected
+  discovered: [], // live models Google listed for this key
+  discoveredAt: 0,
+};
+
+// Voice names and Google's one-word descriptions of them.
+export const FEATURED_VOICES = [
+  ['Puck', 'Upbeat'],
+  ['Fenrir', 'Excitable'],
+  ['Sadachbia', 'Lively'],
+  ['Achird', 'Friendly'],
+  ['Zubenelgenubi', 'Casual'],
+  ['Charon', 'Informative'],
+];
+
+export const OTHER_VOICES = [
+  ['Achernar', 'Soft'], ['Algenib', 'Gravelly'], ['Algieba', 'Smooth'], ['Alnilam', 'Firm'],
+  ['Aoede', 'Breezy'], ['Autonoe', 'Bright'], ['Callirrhoe', 'Easy-going'], ['Despina', 'Smooth'],
+  ['Enceladus', 'Breathy'], ['Erinome', 'Clear'], ['Gacrux', 'Mature'], ['Iapetus', 'Clear'],
+  ['Kore', 'Firm'], ['Laomedeia', 'Upbeat'], ['Leda', 'Youthful'], ['Orus', 'Firm'],
+  ['Pulcherrima', 'Forward'], ['Rasalgethi', 'Informative'], ['Sadaltager', 'Knowledgeable'],
+  ['Schedar', 'Even'], ['Sulafat', 'Warm'], ['Umbriel', 'Easy-going'], ['Vindemiatrix', 'Gentle'],
+  ['Zephyr', 'Bright'],
+];
+
+export function loadSettings() {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+export function saveSettings(settings) {
+  localStorage.setItem(KEY, JSON.stringify(settings));
+}
+
+export function updateSettings(patch) {
+  const next = { ...loadSettings(), ...patch };
+  saveSettings(next);
+  return next;
+}

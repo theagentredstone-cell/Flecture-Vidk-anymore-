@@ -1,3 +1,94 @@
 # Fletcher
 
-A fox courier AI assistant you talk to out loud. Work in progress.
+Fletcher is a personal AI assistant you talk to out loud. He's a humanoid fox
+courier with a satchel: funny by default, serious when it matters.
+
+He runs as a web app on your phone. You talk, he answers out loud, and you can
+cut him off mid-sentence like a real conversation. His voice comes from
+Google's Gemini Live API on the free tier.
+
+## Status: step 1, talking
+
+| Step | What he can do | Status |
+| --- | --- | --- |
+| 1. Talk | Live voice chat you can interrupt, his personality, voice picker, mute, captions | **Done** |
+| 2. See | Phone camera (front and back), your computer screen | Next |
+| 3. Search and satchel | Google Search, memories saved on your phone | Planned |
+| 4. Errands | Starts Claude Code jobs through GitHub, tells you when they're done | Planned |
+| 5. Self-editing | Asks Claude Code to upgrade his own code; you approve each change | Planned |
+| 6. Group chats | Stays quiet when he's not being talked to, then learns who's who by voice | Planned |
+
+Later: MiniCPM-o running on your own PC instead of Gemini, a real iPhone app
+for always-on listening, and an animated avatar.
+
+## Using him on an iPhone
+
+1. Get a free Gemini API key at <https://aistudio.google.com/apikey>.
+2. Open Fletcher's web address in **Safari**.
+3. Tap **Add my key**, paste the key, and tap **Done**.
+4. Tap **Wake**, allow the microphone, and start talking.
+5. Optional: tap Share, then **Add to Home Screen**, so he opens like an app.
+
+Tips:
+
+- **Keep the screen on and Fletcher open.** iPhones cut off the mic when the
+  screen locks or you switch apps. If that happens, tap the screen to bring him
+  back.
+- **Headphones help.** Without them, he can sometimes hear himself.
+- **Mute** (the mic button) really turns the mic off. The iPhone's orange mic
+  dot goes away.
+- **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
+  Achird and Zubenelgenubi are worth a try too.
+- **Something wrong?** Open Settings, then Diagnostics, tap **Copy log**, and
+  paste it to Claude.
+
+## Privacy
+
+- Your API key is saved only on your phone, and it's sent only to Google.
+- On Gemini's free tier, Google may use what you send to improve its products,
+  and people at Google may review it. While Fletcher is awake he hears
+  everything around you, family included, so let people know.
+- Nothing is recorded or saved by Fletcher himself, apart from captions on the
+  screen, which go away when you reload.
+
+## Hosting (free)
+
+The app is the `app/` folder: plain HTML, CSS and JavaScript, with no build
+step. Any static host works. Two free options:
+
+- **Cloudflare Pages** (keeps this repo private): in the Cloudflare dashboard go
+  to Workers & Pages, choose Create, then Pages, then Connect to Git, and pick
+  this repo. Leave the build command empty and set the build output directory
+  to `app`. Every push redeploys, and every branch gets its own preview link.
+- **GitHub Pages** (the repo must be public on a free GitHub plan): publish
+  the `app/` folder with a GitHub Actions Pages workflow.
+
+The site needs HTTPS for the microphone to work. Both options provide it.
+
+## For developers
+
+```
+app/                     the web app (this is what gets hosted)
+  index.html, css/, icons/
+  js/app.js              screen, buttons, settings sheet
+  js/session.js          one conversation: mic, speaker, connection, reconnects
+  js/brain/gemini-live.js  Gemini Live WebSocket protocol
+  js/brain/models.js     finds the newest live model the key can use
+  js/audio/              mic capture (16 kHz PCM) and voice playback (24 kHz)
+  js/persona.js          Fletcher's personality and what he can do so far
+dev/
+  serve.mjs              local web server (npm run dev)
+  mock-live-server.mjs   fake Gemini Live server (npm run mock)
+  test-e2e.mjs           end-to-end test in headless Chromium (npm test)
+  make-icons.mjs         renders the app icons from app/icons/icon.svg
+```
+
+```
+npm install
+npm test          # all checks must pass
+npm run dev       # http://localhost:8080
+npm run mock      # then open http://localhost:8080/?ws=ws://localhost:8787
+```
+
+The `?ws=` override only works when the page is served from `localhost`, so a
+link can never send your key anywhere but Google.

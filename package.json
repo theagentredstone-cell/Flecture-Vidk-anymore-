@@ -1,0 +1,15 @@
+{
+  "name": "fletcher",
+  "private": true,
+  "type": "module",
+  "description": "Fletcher, a fox courier AI assistant. The app is plain HTML/CSS/JS in app/ with no build step.",
+  "scripts": {
+    "dev": "node dev/serve.mjs",
+    "mock": "node dev/mock-live-server.mjs",
+    "test": "node dev/test-e2e.mjs",
+    "icons": "node dev/make-icons.mjs"
+  },
+  "devDependencies": {
+    "ws": "^8.18.0"
+  }
+}

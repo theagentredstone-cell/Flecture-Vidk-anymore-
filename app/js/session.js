@@ -1,0 +1,384 @@
+// Runs one conversation with Fletcher: microphone in, voice out, and the live
+// connection to the voice brain. Handles picking a model, reconnecting when
+// Google rotates the connection, muting, and recovering after iOS pauses the
+// page.
+//
+// States: 'asleep' | 'waking' | 'listening' | 'speaking' | 'reconnecting'
+//         | 'paused' (iOS took the mic or audio away; needs a tap) | 'error'
+// Events: 'state' {state, muted, message}, 'transcript' {who, text},
+//         'turnend' {interrupted}
+
+import { GeminiLiveBrain, INPUT_RATE, describeKind } from './brain/gemini-live.js';
+import { candidateModels, discoverLiveModels } from './brain/models.js';
+import { Mic } from './audio/mic.js';
+import { Player } from './audio/player.js';
+import { buildSystemInstruction, WAKE_GREETING } from './persona.js';
+import { loadSettings, updateSettings } from './settings.js';
+import { keepScreenOn, allowScreenOff } from './wakelock.js';
+import { log } from './log.js';
+
+const DISCOVERY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_MODEL_TRIES = 6;
+const RECONNECT_DELAYS_MS = [0, 600, 1500, 3000, 6000];
+
+export class FletcherSession extends EventTarget {
+  constructor({ endpoint } = {}) {
+    super();
+    this.endpoint = endpoint || null; // dev-only override of Google's address
+    this.ctx = null;
+    this.mic = null;
+    this.player = null;
+    this.brain = null;
+    this.model = null;
+    this.handle = null; // session resumption handle from Gemini
+    this.muted = false;
+    this.state = 'asleep';
+    this.reconnecting = false;
+    this.reconnectAfterTurn = false;
+    this.goAwayTimer = null;
+
+    document.addEventListener('visibilitychange', () => this.#onVisibility());
+  }
+
+  // Call straight from a tap: iOS only allows audio to start inside one.
+  async wake() {
+    if (!['asleep', 'error'].includes(this.state)) return;
+    const settings = loadSettings();
+    if (!settings.apiKey) {
+      this.#setState('error', 'Add your Gemini API key in Settings first.');
+      return;
+    }
+
+    this.#ensureAudio();
+    this.ctx.resume().catch(() => {});
+    this.muted = false;
+    this.handle = null;
+    this.#setState('waking');
+    keepScreenOn();
+
+    try {
+      await this.mic.start();
+    } catch (e) {
+      log(`microphone error: ${e.name}: ${e.message}`);
+      this.#fail(
+        e.name === 'NotAllowedError'
+          ? 'Fletcher needs the microphone. Allow it in Safari (aA menu > Website Settings) and try again.'
+          : `Couldn't start the microphone: ${e.message}`,
+      );
+      return;
+    }
+
+    try {
+      await this.#connectFresh({ greet: settings.greet });
+    } catch (e) {
+      this.#fail(friendlyError(e));
+      return;
+    }
+    this.#refreshState();
+  }
+
+  sleep() {
+    this.#teardown();
+    this.#setState('asleep');
+    log('Fletcher went to sleep');
+  }
+
+  async setMuted(on) {
+    if (on === this.muted || ['asleep', 'error', 'waking'].includes(this.state)) return;
+    this.muted = on;
+    if (on) {
+      this.mic.stop();
+      this.brain?.endAudio();
+    } else {
+      try {
+        await this.mic.start();
+      } catch (e) {
+        this.muted = true;
+        log(`microphone error: ${e.message}`);
+      }
+    }
+    this.#refreshState();
+  }
+
+  // After iOS paused things (screen locked, app switched, phone call).
+  async resumeAfterPause() {
+    if (this.state !== 'paused') return;
+    this.ctx.resume().catch(() => {});
+    this.#setState('reconnecting', 'Coming back...');
+    try {
+      if (!this.muted) await this.mic.start();
+    } catch (e) {
+      this.#fail(`Couldn't restart the microphone: ${e.message}`);
+      return;
+    }
+    if (this.brain?.connected) this.#refreshState();
+    else await this.#reconnect('resume after pause');
+  }
+
+  levels() {
+    return {
+      mic: this.mic && !this.muted ? this.mic.level() : 0,
+      voice: this.player ? this.player.level() : 0,
+    };
+  }
+
+  #ensureAudio() {
+    if (!this.ctx) {
+      // iOS: make Safari treat this as a call (mic + speaker together).
+      if (navigator.audioSession) {
+        try { navigator.audioSession.type = 'play-and-record'; } catch { /* older Safari */ }
+      }
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new Ctx({ latencyHint: 'interactive' });
+      this.ctx.addEventListener('statechange', () => {
+        log(`audio ${this.ctx.state}`);
+        if (this.ctx.state === 'interrupted' && this.#isAwake()) this.#setState('paused');
+      });
+      this.player = new Player(this.ctx);
+      this.player.addEventListener('start', () => this.#refreshState());
+      this.player.addEventListener('idle', () => {
+        this.#refreshState();
+        if (this.reconnectAfterTurn) this.#reconnect('server asked us to move');
+      });
+      this.mic = new Mic(this.ctx, { targetRate: INPUT_RATE, log });
+      this.mic.addEventListener('chunk', (e) => {
+        if (!this.muted && this.brain?.connected) this.brain.sendAudio(e.detail.pcm);
+      });
+      this.mic.addEventListener('ended', () => {
+        if (this.#isAwake() && !this.muted) this.#setState('paused');
+      });
+    }
+  }
+
+  #makeBrain(settings) {
+    return new GeminiLiveBrain({
+      apiKey: settings.apiKey,
+      voice: settings.voice,
+      systemInstruction: buildSystemInstruction(),
+      endpoint: this.endpoint,
+      log,
+    });
+  }
+
+  // New conversation: find a model that works, newest first.
+  async #connectFresh({ greet }) {
+    const settings = loadSettings();
+    let discovered = settings.discovered || [];
+    const stale = Date.now() - (settings.discoveredAt || 0) > DISCOVERY_MAX_AGE_MS;
+    if (!this.endpoint && settings.model === 'auto' && (stale || !discovered.length)) {
+      try {
+        discovered = await discoverLiveModels(settings.apiKey);
+        updateSettings({ discovered, discoveredAt: Date.now() });
+        log(`Google lists ${discovered.length} live models: ${discovered.slice(0, 5).join(', ') || 'none'}`);
+      } catch (e) {
+        log(`couldn't list models: ${e.message}`);
+        if (e.status === 400 || e.status === 401 || e.status === 403) {
+          // Usually a bad key, but Google also answers 400 for things like
+          // "User location is not supported", so keep its own words.
+          const err = new Error(e.message);
+          err.kind = /api.?key|credential|unauthenticated/i.test(e.message) ? 'auth' : 'unknown';
+          throw err;
+        }
+      }
+    }
+
+    const candidates = candidateModels({
+      chosen: settings.model,
+      working: settings.workingModel,
+      discovered,
+    }).slice(0, MAX_MODEL_TRIES);
+
+    let lastErr = null;
+    for (const model of candidates) {
+      this.#setState('waking', `Trying ${model}...`);
+      const brain = this.#makeBrain(settings);
+      try {
+        await brain.connect(model);
+      } catch (e) {
+        lastErr = e;
+        log(`${model} failed (${e.kind}): ${e.message}`);
+        if (['auth', 'quota', 'network'].includes(e.kind)) break;
+        continue;
+      }
+      log(`connected with ${model}`);
+      this.model = model;
+      updateSettings({ workingModel: model });
+      this.#attach(brain);
+      if (greet) brain.sendText(WAKE_GREETING);
+      return;
+    }
+    if (lastErr?.kind === 'model' && settings.model !== 'auto') {
+      lastErr.message = `${settings.model} didn't work. Try setting the model back to Auto. (${lastErr.message})`;
+    }
+    throw lastErr || new Error('No live voice model worked.');
+  }
+
+  #attach(brain) {
+    this.brain = brain;
+    brain.addEventListener('audio', (e) => this.player.enqueue(e.detail.pcm, e.detail.rate));
+    brain.addEventListener('interrupted', () => {
+      this.player.flush();
+      this.#emit('turnend', { interrupted: true });
+    });
+    brain.addEventListener('transcript', (e) => this.#emit('transcript', e.detail));
+    brain.addEventListener('turncomplete', () => this.#emit('turnend', { interrupted: false }));
+    brain.addEventListener('resumehandle', (e) => { this.handle = e.detail.handle; });
+    brain.addEventListener('goaway', (e) => this.#onGoAway(e.detail.timeLeft));
+    brain.addEventListener('closed', (e) => {
+      if (this.brain !== brain) return;
+      const { kind, reason } = e.detail;
+      if (kind === 'auth' || kind === 'quota') this.#fail(friendlyError({ kind, message: reason }));
+      else if (this.state === 'paused') log('connection dropped while paused; will reconnect on tap');
+      else this.#reconnect(`connection dropped (${e.detail.code})`);
+    });
+    brain.addEventListener('toolcall', (e) => {
+      // No tools yet (stage 3+). Answer anyway so Gemini never waits forever.
+      brain.sendToolResponse(e.detail.calls.map((c) => ({
+        id: c.id, name: c.name, response: { error: 'That tool is not available yet.' },
+      })));
+    });
+  }
+
+  // Google ends each connection after a while and warns first. Finish the
+  // current sentence if he's talking, then hop to a new connection.
+  #onGoAway(timeLeft) {
+    const secs = parseFloat(String(timeLeft || '').replace('s', '')) || 10;
+    log(`Google will close this connection in ${secs}s`);
+    if (this.state === 'paused') return; // resumeAfterPause reconnects
+    if (!this.player.talking) {
+      this.#reconnect('server asked us to move');
+      return;
+    }
+    this.reconnectAfterTurn = true;
+    clearTimeout(this.goAwayTimer);
+    this.goAwayTimer = setTimeout(() => this.#reconnect('server asked us to move'), Math.max(1, secs - 3) * 1000);
+  }
+
+  async #reconnect(why) {
+    if (this.reconnecting || !this.#isAwake()) return;
+    if (this.state === 'paused' && !why.startsWith('resume')) return; // waits for the tap
+    this.reconnecting = true;
+    this.reconnectAfterTurn = false;
+    clearTimeout(this.goAwayTimer);
+    log(`reconnecting: ${why}`);
+    this.#setState('reconnecting');
+    const old = this.brain;
+    this.brain = null;
+    old?.close();
+
+    const settings = loadSettings();
+    let resumeFailures = 0;
+    for (const delay of RECONNECT_DELAYS_MS) {
+      if (delay) await sleep(delay);
+      if (!this.#isAwake()) break;
+      const brain = this.#makeBrain(settings);
+      try {
+        await brain.connect(this.model, { resumeHandle: this.handle || undefined });
+      } catch (e) {
+        log(`reconnect failed (${e.kind}): ${e.message}`);
+        if (e.kind === 'auth' || e.kind === 'quota') {
+          this.reconnecting = false;
+          this.#fail(friendlyError(e));
+          return;
+        }
+        if (e.kind === 'model') break;
+        // A handle can expire; after two misses start a fresh conversation.
+        if (this.handle && ++resumeFailures >= 2) {
+          log('dropping the old conversation and starting fresh');
+          this.handle = null;
+        }
+        continue;
+      }
+      this.#attach(brain);
+      this.reconnecting = false;
+      log(this.handle ? 'reconnected (same conversation)' : 'reconnected (new conversation)');
+      this.#refreshState();
+      return;
+    }
+
+    // The model itself stopped working: run the full model search again.
+    if (this.#isAwake()) {
+      try {
+        this.handle = null;
+        await this.#connectFresh({ greet: false });
+        this.reconnecting = false;
+        this.#refreshState();
+        return;
+      } catch (e) {
+        this.reconnecting = false;
+        this.#fail(friendlyError(e));
+        return;
+      }
+    }
+    this.reconnecting = false;
+  }
+
+  #onVisibility() {
+    if (!this.#isAwake()) return;
+    if (document.visibilityState === 'hidden') {
+      log('page hidden (iOS may pause the mic)');
+      return;
+    }
+    log('page visible again');
+    const audioOk = this.ctx?.state === 'running';
+    const micOk = this.muted || this.mic?.live;
+    if (!audioOk || !micOk) this.#setState('paused');
+    else if (!this.brain?.connected && !this.reconnecting) this.#reconnect('page came back');
+  }
+
+  #isAwake() {
+    return !['asleep', 'error'].includes(this.state);
+  }
+
+  #refreshState() {
+    if (!this.#isAwake() || this.reconnecting || this.state === 'paused') {
+      this.#emitState();
+      return;
+    }
+    if (!this.brain?.connected) return;
+    this.#setState(this.player.talking ? 'speaking' : 'listening');
+  }
+
+  #fail(message) {
+    log(`error: ${message}`);
+    this.#teardown();
+    this.#setState('error', message);
+  }
+
+  #teardown() {
+    clearTimeout(this.goAwayTimer);
+    this.reconnectAfterTurn = false;
+    const brain = this.brain;
+    this.brain = null;
+    brain?.close();
+    this.mic?.stop();
+    this.player?.flush();
+    allowScreenOff();
+  }
+
+  #setState(state, message = '') {
+    this.state = state;
+    this.#emitState(message);
+  }
+
+  #emitState(message = '') {
+    this.#emit('state', { state: this.state, muted: this.muted, message });
+  }
+
+  #emit(type, detail) {
+    this.dispatchEvent(new CustomEvent(type, { detail }));
+  }
+}
+
+function friendlyError(e) {
+  const detail = e?.message && e.message !== describeKind(e.kind) ? ` (${e.message})` : '';
+  switch (e?.kind) {
+    case 'auth': return `Google didn't accept your API key. Check it in Settings.${detail}`;
+    case 'quota': return `Gemini's free-tier limit is used up for now. Try again in a bit.${detail}`;
+    default: return e?.message || describeKind(e?.kind);
+  }
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
