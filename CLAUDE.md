@@ -1,0 +1,55 @@
+# Fletcher: notes for Claude
+
+Fletcher is a voice-first personal assistant (a humanoid fox courier with a
+satchel) that runs as a web app on the owner's iPhone 13 in Safari. README.md
+has the user-facing overview and the step-by-step roadmap.
+
+## Hard constraints
+
+- **Free only.** Gemini API free tier for the voice brain; free static hosting.
+  Don't add paid services, and don't call the Claude/Anthropic API from the app.
+  Fletcher manages Claude Code through GitHub (the claude-code-action on the
+  owner's subscription) in step 4; he doesn't embed Claude.
+- **No build step.** `app/` is plain HTML, CSS and ES modules, served as is.
+  No frameworks, bundlers or CDN imports.
+- **iOS Safari is the target.** Audio must start inside a tap handler
+  (`session.wake()` creates and resumes the AudioContext before its first
+  `await`). The mic dies when the screen locks or the app is backgrounded; the
+  app shows the 'paused' state and recovers on tap. Web pages can't share the
+  iPhone screen. Inputs need `font-size: 16px` or iOS zooms in.
+- **The API key lives only in localStorage** and goes only to Google. Never log
+  it, commit it, or send it anywhere else. The `?ws=` dev override is honored
+  only on localhost; keep it that way.
+
+## Architecture
+
+- `app/js/session.js` owns one conversation: mic -> brain -> speaker, model
+  fallback, goAway/resumption reconnects, mute, and iOS pause recovery.
+- `app/js/brain/gemini-live.js` is the only file that speaks the Gemini Live
+  protocol. It's built to be swappable (MiniCPM-o on the owner's PC later):
+  keep its methods and events (documented at the top of the file) stable.
+- Google renames and retires live models often. `brain/models.js` lists live
+  models for the key (`bidiGenerateContent`) and ranks them; don't hard-code a
+  single model.
+- `app/js/persona.js` is Fletcher's system instruction. When a step adds an
+  ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
+  lacks (or denies ones he has).
+
+## Testing
+
+- `npm install`, then `npm test`. It runs the real app in headless Chromium with
+  a fake mic against `dev/mock-live-server.mjs`. Every check must pass before
+  you push.
+- When you add protocol features (video frames, tool calls, and so on), teach
+  the mock server the same messages and add checks to `dev/test-e2e.mjs`.
+- Playwright and Chromium come preinstalled in Claude Code cloud sessions. The
+  dev scripts load them with `createRequire`. Don't add Playwright to
+  package.json.
+- The voice itself can only be tested on the phone. Say what still needs a
+  real-device check.
+
+## Style
+
+- Plain, readable code with short comments explaining why. The owner isn't a
+  professional developer, so prefer clarity to cleverness.
+- User-facing text: friendly, short, no jargon.

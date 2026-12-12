@@ -1,0 +1,258 @@
+// The screen: buttons, status, captions, and the settings sheet.
+// The conversation itself lives in session.js.
+
+import { FletcherSession } from './session.js';
+import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './settings.js';
+import { discoverLiveModels } from './brain/models.js';
+import { log, logText, onLog } from './log.js';
+
+const $ = (id) => document.getElementById(id);
+const body = document.body;
+
+// Dev only: ?ws=ws://localhost:8787 points Fletcher at the local mock server
+// (dev/mock-live-server.mjs). It's honored only when the page itself is served
+// from this computer, so a link can never send your key anywhere but Google.
+function devEndpoint() {
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const ws = new URLSearchParams(location.search).get('ws');
+  return local && ws ? ws : null;
+}
+
+const DEV_ENDPOINT = devEndpoint();
+const session = new FletcherSession({ endpoint: DEV_ENDPOINT });
+window.__fletcher = { session }; // handy for tests and debugging
+
+const STATUS = {
+  asleep: 'Asleep',
+  waking: 'Waking up...',
+  listening: 'Listening',
+  speaking: 'Talking',
+  reconnecting: 'Reconnecting...',
+  paused: 'On hold',
+  error: 'Something went wrong',
+};
+
+const HINTS = {
+  asleep: 'Tap <strong>Wake</strong> to start talking.',
+  waking: 'Waking Fletcher up...',
+  listening: "He's listening. Just talk.",
+  speaking: 'Talk over him anytime to cut in.',
+  reconnecting: 'Hang on, reconnecting...',
+  paused: '',
+};
+
+// ---------- state ----------
+
+function render({ state, muted, message }) {
+  body.dataset.state = state;
+  body.dataset.muted = String(muted);
+  $('status-text').textContent = state === 'listening' && muted ? 'Mic off' : STATUS[state] || state;
+
+  const awake = !['asleep', 'error'].includes(state);
+  const wake = $('wake-btn');
+  wake.textContent = awake ? 'End' : 'Wake';
+  wake.classList.toggle('end', awake);
+  wake.setAttribute('aria-label', awake ? 'End conversation' : 'Wake Fletcher');
+
+  const mute = $('mute-btn');
+  mute.disabled = !awake || state === 'waking';
+  mute.setAttribute('aria-pressed', String(muted));
+  mute.setAttribute('aria-label', muted ? 'Turn microphone on' : 'Mute microphone');
+
+  const msg = $('message');
+  if (message) msg.textContent = message;
+  else if (state === 'listening' && muted) msg.textContent = 'Mic is off. Tap the mic button to turn it back on.';
+  else msg.innerHTML = HINTS[state] ?? '';
+
+  $('paused').hidden = state !== 'paused';
+  renderOnboarding();
+}
+
+function renderOnboarding() {
+  const asleep = ['asleep', 'error'].includes(session.state);
+  $('onboard').hidden = !(asleep && !loadSettings().apiKey);
+}
+
+session.addEventListener('state', (e) => render(e.detail));
+
+// ---------- captions ----------
+
+const captions = $('captions');
+let current = { user: null, fletcher: null };
+
+session.addEventListener('transcript', (e) => {
+  const { who, text } = e.detail;
+  let li = current[who];
+  if (!li) {
+    li = document.createElement('li');
+    li.className = who;
+    captions.append(li);
+    current[who] = li;
+    while (captions.children.length > 40) captions.firstElementChild.remove();
+  }
+  li.textContent = (li.textContent + text).replace(/^\s+/, '');
+  captions.scrollTop = captions.scrollHeight;
+});
+
+session.addEventListener('turnend', (e) => {
+  if (e.detail.interrupted && current.fletcher) current.fletcher.classList.add('cut');
+  current = { user: null, fletcher: null };
+});
+
+function applyCaptions(on) {
+  body.dataset.captions = on ? 'on' : 'off';
+  $('cc-btn').setAttribute('aria-pressed', String(on));
+}
+
+// ---------- controls ----------
+
+$('wake-btn').addEventListener('click', () => {
+  if (['asleep', 'error'].includes(session.state)) session.wake();
+  else session.sleep();
+});
+
+$('mute-btn').addEventListener('click', () => session.setMuted(!session.muted));
+
+$('cc-btn').addEventListener('click', () => {
+  const on = !loadSettings().captions;
+  updateSettings({ captions: on });
+  applyCaptions(on);
+});
+
+$('paused').addEventListener('click', () => session.resumeAfterPause());
+
+// The ring and head move with whoever is talking.
+let level = 0;
+function animate() {
+  const { mic, voice } = session.levels();
+  const target = session.state === 'speaking' ? voice : session.state === 'listening' ? mic : 0;
+  level = level * 0.7 + target * 0.3;
+  body.style.setProperty('--level', level.toFixed(3));
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+// ---------- settings ----------
+
+const dialog = $('settings');
+
+function fillVoices() {
+  const select = $('voice');
+  const group = (label, voices) => {
+    const g = document.createElement('optgroup');
+    g.label = label;
+    for (const [name, desc] of voices) g.append(new Option(`${name} (${desc})`, name));
+    select.append(g);
+  };
+  group('Good fits for Fletcher', FEATURED_VOICES);
+  group('All other voices', OTHER_VOICES);
+}
+
+function fillModels(settings) {
+  const select = $('model');
+  select.innerHTML = '';
+  select.append(new Option('Auto (recommended)', 'auto'));
+  const ids = new Set(settings.discovered || []);
+  if (settings.model !== 'auto') ids.add(settings.model);
+  for (const id of ids) select.append(new Option(id === settings.workingModel ? `${id} (last used)` : id, id));
+  select.value = settings.model;
+}
+
+async function refreshModelList() {
+  const settings = loadSettings();
+  if (!settings.apiKey || DEV_ENDPOINT) return; // the mock server has no model list
+  const hint = $('model-hint');
+  hint.textContent = 'Asking Google which live models your key can use...';
+  try {
+    const discovered = await discoverLiveModels(settings.apiKey);
+    fillModels(updateSettings({ discovered, discoveredAt: Date.now() }));
+    hint.textContent = discovered.length
+      ? `Google lists ${discovered.length} live model${discovered.length === 1 ? '' : 's'}. Auto picks the newest one that works.`
+      : "Google didn't list any live models for this key. Auto will try a few known ones.";
+  } catch (e) {
+    hint.textContent = `Couldn't get the model list: ${e.message}`;
+  }
+}
+
+function openSettings() {
+  const s = loadSettings();
+  $('api-key').value = s.apiKey;
+  $('api-key').type = 'password';
+  $('show-key').textContent = 'Show';
+  $('voice').value = s.voice;
+  $('opt-captions').checked = s.captions;
+  $('opt-greet').checked = s.greet;
+  fillModels(s);
+  $('log').textContent = logText();
+  dialog.showModal();
+  if (s.apiKey && !(s.discovered || []).length) refreshModelList();
+}
+
+$('settings-btn').addEventListener('click', openSettings);
+$('onboard-btn').addEventListener('click', () => {
+  openSettings();
+  $('api-key').focus();
+});
+
+$('api-key').addEventListener('change', (e) => {
+  const apiKey = e.target.value.trim();
+  if (apiKey === loadSettings().apiKey) return;
+  // A new key may see different models, so forget the old list.
+  updateSettings({ apiKey, discovered: [], discoveredAt: 0, workingModel: '' });
+  log(apiKey ? 'API key saved' : 'API key cleared');
+  if (apiKey) refreshModelList();
+});
+
+$('show-key').addEventListener('click', () => {
+  const input = $('api-key');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  $('show-key').textContent = show ? 'Hide' : 'Show';
+});
+
+$('voice').addEventListener('change', (e) => updateSettings({ voice: e.target.value }));
+$('model').addEventListener('change', (e) => updateSettings({ model: e.target.value }));
+$('opt-captions').addEventListener('change', (e) => {
+  updateSettings({ captions: e.target.checked });
+  applyCaptions(e.target.checked);
+});
+$('opt-greet').addEventListener('change', (e) => updateSettings({ greet: e.target.checked }));
+
+$('copy-log').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(logText());
+    $('copy-log').textContent = 'Copied!';
+  } catch {
+    $('copy-log').textContent = "Couldn't copy";
+  }
+  setTimeout(() => { $('copy-log').textContent = 'Copy log'; }, 1500);
+});
+
+$('forget-key').addEventListener('click', () => {
+  if (!confirm('Remove your Gemini API key from this phone?')) return;
+  updateSettings({ apiKey: '', discovered: [], discoveredAt: 0, workingModel: '' });
+  $('api-key').value = '';
+  session.sleep();
+  log('API key removed');
+});
+
+dialog.addEventListener('close', () => {
+  // Saves the key even if they tap Done without leaving the field first.
+  $('api-key').dispatchEvent(new Event('change'));
+  renderOnboarding();
+});
+
+onLog((line) => {
+  if (dialog.open) {
+    const pre = $('log');
+    pre.textContent += (pre.textContent ? '\n' : '') + line;
+    pre.scrollTop = pre.scrollHeight;
+  }
+});
+
+// ---------- start ----------
+
+fillVoices();
+applyCaptions(loadSettings().captions);
+render({ state: 'asleep', muted: false, message: '' });
+log(`Fletcher loaded (${navigator.userAgent.match(/(iPhone|iPad|Android|Mac OS X|Windows)[^;)]*/)?.[0] || 'unknown device'})`);
