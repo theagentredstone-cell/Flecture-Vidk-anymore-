@@ -6,13 +6,14 @@
 // States: 'asleep' | 'waking' | 'listening' | 'speaking' | 'reconnecting'
 //         | 'paused' (iOS took the mic or audio away; needs a tap) | 'error'
 // Events: 'state' {state, muted, message}, 'transcript' {who, text},
-//         'turnend' {interrupted}
+//         'turnend' {interrupted}, 'vision' {source, facing}
 
 import { GeminiLiveBrain, INPUT_RATE, describeKind } from './brain/gemini-live.js';
 import { candidateModels, discoverLiveModels } from './brain/models.js';
 import { Mic } from './audio/mic.js';
 import { Player } from './audio/player.js';
-import { buildSystemInstruction, WAKE_GREETING } from './persona.js';
+import { Vision } from './vision.js';
+import { buildSystemInstruction, CAPABILITIES, WAKE_GREETING } from './persona.js';
 import { loadSettings, updateSettings } from './settings.js';
 import { keepScreenOn, allowScreenOff } from './wakelock.js';
 import { log } from './log.js';
@@ -20,9 +21,10 @@ import { log } from './log.js';
 const DISCOVERY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_MODEL_TRIES = 6;
 const RECONNECT_DELAYS_MS = [0, 600, 1500, 3000, 6000];
+const FRAME_INTERVAL_MS = 1000; // one camera or screen snapshot per second
 
 export class FletcherSession extends EventTarget {
-  constructor({ endpoint } = {}) {
+  constructor({ endpoint, video } = {}) {
     super();
     this.endpoint = endpoint || null; // dev-only override of Google's address
     this.ctx = null;
@@ -36,6 +38,12 @@ export class FletcherSession extends EventTarget {
     this.reconnecting = false;
     this.reconnectAfterTurn = false;
     this.goAwayTimer = null;
+    this.frameTimer = null;
+    this.visionStarting = false; // iOS can drop the mic while a camera starts
+    this.resumeVision = null; // camera to bring back after an iOS pause
+    this.lastVisionSource = null;
+    this.vision = video ? new Vision({ video, log }) : null;
+    this.vision?.addEventListener('ended', () => this.#onVisionEnded());
 
     document.addEventListener('visibilitychange', () => this.#onVisibility());
   }
@@ -113,6 +121,46 @@ export class FletcherSession extends EventTarget {
     }
     if (this.brain?.connected) this.#refreshState();
     else await this.#reconnect('resume after pause');
+    const back = this.resumeVision;
+    this.resumeVision = null;
+    if (back && this.#isAwake()) {
+      try {
+        await this.setVision('camera', { facing: back.facing });
+      } catch (e) {
+        log(`couldn't bring the camera back: ${e.message}`);
+        this.#sendVisionNote(); // so he knows he can't see anymore
+      }
+    }
+  }
+
+  // source: 'camera' | 'screen' | null (off). Call from a tap. Throws if the
+  // camera or screen share can't start (for example, permission denied).
+  async setVision(source, { facing } = {}) {
+    if (!this.vision || !this.#isAwake() || this.state === 'waking') return;
+    if (!source) {
+      if (this.vision.source) {
+        this.vision.stop();
+        this.#visionChanged();
+      }
+      return;
+    }
+    this.visionStarting = true;
+    try {
+      if (source === 'camera') await this.vision.startCamera(facing || this.vision.facing);
+      else await this.vision.startScreen();
+    } finally {
+      this.visionStarting = false;
+    }
+    if (!this.muted && this.mic && !this.mic.live) {
+      log('microphone dropped while the camera started; restarting it');
+      try { await this.mic.start(); } catch (e) { log(`microphone error: ${e.message}`); }
+    }
+    this.#visionChanged();
+  }
+
+  async flipCamera() {
+    if (this.vision?.source !== 'camera') return;
+    await this.setVision('camera', { facing: this.vision.facing === 'user' ? 'environment' : 'user' });
   }
 
   levels() {
@@ -145,6 +193,7 @@ export class FletcherSession extends EventTarget {
         if (!this.muted && this.brain?.connected) this.brain.sendAudio(e.detail.pcm);
       });
       this.mic.addEventListener('ended', () => {
+        if (this.visionStarting) return; // setVision restarts the mic
         if (this.#isAwake() && !this.muted) this.#setState('paused');
       });
     }
@@ -154,7 +203,7 @@ export class FletcherSession extends EventTarget {
     return new GeminiLiveBrain({
       apiKey: settings.apiKey,
       voice: settings.voice,
-      systemInstruction: buildSystemInstruction(),
+      systemInstruction: buildSystemInstruction(CAPABILITIES, { screenShare: Vision.screenShareSupported() }),
       endpoint: this.endpoint,
       log,
     });
@@ -205,6 +254,7 @@ export class FletcherSession extends EventTarget {
       updateSettings({ workingModel: model });
       this.#attach(brain);
       if (greet) brain.sendText(WAKE_GREETING);
+      if (this.vision?.source) this.#sendVisionNote(); // a new conversation doesn't know yet
       return;
     }
     if (lastErr?.kind === 'model' && settings.model !== 'auto') {
@@ -292,6 +342,7 @@ export class FletcherSession extends EventTarget {
       this.#attach(brain);
       this.reconnecting = false;
       log(this.handle ? 'reconnected (same conversation)' : 'reconnected (new conversation)');
+      if (!this.handle && this.vision?.source) this.#sendVisionNote();
       this.#refreshState();
       return;
     }
@@ -353,7 +404,69 @@ export class FletcherSession extends EventTarget {
     brain?.close();
     this.mic?.stop();
     this.player?.flush();
+    this.resumeVision = null;
+    if (this.vision?.source) {
+      this.vision.stop();
+      this.#visionChanged({ silent: true });
+    }
     allowScreenOff();
+  }
+
+  // ---------- seeing ----------
+
+  // Tells the brain the camera or screen changed (sending a first snapshot
+  // before the note, so he can react to it), updates the screen, and starts
+  // or stops the once-a-second snapshots.
+  async #visionChanged({ silent = false } = {}) {
+    const v = this.vision;
+    this.#emit('vision', { source: v.source, facing: v.facing });
+    clearInterval(this.frameTimer);
+    this.frameTimer = null;
+    if (v.source) this.frameTimer = setInterval(() => this.#sendFrame(), FRAME_INTERVAL_MS);
+    if (!silent && this.brain?.connected) {
+      if (v.source) {
+        for (let i = 0; i < 15 && !this.#sendFrame(); i++) await sleep(100);
+      }
+      this.#sendVisionNote();
+    }
+    this.lastVisionSource = v.source;
+  }
+
+  #sendFrame() {
+    if (!this.vision?.source || !this.brain?.connected) return false;
+    if (!['listening', 'speaking'].includes(this.state)) return false;
+    const frame = this.vision.captureFrame();
+    if (!frame) return false;
+    this.brain.sendVideo(frame.data);
+    return true;
+  }
+
+  #sendVisionNote() {
+    const v = this.vision;
+    let note;
+    if (v.source === 'camera') {
+      note = v.facing === 'user'
+        ? '(Camera on: front camera, pointed at them.)'
+        : '(Camera on: back camera, pointed at what they are looking at.)';
+    } else if (v.source === 'screen') {
+      note = '(Screen sharing on: you can now see their screen.)';
+    } else {
+      note = this.lastVisionSource === 'screen'
+        ? '(Screen sharing off. You can no longer see anything.)'
+        : '(Camera off. You can no longer see anything.)';
+    }
+    this.brain?.sendText(note);
+  }
+
+  // The camera or screen share stopped without the app asking: iOS
+  // backgrounding, or the browser's own "Stop sharing" button.
+  #onVisionEnded() {
+    const was = { source: this.vision.source, facing: this.vision.facing };
+    this.vision.stop();
+    if (this.visionStarting) return;
+    const away = document.visibilityState === 'hidden' || this.state === 'paused';
+    if (away && was.source === 'camera') this.resumeVision = was;
+    this.#visionChanged({ silent: away });
   }
 
   #setState(state, message = '') {

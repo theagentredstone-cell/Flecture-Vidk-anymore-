@@ -71,6 +71,11 @@ button { font: inherit; color: inherit; }
 
 .icon-btn:active { background: var(--bg-2); }
 
+.top-actions { display: flex; align-items: center; gap: 4px; }
+
+.icon-btn.cc { font-weight: 800; font-size: 13px; letter-spacing: 0.5px; }
+.icon-btn.cc[aria-pressed="true"] { color: var(--text); }
+
 .status {
   align-self: center;
   display: inline-flex;
@@ -190,6 +195,69 @@ body[data-state="error"] .message { color: #ffb4ae; }
 .card h2 { margin: 0 0 6px; font-size: 19px; }
 .card p { margin: 0 0 14px; color: var(--muted); }
 
+/* ---------- what he sees ---------- */
+
+.viewer {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  height: 42dvh;
+  margin-top: 6px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #000;
+  border: 2px solid var(--state-color);
+  flex-shrink: 0;
+}
+
+.viewer[hidden] { display: none; }
+
+/* contain, not cover: the preview shows exactly what Fletcher gets */
+.viewer video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.viewer.mirror video { transform: scaleX(-1); }
+
+.seeing-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.seeing-badge::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--stop);
+  vertical-align: 1px;
+}
+
+.icon-btn.flip {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+
+.icon-btn.flip[hidden] { display: none; }
+
+/* With the camera on, Fletcher shrinks to a little avatar under the picture. */
+body[data-vision="on"] .emblem-wrap {
+  width: 84px;
+  margin-top: -42px;
+  z-index: 1;
+}
+
+body[data-vision="on"] .emblem-wrap .ring { border-width: 2px; background: var(--bg); }
+body[data-vision="on"] .message { margin-top: 6px; }
+
 /* ---------- captions ---------- */
 
 .captions {
@@ -276,6 +344,10 @@ body[data-captions="off"] .captions { visibility: hidden; }
 }
 
 .round:active { transform: scale(0.96); }
+
+#camera-btn[aria-pressed="true"],
+#screen-btn[aria-pressed="true"] { color: #22140a; background: var(--listen); border-color: transparent; }
+#screen-btn[hidden] { display: none; }
 
 #mute-btn .slash { display: none; }
 #mute-btn[aria-pressed="true"] { color: #fff; background: var(--stop); border-color: transparent; }

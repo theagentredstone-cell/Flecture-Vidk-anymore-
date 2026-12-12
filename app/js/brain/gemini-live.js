@@ -6,8 +6,8 @@
 // home PC) can replace this file later as long as it keeps the same methods
 // and events.
 //
-// Methods: connect(model, opts), sendAudio(pcm16), endAudio(), sendText(text),
-//          sendToolResponse(responses), close()
+// Methods: connect(model, opts), sendAudio(pcm16), endAudio(), sendVideo(jpegBase64),
+//          sendText(text), sendToolResponse(responses), close()
 // Events:  'audio' {pcm, rate}, 'interrupted', 'turncomplete',
 //          'transcript' {who: 'user' | 'fletcher', text}, 'toolcall' {calls},
 //          'resumehandle' {handle}, 'goaway' {timeLeft},
@@ -115,6 +115,11 @@ export class GeminiLiveBrain extends EventTarget {
   // Tells Gemini the mic was turned off, so it doesn't wait for more speech.
   endAudio() {
     this.#send({ realtimeInput: { audioStreamEnd: true } });
+  }
+
+  // One camera or screen snapshot (base64 JPEG). About one per second is plenty.
+  sendVideo(jpegBase64) {
+    this.#send({ realtimeInput: { video: { data: jpegBase64, mimeType: 'image/jpeg' } } });
   }
 
   sendText(text) {

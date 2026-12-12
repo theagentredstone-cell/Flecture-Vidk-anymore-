@@ -50,7 +50,11 @@ check('ranks live models newest first, skipping non-chat ones',
 check('a chosen model is the only candidate', JSON.stringify(candidateModels({ chosen: 'x', working: 'y', discovered: ['z'] })) === '["x"]');
 check('auto tries the last working model first', candidateModels({ chosen: 'auto', working: 'y', discovered: ['z'] })[0] === 'y');
 const prompt = buildSystemInstruction(CAPABILITIES);
-check('persona says what he cannot do yet', /can't yet see through the phone's camera/.test(prompt));
+check('persona says what he cannot do yet', /can't yet search the web/.test(prompt));
+check('persona knows he can see through the camera', /see through the camera when they turn it on/.test(prompt) && /Seeing/.test(prompt));
+check('on a phone, persona says screen sharing needs a computer', /iPhones don't allow it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: false })));
+check('on a computer, persona says he can see a shared screen',
+  /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 check('persona drops the limits once everything is on',
   !/can't yet/.test(buildSystemInstruction(Object.fromEntries(Object.keys(CAPABILITIES).map((k) => [k, true])))));
 
@@ -67,7 +71,22 @@ mock.config.badKeys.add('bad-key');
 const browser = await chromium.launch({
   args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
 });
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, permissions: ['microphone'] });
+const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, permissions: ['microphone', 'camera'] });
+// Headless Chromium can't really share a screen, so fake one: a 1920x1080
+// canvas that changes color.
+await context.addInitScript(() => {
+  navigator.mediaDevices.getDisplayMedia = async () => {
+    const c = document.createElement('canvas');
+    c.width = 1920;
+    c.height = 1080;
+    const g = c.getContext('2d');
+    let n = 0;
+    const paint = () => { g.fillStyle = `hsl(${(n++ * 20) % 360} 60% 50%)`; g.fillRect(0, 0, c.width, c.height); };
+    paint();
+    setInterval(paint, 200);
+    return c.captureStream(5);
+  };
+});
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -150,6 +169,57 @@ try {
   await page.click('#mute-btn');
   check('unmute resumes audio', !!(await waitFor(() => c3.counts.audio > atMute + 5)));
 
+  // ---------- step 2: seeing ----------
+  const cV = mock.latest();
+  check('camera button works while awake', !(await page.isDisabled('#camera-btn')));
+  check('screen-share button shows on a computer', await page.isVisible('#screen-btn'));
+  const t0 = cV.texts.length;
+  const o0 = cV.order.length;
+  await page.click('#camera-btn');
+  check('camera preview shows', !!(await waitFor(() => page.isVisible('#viewer'))));
+  check('tells him the camera is on', !!(await waitFor(() => cV.texts.slice(t0).some((t) => /Camera on: back camera/.test(t)))));
+  const ord = cV.order.slice(o0);
+  check('sends a picture before the note, so he can react to it', ord.indexOf('v') !== -1 && ord.indexOf('v') < ord.indexOf('t'), ord.join(''));
+  check('sends camera snapshots', !!(await waitFor(() => cV.counts.video >= 2, 4000)), `${cV.counts.video}`);
+  check('snapshots are JPEG', cV.videoMime === 'image/jpeg' && cV.lastVideo.startsWith('/9j/'));
+  const f1 = cV.counts.video;
+  await sleep(3000);
+  const perSec = (cV.counts.video - f1) / 3;
+  check('about one snapshot per second', perSec >= 0.6 && perSec <= 1.4, `${perSec.toFixed(2)}/s`);
+  check('mic stays on with the camera', await S(() => window.__fletcher.session.mic.live));
+
+  await page.click('#flip-btn');
+  check('flips to the front camera', !!(await waitFor(() => S(() => window.__fletcher.session.vision.facing === 'user'))));
+  check('front camera preview is mirrored', await page.$eval('#viewer', (el) => el.classList.contains('mirror')));
+  check('tells him about the front camera', !!(await waitFor(() => cV.texts.some((t) => /front camera/.test(t)))));
+  await waitFor(async () => (await st()) === 'listening');
+  await shot(page, '06-camera');
+
+  await page.click('#screen-btn');
+  check('screen sharing replaces the camera', !!(await waitFor(() => S(() => window.__fletcher.session.vision.source === 'screen'))));
+  check('camera button turns off', (await page.getAttribute('#camera-btn', 'aria-pressed')) === 'false');
+  check('tells him about the screen', !!(await waitFor(() => cV.texts.some((t) => /Screen sharing on/.test(t)))));
+  check('badge says he can see the screen', (await page.textContent('#seeing-badge')) === 'He can see your screen');
+  check('big screens are shrunk to 768px', !!(await waitFor(() => S(() => window.__fletcher.session.vision.stats.lastWidth === 768))),
+    JSON.stringify(await S(() => window.__fletcher.session.vision.stats)));
+  // The browser's own "Stop sharing" button ends the track.
+  await S(() => {
+    const t = window.__fletcher.session.vision.stream.getVideoTracks()[0];
+    t.stop();
+    t.dispatchEvent(new Event('ended'));
+  });
+  check('stops when sharing is ended from the browser', !!(await waitFor(async () => !(await page.isVisible('#viewer')))));
+  check('tells him screen sharing is off', !!(await waitFor(() => cV.texts.some((t) => /Screen sharing off/.test(t)))));
+  const fOff = cV.counts.video;
+  await sleep(1500);
+  check('no snapshots while nothing is shared', cV.counts.video === fOff, `${cV.counts.video - fOff} extra`);
+
+  // Camera on, then iOS pauses everything (screen lock): it should come back.
+  await page.click('#camera-btn');
+  await waitFor(() => page.isVisible('#viewer'));
+  await page.click('#flip-btn'); // back camera again
+  await waitFor(() => S(() => window.__fletcher.session.vision.facing === 'environment'));
+
   // iOS taking the mic away (screen lock, phone call).
   await S(() => {
     const track = window.__fletcher.session.mic.stream.getAudioTracks()[0];
@@ -157,9 +227,17 @@ try {
     track.dispatchEvent(new Event('ended'));
   });
   check('shows the on-hold screen when the mic is taken', !!(await waitFor(() => page.isVisible('#paused'))));
+  await S(() => {
+    const t = window.__fletcher.session.vision.stream.getVideoTracks()[0];
+    t.stop();
+    t.dispatchEvent(new Event('ended'));
+  });
   await shot(page, '04-paused');
   await page.click('#paused');
   check('comes back after a tap', !!(await waitFor(async () => (await st()) === 'listening' && (await S(() => window.__fletcher.session.mic.live)))));
+
+  check('brings the camera back after the tap', !!(await waitFor(() => S(() => window.__fletcher.session.vision.source === 'camera'))));
+  check('...the same back camera', await S(() => window.__fletcher.session.vision.facing === 'environment'));
 
   // End the conversation.
   const cEnd = mock.latest();
@@ -167,6 +245,8 @@ try {
   check('End puts him to sleep', (await st()) === 'asleep');
   check('End closes the connection', !!(await waitFor(() => cEnd.closed)));
   check('End releases the mic', !(await S(() => window.__fletcher.session.mic.live)));
+  check('End turns the camera off', !(await S(() => window.__fletcher.session.vision.source)) && !(await page.isVisible('#viewer')));
+  check('camera button is disabled while asleep', await page.isDisabled('#camera-btn'));
 
   // Bad key.
   await page.click('#settings-btn');
@@ -178,6 +258,16 @@ try {
   check('the error mentions the API key', /API key/i.test(msg), msg);
   check("doesn't keep trying models with a bad key", mock.conns.filter((c) => c.key === 'bad-key').length === 1);
   await shot(page, '05-error');
+
+  // An iPhone has no screen sharing: the button should be hidden.
+  const phone = await context.newPage();
+  await phone.addInitScript(() => {
+    delete navigator.mediaDevices.getDisplayMedia;
+    delete MediaDevices.prototype.getDisplayMedia;
+  });
+  await phone.goto(`http://localhost:${WEB_PORT}/?ws=ws://localhost:${WS_PORT}`);
+  check('no screen-share button on a phone', !(await phone.isVisible('#screen-btn')));
+  await phone.close();
 
   check('no errors in the browser console', errors.length === 0, errors.join(' | '));
 } catch (e) {
