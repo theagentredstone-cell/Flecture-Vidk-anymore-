@@ -25,6 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Tag every file with this commit so phones never mix old and new files.
+      - run: node dev/stamp-version.mjs app "${GITHUB_SHA::7}"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app

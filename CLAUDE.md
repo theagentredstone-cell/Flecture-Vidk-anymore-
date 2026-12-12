@@ -21,6 +21,13 @@ has the user-facing overview and the step-by-step roadmap.
   it, commit it, or send it anywhere else. The `?ws=` dev override is honored
   only on localhost; keep it that way.
 
+- **Publishing stamps versions.** `.github/workflows/pages.yml` runs
+  `dev/stamp-version.mjs`, which adds `?v=<commit>` to every relative
+  import, `new URL('./x.js', import.meta.url)`, and the `js/`/`css/` links in
+  index.html. GitHub Pages lets browsers reuse files for 10 minutes, and
+  without the stamp a phone once ran a new page on old code. Keep module paths
+  as plain relative string literals so the stamp can find them.
+
 ## Architecture
 
 - `app/js/session.js` owns one conversation: mic -> brain -> speaker, model

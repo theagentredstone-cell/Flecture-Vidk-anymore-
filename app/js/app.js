@@ -6,6 +6,7 @@ import { Vision } from './vision.js';
 import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './settings.js';
 import { discoverLiveModels } from './brain/models.js';
 import { log, logText, onLog } from './log.js';
+import { VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -325,4 +326,5 @@ applyCaptions(loadSettings().captions);
 $('screen-btn').hidden = !Vision.screenShareSupported(); // computers only
 body.dataset.vision = 'off';
 render({ state: 'asleep', muted: false, message: '' });
-log(`Fletcher loaded (${navigator.userAgent.match(/(iPhone|iPad|Android|Mac OS X|Windows)[^;)]*/)?.[0] || 'unknown device'})`);
+$('version').textContent = VERSION;
+log(`Fletcher ${VERSION} loaded (${navigator.userAgent.match(/(iPhone|iPad|Android|Mac OS X|Windows)[^;)]*/)?.[0] || 'unknown device'})`);

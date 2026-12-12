@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'app');
+const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'app');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -16,7 +16,8 @@ const TYPES = {
   '.json': 'application/json',
 };
 
-export function startStaticServer(port = 8080) {
+export function startStaticServer(port = 8080, root = APP) {
+  const ROOT = path.resolve(root);
   const server = http.createServer(async (req, res) => {
     const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     let file = path.normalize(path.join(ROOT, urlPath));

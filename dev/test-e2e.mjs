@@ -7,7 +7,10 @@
 // cloud sessions; screenshots land in dev/screenshots/)
 
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, cpSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { stampFolder } from './stamp-version.mjs';
 import { startStaticServer } from './serve.mjs';
 import { startMock } from './mock-live-server.mjs';
 import { rankLiveModels, candidateModels } from '../app/js/brain/models.js';
@@ -58,12 +61,33 @@ check('on a computer, persona says he can see a shared screen',
 check('persona drops the limits once everything is on',
   !/can't yet/.test(buildSystemInstruction(Object.fromEntries(Object.keys(CAPABILITIES).map((k) => [k, true])))));
 
+// ---------- version stamping (what the publish step does) ----------
+
+// The browser test runs on a stamped copy, exactly like the published site.
+const SITE = mkdtempSync(path.join(os.tmpdir(), 'fletcher-site-'));
+cpSync(new URL('../app/', import.meta.url).pathname, SITE, { recursive: true });
+stampFolder(SITE, 'test123');
+const unstamped = [];
+(function scan(dir) {
+  for (const name of readdirSync(dir)) {
+    const p = path.join(dir, name);
+    if (statSync(p).isDirectory()) { scan(p); continue; }
+    if (!/\.(js|html)$/.test(p)) continue;
+    const text = readFileSync(p, 'utf8');
+    for (const m of text.matchAll(/(?:from\s*|import\s*\(\s*|new URL\(\s*|src=|href=)['"]((?:\.{1,2}\/|js\/|css\/)[^'"]+\.(?:js|css)[^'"]*)['"]/g)) {
+      if (!m[1].endsWith('?v=test123')) unstamped.push(`${path.relative(SITE, p)}: ${m[1]}`);
+    }
+  }
+})(SITE);
+check('every app file address gets the version tag', unstamped.length === 0, unstamped.join(', '));
+check('the version number is filled in', /VERSION = 'test123'/.test(readFileSync(path.join(SITE, 'js', 'version.js'), 'utf8')));
+
 // ---------- browser test ----------
 
 mkdirSync(new URL('./screenshots/', import.meta.url), { recursive: true });
 const shot = (page, name) => page.screenshot({ path: new URL(`./screenshots/${name}.png`, import.meta.url).pathname });
 
-const web = await startStaticServer(WEB_PORT);
+const web = await startStaticServer(WEB_PORT, SITE);
 const mock = startMock({ port: WS_PORT });
 mock.config.rejectModels.add('gemini-3.8-live');
 mock.config.badKeys.add('bad-key');
@@ -91,12 +115,18 @@ const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+const untagged = [];
+page.on('request', (r) => {
+  const u = new URL(r.url());
+  if (u.port === String(WEB_PORT) && /\.(js|css)$/.test(u.pathname) && u.searchParams.get('v') !== 'test123') untagged.push(u.pathname);
+});
 const st = () => page.evaluate(() => window.__fletcher.session.state);
 const S = (fn, arg) => page.evaluate(fn, arg);
 
 try {
   await page.goto(`http://localhost:${WEB_PORT}/?ws=ws://localhost:${WS_PORT}`);
   check('first run shows the add-key card', await page.isVisible('#onboard'));
+  check('settings show the version', (await page.textContent('#version')) === 'test123');
   await shot(page, '01-first-run');
 
   // Add the key through the settings sheet.
@@ -269,6 +299,7 @@ try {
   check('no screen-share button on a phone', !(await phone.isVisible('#screen-btn')));
   await phone.close();
 
+  check('the browser only loaded version-tagged code', untagged.length === 0, untagged.join(', '));
   check('no errors in the browser console', errors.length === 0, errors.join(' | '));
 } catch (e) {
   failures++;

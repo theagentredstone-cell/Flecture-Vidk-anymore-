@@ -50,6 +50,8 @@ Tips:
   the camera off when you don't need it.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
+- **Which version do I have?** It's at the bottom of Settings. After an
+  update, fully close Fletcher and open him again.
 - **Something wrong?** Open Settings, then Diagnostics, tap **Copy log**, and
   paste it to Claude.
 
@@ -97,6 +99,7 @@ dev/
   mock-live-server.mjs   fake Gemini Live server (npm run mock)
   test-e2e.mjs           end-to-end test in headless Chromium (npm test)
   make-icons.mjs         renders the app icons from app/icons/icon.svg
+  stamp-version.mjs      tags every file with the version when publishing
 ```
 
 ```
