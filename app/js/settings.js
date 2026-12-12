@@ -14,6 +14,7 @@ export const DEFAULTS = {
   discoveredAt: 0,
   noSearch: {}, // models that refused Google Search: { modelId: true }
   githubToken: '', // fine-grained personal access token, for projects and errands
+  selfRepo: '', // Fletcher's own repo (owner/name); empty = work it out from the web address
 };
 
 // Voice names and Google's one-word descriptions of them.

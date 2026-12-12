@@ -88,6 +88,29 @@ const GITHUB_TOOLS = [
       required: ['errand', 'message'],
     },
   },
+  {
+    name: 'upgrade_myself',
+    description:
+      "Ask Claude Code to change your own app (Fletcher): a new feature, a fix, or a tweak they ask for. A card appears and nothing is sent until they tap Send. Claude's change goes into a pull request with automatic tests, and you'll get notes as it moves along.",
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        request: { type: 'STRING', description: 'What they want changed about you, in plain words.' },
+      },
+      required: ['request'],
+    },
+  },
+  {
+    name: 'install_upgrade',
+    description:
+      "Install a finished upgrade whose tests passed. A card appears and nothing happens until they tap Install. It goes live about a minute later, and then they reload you.",
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        upgrade: { type: 'STRING', description: 'Which upgrade: words from its request. Leave empty for the latest one.' },
+      },
+    },
+  },
 ];
 
 // The `tools` list for the voice brain's setup.
@@ -107,6 +130,8 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'send_errand': return withGitHub(ctx, () => sendErrand(ctx, args));
     case 'check_errands': return withGitHub(ctx, () => checkErrands(ctx.github));
     case 'reply_to_errand': return withGitHub(ctx, () => replyToErrand(ctx, args));
+    case 'upgrade_myself': return withGitHub(ctx, () => upgradeMyself(ctx, args));
+    case 'install_upgrade': return withGitHub(ctx, () => installUpgrade(ctx, args));
     default: return { response: { error: `There's no tool called ${name}.` } };
   }
 }
@@ -263,12 +288,102 @@ async function replyToErrand(ctx, args) {
   };
 }
 
-function errandBrief(e) {
+async function upgradeMyself(ctx, args) {
+  const github = ctx.github;
+  await github.loadRepos();
+  const self = github.selfRepo();
+  if (!self) {
+    return {
+      response: {
+        error: "I can't find my own project on GitHub with this token. In Settings, under GitHub, check \"Fletcher's own repo\", and make sure the token can see it.",
+      },
+    };
+  }
+  if (!self.claudeReady) {
+    return { response: { error: "My own project isn't set up for Claude yet. It needs the one-time Claude token (see the README)." } };
+  }
+  const request = String(args.request || '').trim();
+  if (!request) return { response: { error: 'The request was empty.' } };
+  ctx.confirm({ kind: 'upgrade', title: 'Let Claude upgrade Fletcher?', repo: self.full_name, text: request }).then(async (edited) => {
+    if (edited === null) {
+      ctx.note('(They cancelled the upgrade. Nothing was sent.)');
+      return;
+    }
+    try {
+      await github.sendErrand(self.full_name, edited, { kind: 'upgrade' });
+      ctx.notice?.(`Upgrade sent to Claude: ${shortTitle(edited)}`);
+      ctx.note(`(Upgrade request sent to Claude: "${shortTitle(edited)}". You'll get notes when Claude finishes, when the tests are done, and when it's ready to install.)`);
+    } catch (e) {
+      ctx.note(`(The upgrade request could not be sent: ${e.message})`);
+    }
+  });
   return {
+    response: {
+      status: 'waiting for them to tap Send',
+      note: 'A card with the upgrade request is on their screen. They need to tap Send.',
+    },
+  };
+}
+
+async function installUpgrade(ctx, args) {
+  const github = ctx.github;
+  await github.poll();
+  const ready = github.upgrades().filter((e) => e.prNumber && !e.merged && !e.closed);
+  if (!ready.length) return { response: { error: 'There are no finished upgrades waiting to be installed.' } };
+  const q = String(args.upgrade || '').toLowerCase();
+  const words = q.split(/\W+/).filter((w) => w.length > 2);
+  const pick = (words.length && ready.find((e) => words.some((w) => e.task.toLowerCase().includes(w)))) || ready[ready.length - 1];
+  if (pick.tests !== 'passed') {
+    return {
+      response: {
+        error: pick.tests === 'failed'
+          ? "The tests failed for this upgrade, so it shouldn't be installed. Claude can try again (reply_to_errand)."
+          : "The tests haven't finished for this upgrade yet. Wait for the note saying they passed.",
+        upgrade: errandBrief(pick),
+      },
+    };
+  }
+  ctx.confirm({
+    kind: 'install',
+    title: 'Install this upgrade?',
+    repo: pick.repo,
+    text: pick.task,
+    readOnly: true,
+    action: 'Install',
+  }).then(async (ok) => {
+    if (ok === null) {
+      ctx.note('(They decided not to install the upgrade yet.)');
+      return;
+    }
+    try {
+      await github.installUpgrade(pick);
+      ctx.notice?.(`Installing upgrade: ${shortTitle(pick.task)}`);
+      ctx.note('(The upgrade is installed. It will be live in about a minute; you will get a note, and then they should reload you.)');
+    } catch (e) {
+      ctx.note(`(The upgrade could not be installed: ${e.message})`);
+    }
+  });
+  return {
+    response: {
+      status: 'waiting for them to tap Install',
+      upgrade: errandBrief(pick),
+    },
+  };
+}
+
+function errandBrief(e) {
+  const brief = {
     errand: e.id,
+    kind: e.kind || 'errand',
     project: e.repo.split('/')[1],
     task: shortTitle(e.task),
     status: e.status,
     pull_request_ready: !!e.prUrl,
   };
+  if (e.kind === 'upgrade') {
+    brief.tests = e.tests || 'not started';
+    brief.installed = !!e.merged;
+    brief.live = !!e.deployed;
+  }
+  return brief;
 }

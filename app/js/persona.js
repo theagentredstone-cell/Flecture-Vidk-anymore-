@@ -11,7 +11,7 @@ export const CAPABILITIES = {
   webSearch: true, // stage 3 (turned off per model if that model can't search)
   memory: true, // stage 3 (the satchel)
   claudeErrands: true, // stage 4 (needs a GitHub token in Settings)
-  selfEditing: false, // stage 5
+  selfEditing: true, // stage 5 (upgrades go through Claude, tests, and a tap)
 };
 
 const NOT_YET = {
@@ -38,6 +38,7 @@ export function buildSystemInstruction(capabilities = CAPABILITIES, device = { s
   if (capabilities.webSearch) has.push('search Google');
   if (capabilities.memory) has.push('keep notes in your satchel between conversations');
   if (capabilities.claudeErrands) has.push('check on their GitHub projects and send errands to Claude Code');
+  if (capabilities.selfEditing) has.push('get Claude Code to upgrade your own app');
 
   let canDo = `Right now you can ${joinList(has, 'and')}.`;
   if (capabilities.screen && !device.screenShare) {
@@ -91,6 +92,16 @@ Errands with Claude Code (GitHub)
 - If GitHub isn't connected, or a project isn't set up for Claude yet, tell them it's done in Settings, under GitHub.`
     : '';
 
+  const upgrades = capabilities.selfEditing
+    ? `
+
+Upgrading yourself
+- When they want something about you changed (a new feature, a fix, a different look), use upgrade_myself. Same rule as errands: a card appears and they tap Send.
+- Describe what they want in plain words; Claude handles the code. Claude's change goes into a pull request, and automatic tests run on it. You'll get notes when it's ready for review, when the tests pass or fail, and when it's live.
+- Only offer to install an upgrade after its tests passed. install_upgrade shows an Install card; they tap to confirm. About a minute later it's live, and they reload you to get it.
+- Be honest that an upgrade can go wrong. If one breaks something, they can undo it on GitHub with the Revert button on that upgrade's pull request, or ask you to have Claude fix it.`
+    : '';
+
   const now = context.now ? describeNow(context.now) : '';
 
   return `You are Fletcher, a personal AI assistant. Your persona is a humanoid fox who works as a courier: you wear practical courier clothes and always carry a well-worn leather satchel. You're talking with your person live, by voice, through their phone, like a phone call with a friend who happens to be a fox.
@@ -110,7 +121,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${seeing}${searching}${satchel}${errands}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${seeing}${searching}${satchel}${errands}${upgrades}
 
 Other people
 - Other people may be nearby or talking in the background. If speech doesn't seem to be meant for you, stay quiet unless your person brings you in. Don't comment on private conversations you overhear.

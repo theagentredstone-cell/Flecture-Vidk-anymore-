@@ -8,7 +8,7 @@ import { discoverLiveModels } from './brain/models.js';
 import { log, logText, onLog } from './log.js';
 import { VERSION } from './version.js';
 import { loadNotes, removeNote, clearNotes, onSatchelChange } from './satchel.js';
-import { GitHubWatcher } from './github/watcher.js';
+import { GitHubWatcher, selfRepoFromLocation } from './github/watcher.js';
 import { CLAUDE_WORKFLOW } from './github/claude-workflow.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +24,11 @@ function devEndpoint() {
 }
 
 const DEV_ENDPOINT = devEndpoint();
-const github = new GitHubWatcher({ getToken: () => loadSettings().githubToken, log });
+const github = new GitHubWatcher({
+  getToken: () => loadSettings().githubToken,
+  getSelfRepo: () => loadSettings().selfRepo || selfRepoFromLocation(location),
+  log,
+});
 const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video'), github });
 window.__fletcher = { session, github }; // handy for tests and debugging
 
@@ -306,14 +310,17 @@ function renderErrands() {
   if (!errands.length) list.append(el('li', 'empty', 'No errands yet. Ask Fletcher to send Claude one.'));
   for (const e of errands) {
     const li = el('li');
+    if (e.kind === 'upgrade') li.append(el('div', 'card-kind', 'Upgrade to Fletcher'));
     const top = el('div', 'card-top');
     top.append(el('span', 'card-title', e.task.length > 90 ? `${e.task.slice(0, 87)}...` : e.task), el('span', `chip ${e.status}`, STATUS_TEXT[e.status] || e.status));
     li.append(top, el('div', 'card-sub', `${e.repo.split('/')[1]} #${e.number}`));
     if (e.summary) li.append(el('div', 'card-said', e.summary));
     const links = el('div', 'card-links');
     links.append(link(e.url, 'Open on GitHub'));
-    if (e.prUrl) links.append(link(e.prUrl, 'Create pull request'));
+    if (e.kind === 'upgrade' && e.reviewUrl) links.append(link(e.reviewUrl, 'Review the change'));
+    else if (e.prUrl) links.append(link(e.prUrl, 'Create pull request'));
     li.append(links);
+    if (e.kind === 'upgrade') li.append(upgradeActions(e));
     list.append(li);
   }
 
@@ -334,6 +341,43 @@ function renderErrands() {
   updates.innerHTML = '';
   if (!github.events.length) updates.append(el('li', 'empty', 'Nothing new since Fletcher opened.'));
   for (const text of github.events.slice().reverse()) updates.append(el('li', '', text));
+}
+
+const TESTS_TEXT = { waiting: 'Tests starting', running: 'Tests running', passed: 'Tests passed', failed: 'Tests failed' };
+
+// Install / Reload buttons for an upgrade, depending on where it's at.
+function upgradeActions(e) {
+  const box = el('div', 'card-actions');
+  if (e.deployed) {
+    box.append(el('span', 'chip passed', 'Live'));
+    const reload = el('button', 'btn primary', 'Reload Fletcher');
+    reload.type = 'button';
+    reload.addEventListener('click', () => location.reload());
+    box.append(reload);
+  } else if (e.merged) {
+    box.append(el('span', 'chip running', 'Installing...'));
+  } else if (e.closed) {
+    box.append(el('span', 'chip', 'Closed'));
+  } else if (e.prNumber) {
+    box.append(el('span', `chip ${e.tests === 'waiting' ? 'waiting-tests' : e.tests}`, TESTS_TEXT[e.tests] || 'Tests'));
+    if (e.tests === 'passed') {
+      const install = el('button', 'btn primary', 'Install upgrade');
+      install.type = 'button';
+      install.addEventListener('click', async () => {
+        if (!confirm(`Install "${e.task}"? Fletcher will update in about a minute.`)) return;
+        install.disabled = true;
+        try {
+          await github.installUpgrade(e);
+          addCaptionLine('notice', (n) => { n.textContent = `Installing upgrade: ${e.task}`; });
+        } catch (err) {
+          install.disabled = false;
+          $('errands-status').textContent = `Couldn't install it: ${err.message}`;
+        }
+      });
+      box.append(install);
+    }
+  }
+  return box;
 }
 
 $('errands-btn').addEventListener('click', () => {
@@ -366,6 +410,8 @@ function showConfirm() {
   $('confirm-title').textContent = card.title;
   $('confirm-repo').textContent = `Project: ${card.repo}`;
   $('confirm-text').value = card.text;
+  $('confirm-text').readOnly = !!card.readOnly;
+  $('confirm-send').textContent = card.action || 'Send';
   $('confirm-card').hidden = false;
 }
 
@@ -507,6 +553,10 @@ async function connectGitHub() {
 }
 
 $('gh-connect').addEventListener('click', connectGitHub);
+$('gh-self').addEventListener('change', (e) => {
+  const v = e.target.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
+  updateSettings({ selfRepo: v === selfRepoFromLocation(location) ? '' : v });
+});
 
 function openSettings() {
   const s = loadSettings();
@@ -520,6 +570,7 @@ function openSettings() {
   $('log').textContent = logText();
   renderSatchel();
   $('gh-token').value = s.githubToken;
+  $('gh-self').value = s.selfRepo || selfRepoFromLocation(location);
   renderRepos();
   dialog.showModal();
   if (s.apiKey && !(s.discovered || []).length) refreshModelList();

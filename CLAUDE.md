@@ -56,6 +56,13 @@ has the user-facing overview and the step-by-step roadmap.
   Send tap.** That stops other people in the room, web pages or pictures from
   sending errands; never remove it. `.github/workflows/claude.yml` must equal
   `CLAUDE_WORKFLOW` (a test checks this).
+- Upgrades (step 5) are errands on Fletcher's own repo (`selfRepo` setting,
+  or worked out from the github.io address). When Claude finishes, the watcher
+  opens a pull request, follows the **"Tests"** workflow on it, and after the
+  install (squash merge) waits for **"Deploy Fletcher"** to publish. The
+  watcher finds those workflows by name, so don't rename them. Installing
+  needs tests that passed **and** a tap (the Install card or button). Keep
+  both gates.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).

@@ -16,7 +16,7 @@ import { startMock } from './mock-live-server.mjs';
 import { rankLiveModels, candidateModels } from '../app/js/brain/models.js';
 import { buildSystemInstruction, CAPABILITIES } from '../app/js/persona.js';
 import { buildTools, runTool } from '../app/js/tools.js';
-import { readErrandStatus, cleanMarkdown } from '../app/js/github/watcher.js';
+import { readErrandStatus, cleanMarkdown, branchFromCompare, runState, selfRepoFromLocation, upgradeBrief } from '../app/js/github/watcher.js';
 import { CLAUDE_WORKFLOW } from '../app/js/github/claude-workflow.js';
 
 const require = createRequire(import.meta.url);
@@ -56,13 +56,15 @@ check('ranks live models newest first, skipping non-chat ones',
 check('a chosen model is the only candidate', JSON.stringify(candidateModels({ chosen: 'x', working: 'y', discovered: ['z'] })) === '["x"]');
 check('auto tries the last working model first', candidateModels({ chosen: 'auto', working: 'y', discovered: ['z'] })[0] === 'y');
 const prompt = buildSystemInstruction(CAPABILITIES);
-check('persona says what he cannot do yet', /can't yet upgrade your own code/.test(prompt));
+check('with every step built, persona has nothing left that he "can\'t yet" do', !/can't yet/.test(prompt));
+check('persona still says so if an ability is turned off', /can't yet upgrade your own code/.test(buildSystemInstruction({ ...CAPABILITIES, selfEditing: false })));
+check('persona explains upgrading himself', /Upgrading yourself/.test(prompt) && /Only offer to install an upgrade after its tests passed/.test(prompt));
 check('persona knows he can see through the camera', /see through the camera when they turn it on/.test(prompt) && /Seeing/.test(prompt));
 check('on a phone, persona says screen sharing needs a computer', /iPhones don't allow it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: false })));
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand"]';
+const ALL_TOOLS = '["remember","forget","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
 check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false }))) === '["remember","forget"]');
 check('GitHub tools explain when GitHub is not connected',
@@ -82,6 +84,24 @@ const fin = readErrandStatus(finished, { sentAt: t0s });
 check('errand done when Claude finishes', fin.status === 'done' && fin.prUrl === 'https://github.com/a/b/compare/main...claude/issue-3?quick_pull=1', JSON.stringify(fin));
 check('errand failed when the run fails', readErrandStatus([{ created_at: iso(t0s + 5000), body: "Fletcher errand update: Claude's run finished with result: failure." }], { sentAt: t0s }).status === 'failed');
 check('old comments from before the errand are ignored', readErrandStatus(finished, { sentAt: t0s + 10 * 60000 }).status !== 'done');
+check('reads the branch from Claude\'s "Create PR" link',
+  JSON.stringify(branchFromCompare('https://github.com/a/b/compare/main...claude/issue-3-20261212?quick_pull=1')) === '{"base":"main","head":"claude/issue-3-20261212"}');
+check('test status: waiting, running, passed, failed',
+  runState([], 'Tests') === 'waiting'
+  && runState([{ name: 'Tests', status: 'in_progress' }], 'Tests') === 'running'
+  && runState([{ name: 'Tests', status: 'completed', conclusion: 'success' }], 'Tests') === 'passed'
+  && runState([{ name: 'Tests', status: 'completed', conclusion: 'failure' }, { name: 'Other', status: 'completed', conclusion: 'success' }], 'Tests') === 'failed');
+check('test status uses the newest run', runState([
+  { name: 'Tests', status: 'completed', conclusion: 'failure', created_at: '2026-12-12T10:00:00Z' },
+  { name: 'Tests', status: 'completed', conclusion: 'success', created_at: '2026-12-12T11:00:00Z' }], 'Tests') === 'passed');
+check('works out his own repo from the web address',
+  selfRepoFromLocation({ hostname: 'theagentredstone-cell.github.io', pathname: '/Flecture-Vidk-anymore-/' }) === 'theagentredstone-cell/Flecture-Vidk-anymore-'
+  && selfRepoFromLocation({ hostname: 'localhost', pathname: '/' }) === '');
+check('upgrade brief asks Claude to follow CLAUDE.md, keep tests passing, and keep the tap',
+  /Follow CLAUDE\.md/.test(upgradeBrief('x')) && /npm test/.test(upgradeBrief('x')) && /Never remove the on-screen tap/.test(upgradeBrief('x')));
+const wf = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8');
+check('the workflow names Fletcher looks for exist', /^name: Tests$/m.test(wf('test.yml')) && /run: npm test/.test(wf('test.yml'))
+  && /^name: Deploy Fletcher$/m.test(wf('pages.yml')));
 check('comments become plain text', cleanMarkdown('**Hi** [docs](http://x) <img src=y>\n- [x] one\n- [ ] two') === 'Hi docs \n- done: one\n- to do: two');
 check('Google Search is added only when wanted',
   buildTools({ search: true }).some((t) => t.googleSearch) && !buildTools({ search: false }).some((t) => t.googleSearch));
@@ -159,6 +179,9 @@ const gh = {
   comments: {},
   puts: [],
   requests: [],
+  created: [], // pull requests Fletcher opened
+  merges: [],
+  runs: {}, // commit sha -> GitHub Actions runs
 };
 await context.route('https://api.github.com/**', async (route) => {
   const req = route.request();
@@ -182,10 +205,35 @@ await context.route('https://api.github.com/**', async (route) => {
     gh.workflows[m[1]] = [...(gh.workflows[m[1]] || []), m[2].split('/').pop()];
     return reply(201, { content: { path: m[2] } });
   }
-  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/pulls$/))) return reply(200, gh.pulls[m[1]] || []);
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/pulls$/)) && req.method() === 'POST') {
+    const body = req.postDataJSON();
+    if ((gh.pulls[m[1]] || []).some((x) => x.head?.ref === body.head)) return reply(422, { message: 'A pull request already exists' });
+    const number = 20 + gh.created.length;
+    const pr = { number, title: body.title, body: body.body, user: { login: 'fox-owner' }, html_url: `https://github.com/${m[1]}/pull/${number}`,
+      updated_at: iso(Date.now()), draft: false, head: { ref: body.head, sha: `sha-up-${number}` }, base: { ref: body.base }, state: 'open', merged: false };
+    gh.created.push(pr);
+    (gh.pulls[m[1]] ||= []).push(pr);
+    return reply(201, pr);
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/pulls$/))) {
+    const head = u.searchParams.get('head');
+    const all = gh.pulls[m[1]] || [];
+    if (head) return reply(200, all.filter((x) => `${m[1].split('/')[0]}:${x.head?.ref}` === head));
+    return reply(200, all.filter((x) => !x.merged && x.state !== 'closed'));
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/)) && req.method() === 'PUT') {
+    const pr = (gh.pulls[m[1]] || []).find((x) => x.number === Number(m[2]));
+    if (!pr) return reply(404, { message: 'Not Found' });
+    Object.assign(pr, { merged: true, state: 'closed', merge_commit_sha: `sha-merge-${pr.number}` });
+    gh.merges.push({ repo: m[1], number: pr.number, ...req.postDataJSON() });
+    return reply(200, { merged: true, sha: pr.merge_commit_sha });
+  }
   if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/))) {
     const pr = (gh.pulls[m[1]] || []).find((x) => x.number === Number(m[2]));
-    return pr ? reply(200, { ...pr, state: 'open', merged: false }) : reply(404, { message: 'Not Found' });
+    return pr ? reply(200, { state: 'open', merged: false, ...pr }) : reply(404, { message: 'Not Found' });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/actions\/runs$/))) {
+    return reply(200, { workflow_runs: gh.runs[u.searchParams.get('head_sha')] || [] });
   }
   if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/issues$/)) && req.method() === 'POST') {
     const body = req.postDataJSON();
@@ -462,7 +510,7 @@ try {
   const sent = Date.now();
   gh.comments[ekey] = [{ id: 1, user: { login: 'claude[bot]' }, created_at: iso(sent + 500), updated_at: iso(sent + 500), body: '**Claude is working…** <img src="spinner.gif">\n- [ ] Read the code' }];
   await S(() => window.__fletcher.github.poll());
-  check('notices Claude started', !!(await waitFor(() => cG.texts.some((t) => /GitHub update: Claude started the errand "Add a dark mode toggle to the header\."/.test(t)))));
+  check('notices Claude started', !!(await waitFor(() => cG.texts.some((t) => /GitHub update: Claude started the errand "Add a dark mode toggle to the header" in my-site\./.test(t)))));
   gh.comments[ekey] = [
     { id: 1, user: { login: 'claude[bot]' }, created_at: iso(sent + 500), updated_at: iso(sent + 60000),
       body: "**Claude finished @fox-owner's task in 1m 2s** —— [View job](https://github.com/fox-owner/my-site/actions/runs/1) • [Create PR ➔](https://github.com/fox-owner/my-site/compare/main...claude/issue-10?quick_pull=1)\n\nAdded a dark mode toggle to the header.\n- [x] Read the code\n- [x] Add the toggle" },
@@ -496,6 +544,80 @@ try {
   check('End releases the mic', !(await S(() => window.__fletcher.session.mic.live)));
   check('End turns the camera off', !(await S(() => window.__fletcher.session.vision.source)) && !(await page.isVisible('#viewer')));
   check('camera button is disabled while asleep', await page.isDisabled('#camera-btn'));
+
+  // ---------- step 5: upgrading himself ----------
+  await page.click('#wake-btn');
+  await waitFor(async () => (await st()) === 'listening');
+  const cU = mock.latest();
+  await page.click('#settings-btn');
+  check("his own repo is blank when served from this computer", (await page.inputValue('#gh-self')) === '');
+  await page.fill('#gh-self', 'https://github.com/fox-owner/fletcher/');
+  await page.locator('#gh-self').dispatchEvent('change');
+  check('saves his own repo (from a pasted link)', await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).selfRepo) === 'fox-owner/fletcher');
+  await page.click('#settings .sheet-head button');
+
+  r = await mock.callTool('upgrade_myself', { request: 'Make the captions bigger.' });
+  check('upgrade_myself waits for a tap', r?.response?.status === 'waiting for them to tap Send', JSON.stringify(r?.response));
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check('upgrade card says what it is', (await page.textContent('#confirm-title')) === 'Let Claude upgrade Fletcher?' && (await page.textContent('#confirm-repo')) === 'Project: fox-owner/fletcher');
+  const issuesBefore = gh.issues.length;
+  await page.click('#confirm-send');
+  check('tapping Send opens an upgrade issue on his own repo', !!(await waitFor(() => gh.issues.length === issuesBefore + 1)));
+  const up = gh.issues.at(-1);
+  check('...titled as an upgrade, with the brief for Claude', up.repo === 'fox-owner/fletcher' && up.title === 'Fletcher upgrade: Make the captions bigger.'
+    && up.body.startsWith('@claude Fletcher upgrade request: Make the captions bigger.') && /npm test/.test(up.body));
+  check('...and tells Fletcher', !!(await waitFor(() => cU.texts.some((t) => /^\(Upgrade request sent to Claude/.test(t)))));
+
+  const ukey = `fox-owner/fletcher#${up.number}`;
+  const uSent = Date.now();
+  gh.comments[ukey] = [
+    { id: 3, user: { login: 'claude[bot]' }, created_at: iso(uSent + 500), updated_at: iso(uSent + 30000),
+      body: "**Claude finished @fox-owner's task in 40s** —— [View job](https://github.com/fox-owner/fletcher/actions/runs/9) • [Create PR ➔](https://github.com/fox-owner/fletcher/compare/main...claude/issue-12-captions?quick_pull=1)\n\nMade the captions 20% bigger and added a check for it." },
+    { id: 4, user: { login: 'github-actions[bot]' }, created_at: iso(uSent + 31000), body: "Fletcher errand update: Claude's run finished with result: success." },
+  ];
+  await S(() => window.__fletcher.github.poll());
+  check('when Claude finishes, Fletcher opens a pull request for review', gh.created.length === 1
+    && gh.created[0].head.ref === 'claude/issue-12-captions' && gh.created[0].base.ref === 'main'
+    && gh.created[0].title === 'Fletcher upgrade: Make the captions bigger.' && /Closes #/.test(gh.created[0].body), JSON.stringify(gh.created[0]?.head));
+  check('...and says so', !!(await waitFor(() => cU.texts.some((t) => /Claude finished the upgrade "Make the captions bigger"\. I opened it for review/.test(t)))));
+  await S(() => window.__fletcher.github.poll());
+  check('no extra "finished the errand" message for upgrades', !cU.texts.some((t) => /Claude finished the errand "Make the captions/.test(t)));
+  check("doesn't also announce it as a random new pull request", !cU.texts.some((t) => /New pull request in fletcher: "Fletcher upgrade/.test(t)));
+  check("doesn't open a second pull request", gh.created.length === 1);
+
+  r = await mock.callTool('install_upgrade', {});
+  check("won't install before the tests finish", /haven't finished/.test(r?.response?.error || ''), JSON.stringify(r?.response));
+  const sha = gh.created[0].head.sha;
+  gh.runs[sha] = [{ name: 'Tests', status: 'in_progress', created_at: iso(Date.now()) }];
+  await S(() => window.__fletcher.github.poll());
+  check('follows the tests while they run', await S((id) => JSON.parse(localStorage.getItem('fletcher.errands.v1')).find((e) => e.id === id).tests, ukey) === 'running');
+  gh.runs[sha] = [{ name: 'Tests', status: 'completed', conclusion: 'success', created_at: iso(Date.now()) }];
+  await S(() => window.__fletcher.github.poll());
+  check('says when the tests pass', !!(await waitFor(() => cU.texts.some((t) => /Tests passed for the upgrade "Make the captions bigger"\. It's ready to install\./.test(t)))));
+
+  await page.click('#errands-btn');
+  check('Errands shows the upgrade with an Install button', !!(await waitFor(() => page.isVisible('#errand-list li:has-text("Upgrade to Fletcher") button:has-text("Install upgrade")'))));
+  check('...and a link to review the change', (await page.getAttribute('#errand-list li:has-text("Upgrade to Fletcher") a:has-text("Review the change")', 'href')) === gh.created[0].html_url);
+  await shot(page, '12-upgrade-ready');
+  await page.click('#errands .sheet-head button');
+
+  r = await mock.callTool('install_upgrade', { upgrade: 'captions' });
+  check('install_upgrade waits for a tap', r?.response?.status === 'waiting for them to tap Install');
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check('the install card has an Install button and fixed text', (await page.textContent('#confirm-send')) === 'Install' && (await page.$eval('#confirm-text', (t) => t.readOnly)));
+  check('nothing is merged before the tap', gh.merges.length === 0);
+  await page.click('#confirm-send');
+  check('tapping Install merges the upgrade', !!(await waitFor(() => gh.merges.length === 1)) && gh.merges[0].merge_method === 'squash');
+  check('...and tells Fletcher it will be live soon', !!(await waitFor(() => cU.texts.some((t) => /^\(The upgrade is installed/.test(t)))));
+  gh.runs['sha-merge-20'] = [{ name: 'Deploy Fletcher', status: 'completed', conclusion: 'success', created_at: iso(Date.now()) }];
+  await S(() => window.__fletcher.github.poll());
+  check('says when the upgrade is live', !!(await waitFor(() => cU.texts.some((t) => /The upgrade "Make the captions bigger" is live\. Reload Fletcher/.test(t)))));
+  await page.click('#errands-btn');
+  check('Errands offers a Reload button', !!(await waitFor(() => page.isVisible('#errand-list button:has-text("Reload Fletcher")'))));
+  await page.click('#errands .sheet-head button');
+  r = await mock.callTool('install_upgrade', {});
+  check('nothing left to install afterwards', /no finished upgrades/.test(r?.response?.error || ''));
+  await page.click('#wake-btn'); // end this conversation
 
   // News that arrives while he's asleep is passed on when he wakes up.
   gh.pulls['fox-owner/my-site'] = [{ number: 11, title: 'Dark mode toggle', user: { login: 'claude' }, html_url: 'https://github.com/fox-owner/my-site/pull/11', updated_at: iso(Date.now()), draft: false, body: '' }];

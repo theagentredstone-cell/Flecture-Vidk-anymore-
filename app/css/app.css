@@ -426,6 +426,12 @@ body[data-captions="off"] .captions { visibility: hidden; }
 }
 
 .repo-list .ready { color: var(--listen); font-size: 13px; font-weight: 600; }
+.sheet label.sub-label { margin-top: 14px; }
+.cards .card-kind { font-size: 11px; font-weight: 800; letter-spacing: 0.6px; color: var(--fox); text-transform: uppercase; }
+.cards .card-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.chip.passed { background: #173a2e; color: var(--listen); }
+.chip.running, .chip.waiting-tests { background: #3a3215; color: var(--warn); }
+.confirm-card textarea[readonly] { color: var(--muted); }
 .repo-list .btn { padding: 6px 10px; font-size: 13px; }
 
 /* ---------- satchel (settings) ---------- */

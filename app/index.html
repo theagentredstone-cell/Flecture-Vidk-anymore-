@@ -187,6 +187,9 @@
         </div>
         <p class="hint" id="gh-status">Lets Fletcher watch your projects and send errands to Claude Code. Saved only on this phone and sent only to GitHub. The README explains how to make one.</p>
         <ul class="repo-list" id="gh-repos"></ul>
+        <label for="gh-self" class="sub-label">Fletcher's own repo</label>
+        <input id="gh-self" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="owner/repo">
+        <p class="hint">Where Fletcher's code lives, for upgrades. Filled in from his web address.</p>
       </section>
 
       <section class="toggles">
@@ -204,7 +207,7 @@
 
       <section>
         <button type="button" class="btn danger" id="forget-key">Forget my key</button>
-        <p class="hint">Fletcher, step 4: talk, see, search, remember and run errands. Version <span id="version">dev</span>. Voice by Google Gemini.</p>
+        <p class="hint">Fletcher, step 5: talk, see, search, remember, run errands and upgrade himself. Version <span id="version">dev</span>. Voice by Google Gemini.</p>
       </section>
     </form>
   </dialog>

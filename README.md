@@ -7,12 +7,13 @@ He runs as a web app on your phone. You talk, he answers out loud, and you can
 cut him off mid-sentence like a real conversation. Turn on the camera and he
 can see what you're looking at. He can search Google, and he keeps notes in his
 satchel so he remembers you next time. He keeps an eye on your GitHub projects
-and can send errands to Claude Code. His voice comes from Google's Gemini Live
-API on the free tier.
+and can send errands to Claude Code, and he can even get Claude to upgrade his
+own code (with your OK). His voice comes from Google's Gemini Live API on the
+free tier.
 
 **Open him here:** <https://theagentredstone-cell.github.io/Flecture-Vidk-anymore-/>
 
-## Status: step 4, errands
+## Status: step 5, upgrading himself
 
 | Step | What he can do | Status |
 | --- | --- | --- |
@@ -20,8 +21,8 @@ API on the free tier.
 | 2. See | Phone camera (front and back), your computer screen | **Done** |
 | 3. Search and satchel | Google Search, memories saved on your phone | **Done** |
 | 4. Errands | Watches your GitHub projects; sends Claude Code errands and tells you when they're done | **Done** |
-| 5. Self-editing | Asks Claude Code to upgrade his own code; you approve each change | Next |
-| 6. Group chats | Stays quiet when he's not being talked to, then learns who's who by voice | Planned |
+| 5. Self-editing | Asks Claude Code to upgrade his own code; you approve each change | **Done** |
+| 6. Group chats | Stays quiet when he's not being talked to, then learns who's who by voice | Next |
 
 Later: MiniCPM-o running on your own PC instead of Gemini, a real iPhone app
 for always-on listening, and an animated avatar.
@@ -74,9 +75,12 @@ Tips:
    see.
 4. Under **Repository permissions**, set:
    - **Issues:** Read and write (errands are GitHub issues)
-   - **Pull requests:** Read-only
-   - **Contents:** Read and write (only needed for "Add Claude")
+   - **Pull requests:** Read and write (upgrades are opened and installed as
+     pull requests)
+   - **Contents:** Read and write (needed for "Add Claude" and for installing
+     upgrades)
    - **Workflows:** Read and write (only needed for "Add Claude")
+   - **Actions:** Read-only (so he can see whether an upgrade's tests passed)
 5. Tap **Generate token** and copy it.
 6. In Fletcher, open Settings, paste it under **GitHub token**, and tap
    **Connect**.
@@ -104,6 +108,24 @@ Then just ask: *"Fletcher, have Claude add a dark mode to my-site."* A card
 shows the errand, and **nothing is sent until you tap Send**, so nobody else in
 the room (and no web page) can send errands for you. Fletcher tells you when
 Claude starts and finishes, and what Claude said.
+
+## Upgrading Fletcher (step 5)
+
+Once Part B is done for **Fletcher's own repo**, you can just ask: *"Fletcher,
+make your captions bigger."*
+
+1. A card shows the request. Nothing is sent until you tap **Send**.
+2. Claude Code makes the change. Fletcher turns it into a pull request for you
+   to look at ("Review the change" in the 📦 Errands list).
+3. The **Tests** workflow runs all of Fletcher's checks on it. He tells you if
+   they pass or fail.
+4. Only if they pass, he offers to install it. Tap **Install** on the card (or
+   **Install upgrade** in the Errands list).
+5. About a minute later he says it's live. Tap **Reload Fletcher**.
+
+**To undo an upgrade:** open its pull request on GitHub (the "Review the
+change" link) and tap **Revert**. GitHub makes an "undo" pull request. Merge
+it, wait a minute, and reload Fletcher.
 
 ## Privacy
 
@@ -149,8 +171,10 @@ app/                     the web app (this is what gets hosted)
   js/vision.js           camera / screen share, preview, 1-per-second JPEG snapshots
   js/tools.js            his tools: Google Search, plus remember/forget for the satchel
   js/satchel.js          satchel notes (localStorage)
-  js/github/             GitHub client, the project/errand watcher, and the
-                         Claude Code workflow that "Add Claude" installs
+  js/github/             GitHub client, the project/errand/upgrade watcher, and
+                         the Claude Code workflow that "Add Claude" installs
+.github/workflows/       pages.yml publishes the site, test.yml ("Tests") runs
+                         npm test on pull requests, claude.yml runs Claude Code
   js/persona.js          Fletcher's personality and what he can do so far
 dev/
   serve.mjs              local web server (npm run dev)

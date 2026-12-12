@@ -71,6 +71,25 @@ export class GitHub {
     return this.request('POST', `/repos/${repo}/issues/${number}/comments`, { body });
   }
 
+  createPull(repo, { title, head, base, body }) {
+    return this.request('POST', `/repos/${repo}/pulls`, { title, head, base, body });
+  }
+
+  pullsByHead(repo, owner, branch) {
+    return this.request('GET', `/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}`);
+  }
+
+  // Squash-merges a pull request. Returns { merged, sha }.
+  merge(repo, number) {
+    return this.request('PUT', `/repos/${repo}/pulls/${number}/merge`, { merge_method: 'squash' });
+  }
+
+  // GitHub Actions runs for one commit.
+  async runsFor(repo, sha) {
+    const data = await this.request('GET', `/repos/${repo}/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=20`);
+    return data?.workflow_runs || [];
+  }
+
   // File names in .github/workflows ([] if there are none).
   async workflowFiles(repo) {
     try {

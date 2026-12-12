@@ -4,6 +4,10 @@
 // as it works, and our workflow adds a "Fletcher errand update" comment at
 // the end.
 //
+// Upgrades (step 5) are errands on Fletcher's own repo. When Claude finishes
+// one, the watcher opens a pull request, follows the "Tests" workflow on it,
+// and after it's installed (merged) waits for "Deploy Fletcher" to publish it.
+//
 // Events: 'update' {events: [text, ...]} when something changed,
 //         'change' (errands or pull requests changed; redraw lists)
 
@@ -18,9 +22,10 @@ const ACTIVE_DAYS = 30;
 const STUCK_AFTER_MS = 4 * 60 * 1000;
 
 export class GitHubWatcher extends EventTarget {
-  constructor({ getToken, log }) {
+  constructor({ getToken, getSelfRepo, log }) {
     super();
     this.getToken = getToken;
+    this.getSelfRepo = getSelfRepo || (() => '');
     this.log = log || (() => {});
     this.repos = []; // [{ full_name, name, pushed_at, description, claudeReady }]
     this.reposAt = 0;
@@ -77,12 +82,14 @@ export class GitHubWatcher extends EventTarget {
     this.dispatchEvent(new Event('change'));
   }
 
-  async sendErrand(repo, task) {
+  async sendErrand(repo, task, { kind = 'errand' } = {}) {
     const gh = this.client();
-    const title = shortTitle(task);
-    const issue = await gh.createIssue(repo, title, `@claude ${task}\n\n_Sent by Fletcher._`);
+    const upgrade = kind === 'upgrade';
+    const title = upgrade ? `Fletcher upgrade: ${shortTitle(task)}` : shortTitle(task);
+    const issue = await gh.createIssue(repo, title, upgrade ? upgradeBrief(task) : `@claude ${task}\n\n_Sent by Fletcher._`);
     const errand = {
       id: `${repo}#${issue.number}`,
+      kind,
       repo,
       number: issue.number,
       url: issue.html_url,
@@ -96,6 +103,25 @@ export class GitHubWatcher extends EventTarget {
     this.saveErrands([...this.errands(), errand]);
     this.log(`errand sent: ${errand.id}`);
     return errand;
+  }
+
+  // The repo Fletcher himself lives in, if it's one this token can see.
+  selfRepo() {
+    const want = String(this.getSelfRepo() || '').toLowerCase();
+    if (!want) return null;
+    return this.repos.find((r) => r.full_name.toLowerCase() === want) || null;
+  }
+
+  upgrades() {
+    return this.errands().filter((e) => e.kind === 'upgrade');
+  }
+
+  // Merges an upgrade's pull request. The caller must have asked first.
+  async installUpgrade(errand) {
+    if (errand.tests !== 'passed') throw new Error("The tests haven't passed for this upgrade.");
+    const res = await this.client().merge(errand.repo, errand.prNumber);
+    this.updateErrand(errand.id, { merged: true, mergeSha: res?.sha || '', installedAt: Date.now() });
+    this.log(`upgrade installed: ${errand.id}`);
   }
 
   async replyToErrand(errand, message) {
@@ -204,12 +230,14 @@ export class GitHubWatcher extends EventTarget {
         this.pulls[repo.full_name] = pulls;
         const before = seen[repo.full_name];
         const now = pulls.map((p) => p.number);
+        // Upgrade pull requests get their own, clearer news.
+        const ours = new Set(this.errands().filter((e) => e.repo === repo.full_name && e.prNumber).map((e) => e.prNumber));
         if (before) {
           for (const p of pulls) {
-            if (!before.includes(p.number)) events.push(`New pull request in ${repo.name}: "${p.title}" by ${p.author}.`);
+            if (!before.includes(p.number) && !ours.has(p.number)) events.push(`New pull request in ${repo.name}: "${p.title}" by ${p.author}.`);
           }
           for (const n of before) {
-            if (!now.includes(n)) events.push(`Pull request #${n} in ${repo.name} was merged or closed.`);
+            if (!now.includes(n) && !ours.has(n)) events.push(`Pull request #${n} in ${repo.name} was merged or closed.`);
           }
         }
         seen[repo.full_name] = now;
@@ -217,17 +245,24 @@ export class GitHubWatcher extends EventTarget {
       saveSeen(seen);
 
       for (const errand of this.errands()) {
-        if (['done', 'failed'].includes(errand.status) && Date.now() - errand.updatedAt > 86400000) continue;
+        const upgradeOpen = errand.kind === 'upgrade' && !errand.deployed && !errand.closed && Date.now() - errand.sentAt < 3 * 86400000;
+        if (['done', 'failed'].includes(errand.status) && Date.now() - errand.updatedAt > 86400000 && !upgradeOpen) continue;
         const status = readErrandStatus(await gh.comments(errand.repo, errand.number), errand);
         if (status.status !== errand.status || status.summary !== errand.summary) {
           this.updateErrand(errand.id, { ...status, updatedAt: Date.now() });
           if (status.status !== errand.status) {
-            const what = `"${shortTitle(errand.task)}" in ${errand.repo.split('/')[1]}`;
-            if (status.status === 'working') events.push(`Claude started the errand ${what}.`);
-            if (status.status === 'done') events.push(`Claude finished the errand ${what}.${status.prUrl ? ' A pull request is ready to open.' : ''}`);
-            if (status.status === 'failed') events.push(`Claude's errand ${what} hit a problem.`);
-            if (status.status === 'stuck') events.push(`Claude hasn't picked up the errand ${what}. The Claude action may not be set up in that repo.`);
+            const noun = errand.kind === 'upgrade' ? 'upgrade' : 'errand';
+            const what = `"${quoteTitle(errand.task)}" in ${errand.repo.split('/')[1]}`;
+            if (status.status === 'working') events.push(`Claude started the ${noun} ${what}.`);
+            // Upgrades get their own "finished" news once the pull request is open.
+            if (status.status === 'done' && noun === 'errand') events.push(`Claude finished the errand ${what}.${status.prUrl ? ' A pull request is ready to open.' : ''}`);
+            if (status.status === 'failed') events.push(`Claude's ${noun} ${what} hit a problem.`);
+            if (status.status === 'stuck') events.push(`Claude hasn't picked up the ${noun} ${what}. The Claude action may not be set up in that repo.`);
           }
+        }
+        if (errand.kind === 'upgrade') {
+          const current = this.errands().find((e) => e.id === errand.id);
+          if (current) await this.#advanceUpgrade(gh, current, events);
         }
       }
       this.error = '';
@@ -244,6 +279,58 @@ export class GitHubWatcher extends EventTarget {
       this.dispatchEvent(new CustomEvent('update', { detail: { events } }));
     }
     this.dispatchEvent(new Event('change'));
+  }
+
+  // Moves an upgrade along: open the pull request, follow its tests, and
+  // after it's installed, wait for the site to publish it.
+  async #advanceUpgrade(gh, e, events) {
+    const what = `"${quoteTitle(e.task)}"`;
+    if (e.status === 'done' && !e.prNumber) {
+      const branch = branchFromCompare(e.prUrl);
+      if (!branch) return;
+      let pr;
+      try {
+        pr = await gh.createPull(e.repo, {
+          title: `Fletcher upgrade: ${shortTitle(e.task)}`,
+          head: branch.head,
+          base: branch.base,
+          body: `${e.summary || 'Upgrade made by Claude Code.'}\n\nRequested through Fletcher. Closes #${e.number}.`,
+        });
+      } catch (err) {
+        if (err.status !== 422) throw err; // 422: it already exists
+        pr = (await gh.pullsByHead(e.repo, e.repo.split('/')[0], branch.head))[0];
+        if (!pr) throw err;
+      }
+      this.updateErrand(e.id, { prNumber: pr.number, reviewUrl: pr.html_url, tests: 'waiting' });
+      events.push(`Claude finished the upgrade ${what}. I opened it for review, and the tests are starting.`);
+      return;
+    }
+    if (!e.prNumber || e.deployed || e.closed) return;
+    const pr = await gh.pull(e.repo, e.prNumber);
+    if (!pr.merged) {
+      if (pr.state === 'closed') {
+        this.updateErrand(e.id, { closed: true });
+        events.push(`The upgrade ${what} was closed without installing it.`);
+        return;
+      }
+      const tests = runState(await gh.runsFor(e.repo, pr.head.sha), 'Tests');
+      if (tests !== e.tests) {
+        this.updateErrand(e.id, { tests });
+        if (tests === 'passed') events.push(`Tests passed for the upgrade ${what}. It's ready to install.`);
+        if (tests === 'failed') events.push(`Tests failed for the upgrade ${what}. Better not install it; Claude can try again.`);
+      }
+      return;
+    }
+    const mergeSha = pr.merge_commit_sha || e.mergeSha;
+    if (!e.merged || e.mergeSha !== mergeSha) this.updateErrand(e.id, { merged: true, mergeSha });
+    const deploy = runState(await gh.runsFor(e.repo, mergeSha), 'Deploy Fletcher');
+    if (deploy === 'passed') {
+      this.updateErrand(e.id, { deployed: true });
+      events.push(`The upgrade ${what} is live. Reload Fletcher to use it.`);
+    } else if (deploy === 'failed' && !e.deployFailed) {
+      this.updateErrand(e.id, { deployFailed: true });
+      events.push(`The upgrade ${what} was installed, but publishing it failed. Check the Actions tab on GitHub.`);
+    }
   }
 
   takeUnread() {
@@ -272,7 +359,10 @@ export function readErrandStatus(comments, errand) {
     else if (/result: (failure|cancelled)/.test(done.body)) status = 'failed';
   }
   if (status === 'waiting' && Date.now() - since > STUCK_AFTER_MS) status = 'stuck';
-  return { status, summary: cleanMarkdown(body).slice(0, 1500), prUrl };
+  // Drop Claude's status line ("Claude finished ... View job • Create PR"); the
+  // rest is what Claude actually said.
+  const said = cleanMarkdown(body).replace(/^Claude (Code )?(finished|is working|encountered)[^\n]*\n*/i, '');
+  return { status, summary: said.slice(0, 1500), prUrl };
 }
 
 // Turns a GitHub comment into plain text he can summarize out loud.
@@ -288,6 +378,47 @@ export function cleanMarkdown(md) {
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+// What Claude is asked to do for an upgrade to Fletcher himself.
+export function upgradeBrief(request) {
+  return `@claude Fletcher upgrade request: ${request}
+
+This is an upgrade to Fletcher himself, asked for out loud by his owner. Please:
+- Follow CLAUDE.md.
+- Keep the change small and focused on this request.
+- Keep \`npm test\` passing, and add checks for the change in dev/test-e2e.mjs.
+- Never remove the on-screen tap needed to send errands or install upgrades.
+- When you're done, explain the change in plain words for someone who isn't a programmer.
+
+_Sent by Fletcher._`;
+}
+
+// "https://github.com/o/r/compare/main...claude/issue-3?quick_pull=1"
+//   -> { base: 'main', head: 'claude/issue-3' }
+export function branchFromCompare(url) {
+  const m = String(url || '').match(/\/compare\/([^.?#]+)\.\.\.([^?#]+)/);
+  return m ? { base: decodeURIComponent(m[1]), head: decodeURIComponent(m[2]) } : null;
+}
+
+// 'waiting' | 'running' | 'passed' | 'failed' for the newest run of a workflow.
+export function runState(runs, name) {
+  const run = (runs || []).filter((r) => r.name === name).sort((a, b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0))[0];
+  if (!run) return 'waiting';
+  if (run.status !== 'completed') return 'running';
+  return run.conclusion === 'success' ? 'passed' : 'failed';
+}
+
+// "theagentredstone-cell.github.io/Flecture-Vidk-anymore-/" -> owner/repo
+export function selfRepoFromLocation(loc) {
+  const m = String(loc?.hostname || '').match(/^([a-z0-9-]+)\.github\.io$/i);
+  const seg = String(loc?.pathname || '').split('/').filter(Boolean)[0];
+  return m && seg ? `${m[1]}/${seg}` : '';
+}
+
+// A short title for inside quotes, without a final period ("Add dark mode").
+function quoteTitle(task) {
+  return shortTitle(task).replace(/[.!?]+$/, '');
 }
 
 export function shortTitle(task) {

@@ -1,0 +1,24 @@
+# Runs Fletcher's full test suite on every pull request, including upgrades
+# Claude makes. Fletcher only offers to install an upgrade after this passes.
+# Fletcher looks for this workflow by its name, "Tests"; keep the name.
+name: Tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      # Playwright comes preinstalled in Claude Code cloud sessions, so it isn't
+      # in package.json; install it here just for this run.
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
