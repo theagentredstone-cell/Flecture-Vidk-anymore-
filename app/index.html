@@ -17,9 +17,12 @@
 <body data-state="asleep">
   <header class="top">
     <div class="brand"><img src="icons/icon-192.png" alt="" width="28" height="28"> Fletcher</div>
+    <div class="top-actions">
+    <button class="icon-btn cc" id="cc-btn" aria-pressed="true" aria-label="Captions">CC</button>
     <button class="icon-btn" id="settings-btn" aria-label="Settings">
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.4h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
     </button>
+    </div>
   </header>
 
   <div class="status" id="status" role="status" aria-live="polite">
@@ -27,6 +30,14 @@
   </div>
 
   <main class="stage">
+    <div class="viewer" id="viewer" hidden>
+      <video id="viewer-video" playsinline muted autoplay></video>
+      <span class="seeing-badge" id="seeing-badge">He can see this</span>
+      <button class="icon-btn flip" id="flip-btn" aria-label="Switch between front and back camera">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 5V2L8 6l4 4V7a5 5 0 0 1 4.9 6h2.05A7 7 0 0 0 12 5zm0 12a5 5 0 0 1-4.9-6H5.05A7 7 0 0 0 12 19v3l4-4-4-4v3z"/></svg>
+      </button>
+    </div>
+
     <div class="emblem-wrap" id="emblem">
       <div class="ring"></div>
       <svg class="emblem" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Fletcher the fox courier">
@@ -76,7 +87,12 @@
   </main>
 
   <footer class="controls">
-    <button class="round small" id="cc-btn" aria-pressed="true" aria-label="Captions">CC</button>
+    <button class="round small" id="screen-btn" aria-pressed="false" aria-label="Share screen" hidden disabled>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h16V6H4z"/></svg>
+    </button>
+    <button class="round small" id="camera-btn" aria-pressed="false" aria-label="Turn camera on" disabled>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M9 4h6l1.5 2H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3.5L9 4zm3 4.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm0 2a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/></svg>
+    </button>
     <button class="round big" id="wake-btn">Wake</button>
     <button class="round small" id="mute-btn" aria-pressed="false" aria-label="Mute microphone" disabled>
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
@@ -134,7 +150,7 @@
 
       <section>
         <button type="button" class="btn danger" id="forget-key">Forget my key</button>
-        <p class="hint">Fletcher, step 1: talk. Voice by Google Gemini.</p>
+        <p class="hint">Fletcher, step 2: talk and see. Voice by Google Gemini.</p>
       </section>
     </form>
   </dialog>

@@ -4,16 +4,19 @@ Fletcher is a personal AI assistant you talk to out loud. He's a humanoid fox
 courier with a satchel: funny by default, serious when it matters.
 
 He runs as a web app on your phone. You talk, he answers out loud, and you can
-cut him off mid-sentence like a real conversation. His voice comes from
-Google's Gemini Live API on the free tier.
+cut him off mid-sentence like a real conversation. Turn on the camera and he
+can see what you're looking at. His voice comes from Google's Gemini Live API
+on the free tier.
 
-## Status: step 1, talking
+**Open him here:** <https://theagentredstone-cell.github.io/Flecture-Vidk-anymore-/>
+
+## Status: step 2, seeing
 
 | Step | What he can do | Status |
 | --- | --- | --- |
 | 1. Talk | Live voice chat you can interrupt, his personality, voice picker, mute, captions | **Done** |
-| 2. See | Phone camera (front and back), your computer screen | Next |
-| 3. Search and satchel | Google Search, memories saved on your phone | Planned |
+| 2. See | Phone camera (front and back), your computer screen | **Done** |
+| 3. Search and satchel | Google Search, memories saved on your phone | Next |
 | 4. Errands | Starts Claude Code jobs through GitHub, tells you when they're done | Planned |
 | 5. Self-editing | Asks Claude Code to upgrade his own code; you approve each change | Planned |
 | 6. Group chats | Stays quiet when he's not being talked to, then learns who's who by voice | Planned |
@@ -24,7 +27,8 @@ for always-on listening, and an animated avatar.
 ## Using him on an iPhone
 
 1. Get a free Gemini API key at <https://aistudio.google.com/apikey>.
-2. Open Fletcher's web address in **Safari**.
+2. Open <https://theagentredstone-cell.github.io/Flecture-Vidk-anymore-/> in
+   **Safari**.
 3. Tap **Add my key**, paste the key, and tap **Done**.
 4. Tap **Wake**, allow the microphone, and start talking.
 5. Optional: tap Share, then **Add to Home Screen**, so he opens like an app.
@@ -37,6 +41,13 @@ Tips:
 - **Headphones help.** Without them, he can sometimes hear himself.
 - **Mute** (the mic button) really turns the mic off. The iPhone's orange mic
   dot goes away.
+- **Camera:** tap the camera button and he sees what the back camera sees. The
+  round-arrows button switches to the front camera. He gets one picture a
+  second, and the preview shows exactly what he sees.
+- **Screen sharing** only works on a computer (iPhones don't allow it). Open
+  Fletcher in a computer browser and tap the screen button.
+- Pictures use up the free Gemini allowance faster than talking does, so turn
+  the camera off when you don't need it.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Something wrong?** Open Settings, then Diagnostics, tap **Copy log**, and
@@ -46,8 +57,9 @@ Tips:
 
 - Your API key is saved only on your phone, and it's sent only to Google.
 - On Gemini's free tier, Google may use what you send to improve its products,
-  and people at Google may review it. While Fletcher is awake he hears
-  everything around you, family included, so let people know.
+  and people at Google may review it. That includes camera pictures. While
+  Fletcher is awake he hears everything around you, family included, so let
+  people know.
 - Nothing is recorded or saved by Fletcher himself, apart from captions on the
   screen, which go away when you reload.
 
@@ -64,7 +76,7 @@ step. Any static host works. Two free options:
   already has the workflow (`.github/workflows/pages.yml`). Turn it on once in
   the repo's Settings, then Pages, by setting Source to **GitHub Actions**.
   Every push to `main` then redeploys to
-  `https://theagentredstone-cell.github.io/flecture-vidk-anymore-/`.
+  `https://theagentredstone-cell.github.io/Flecture-Vidk-anymore-/`.
 
 The site needs HTTPS for the microphone to work. Both options provide it.
 
@@ -78,6 +90,7 @@ app/                     the web app (this is what gets hosted)
   js/brain/gemini-live.js  Gemini Live WebSocket protocol
   js/brain/models.js     finds the newest live model the key can use
   js/audio/              mic capture (16 kHz PCM) and voice playback (24 kHz)
+  js/vision.js           camera / screen share, preview, 1-per-second JPEG snapshots
   js/persona.js          Fletcher's personality and what he can do so far
 dev/
   serve.mjs              local web server (npm run dev)

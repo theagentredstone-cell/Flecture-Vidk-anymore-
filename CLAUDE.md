@@ -31,6 +31,10 @@ has the user-facing overview and the step-by-step roadmap.
 - Google renames and retires live models often. `brain/models.js` lists live
   models for the key (`bidiGenerateContent`) and ranks them; don't hard-code a
   single model.
+- `app/js/vision.js` handles the camera or screen. `session.js` sends one
+  JPEG snapshot a second (no bigger than 768px), sends the first snapshot
+  before the "(Camera on...)" note so he can react to it, and tells him when
+  the picture stops so he never claims to see.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).

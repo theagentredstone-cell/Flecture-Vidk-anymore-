@@ -2,6 +2,7 @@
 // The conversation itself lives in session.js.
 
 import { FletcherSession } from './session.js';
+import { Vision } from './vision.js';
 import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './settings.js';
 import { discoverLiveModels } from './brain/models.js';
 import { log, logText, onLog } from './log.js';
@@ -19,7 +20,7 @@ function devEndpoint() {
 }
 
 const DEV_ENDPOINT = devEndpoint();
-const session = new FletcherSession({ endpoint: DEV_ENDPOINT });
+const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video') });
 window.__fletcher = { session }; // handy for tests and debugging
 
 const STATUS = {
@@ -43,7 +44,11 @@ const HINTS = {
 
 // ---------- state ----------
 
+let lastRender = { state: 'asleep', muted: false, message: '' };
+let flashTimer = null;
+
 function render({ state, muted, message }) {
+  lastRender = { state, muted, message };
   body.dataset.state = state;
   body.dataset.muted = String(muted);
   $('status-text').textContent = state === 'listening' && muted ? 'Mic off' : STATUS[state] || state;
@@ -58,14 +63,31 @@ function render({ state, muted, message }) {
   mute.disabled = !awake || state === 'waking';
   mute.setAttribute('aria-pressed', String(muted));
   mute.setAttribute('aria-label', muted ? 'Turn microphone on' : 'Mute microphone');
+  $('camera-btn').disabled = !awake || state === 'waking';
+  $('screen-btn').disabled = !awake || state === 'waking';
 
   const msg = $('message');
+  if (flashTimer) return finishRender(state);
   if (message) msg.textContent = message;
   else if (state === 'listening' && muted) msg.textContent = 'Mic is off. Tap the mic button to turn it back on.';
   else msg.innerHTML = HINTS[state] ?? '';
 
+  finishRender(state);
+}
+
+function finishRender(state) {
   $('paused').hidden = state !== 'paused';
   renderOnboarding();
+}
+
+// Shows a short message for a few seconds, then goes back to the usual hint.
+function flash(text) {
+  clearTimeout(flashTimer);
+  $('message').textContent = text;
+  flashTimer = setTimeout(() => {
+    flashTimer = null;
+    render(lastRender);
+  }, 5000);
 }
 
 function renderOnboarding() {
@@ -120,6 +142,52 @@ $('cc-btn').addEventListener('click', () => {
 });
 
 $('paused').addEventListener('click', () => session.resumeAfterPause());
+
+// ---------- seeing ----------
+
+function visionError(e, what) {
+  log(`${what} error: ${e.name}: ${e.message}`);
+  if (what === 'screen' && e.name === 'NotAllowedError') return; // they cancelled the picker
+  if (e.name === 'NotAllowedError') {
+    flash('Fletcher needs the camera. Allow it in Safari (aA menu > Website Settings) and try again.');
+  } else if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') {
+    flash("Couldn't find a camera to use.");
+  } else {
+    flash(`Couldn't start the ${what}: ${e.message}`);
+  }
+}
+
+async function toggleVision(source) {
+  const turningOn = session.vision.source !== source;
+  try {
+    await session.setVision(turningOn ? source : null);
+  } catch (e) {
+    visionError(e, source);
+  }
+}
+
+$('camera-btn').addEventListener('click', () => toggleVision('camera'));
+$('screen-btn').addEventListener('click', () => toggleVision('screen'));
+$('flip-btn').addEventListener('click', async () => {
+  try {
+    await session.flipCamera();
+  } catch (e) {
+    visionError(e, 'camera');
+  }
+});
+
+session.addEventListener('vision', (e) => {
+  const { source, facing } = e.detail;
+  body.dataset.vision = source ? 'on' : 'off';
+  $('viewer').hidden = !source;
+  $('viewer').classList.toggle('mirror', source === 'camera' && facing === 'user');
+  $('flip-btn').hidden = source !== 'camera';
+  $('seeing-badge').textContent = source === 'screen' ? 'He can see your screen' : 'He can see this';
+  $('camera-btn').setAttribute('aria-pressed', String(source === 'camera'));
+  $('camera-btn').setAttribute('aria-label', source === 'camera' ? 'Turn camera off' : 'Turn camera on');
+  $('screen-btn').setAttribute('aria-pressed', String(source === 'screen'));
+  $('screen-btn').setAttribute('aria-label', source === 'screen' ? 'Stop sharing screen' : 'Share screen');
+});
 
 // The ring and head move with whoever is talking.
 let level = 0;
@@ -254,5 +322,7 @@ onLog((line) => {
 
 fillVoices();
 applyCaptions(loadSettings().captions);
+$('screen-btn').hidden = !Vision.screenShareSupported(); // computers only
+body.dataset.vision = 'off';
 render({ state: 'asleep', muted: false, message: '' });
 log(`Fletcher loaded (${navigator.userAgent.match(/(iPhone|iPad|Android|Mac OS X|Windows)[^;)]*/)?.[0] || 'unknown device'})`);

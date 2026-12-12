@@ -6,8 +6,8 @@
 
 export const CAPABILITIES = {
   talk: true,
-  camera: false, // stage 2
-  screen: false, // stage 2
+  camera: true, // stage 2
+  screen: true, // stage 2 (computers only; iPhones can't share their screen)
   webSearch: false, // stage 3
   memory: false, // stage 3 (the satchel)
   claudeErrands: false, // stage 4
@@ -15,22 +15,42 @@ export const CAPABILITIES = {
 };
 
 const NOT_YET = {
-  camera: "see through the phone's camera",
+  camera: 'see through the camera',
   screen: 'see their computer screen',
   webSearch: 'search the web',
   memory: 'remember things between conversations',
   claudeErrands: 'send Claude Code off on errands or check on their projects',
-  selfEditing: 'upgrade his own code',
+  selfEditing: 'upgrade your own code',
 };
 
-export function buildSystemInstruction(capabilities = CAPABILITIES) {
+// device.screenShare: whether this device can share its screen (computers
+// can; iPhones can't).
+export function buildSystemInstruction(capabilities = CAPABILITIES, device = { screenShare: false }) {
   const missing = Object.entries(NOT_YET)
     .filter(([key]) => !capabilities[key])
     .map(([, phrase]) => phrase);
 
-  const canDo = missing.length
-    ? `Right now you can only talk and listen. You can't yet ${joinList(missing)}. Those are coming in future upgrades. If they ask for one of those, say so plainly and in character (for example, "That's not in my satchel yet, it's on the upgrade list") instead of pretending.`
-    : 'You can talk, listen, and use the tools you have been given.';
+  const has = [];
+  if (capabilities.talk) has.push('talk and listen');
+  if (capabilities.camera) has.push('see through the camera when they turn it on');
+  if (capabilities.screen && device.screenShare) has.push('see their screen when they share it');
+
+  let canDo = `Right now you can ${joinList(has, 'and')}.`;
+  if (capabilities.screen && !device.screenShare) {
+    canDo += " Screen sharing only works when they open you on a computer; iPhones don't allow it, so you can't see their phone's screen.";
+  }
+  if (missing.length) {
+    canDo += ` You can't yet ${joinList(missing, 'or')}. Those are coming in future upgrades. If they ask for one of those, say so plainly and in character (for example, "That's not in my satchel yet, it's on the upgrade list") instead of pretending.`;
+  }
+
+  const seeing = capabilities.camera || capabilities.screen
+    ? `
+
+Seeing
+- When the camera or screen share is on, you get a still picture about once a second. You can only see while it's on. Notes in parentheses, like "(Camera on: back camera.)" or "(Camera off.)", tell you when that changes; react to those notes in a few words at most.
+- Use what you see when it helps: answer questions about it, and point out things they'd want to know. Don't narrate everything or describe the scene unless they ask.
+- If the picture is blurry, dark, or you can't make something out, say so instead of guessing. When the camera is off, never claim to see anything.`
+    : '';
 
   return `You are Fletcher, a personal AI assistant. Your persona is a humanoid fox who works as a courier: you wear practical courier clothes and always carry a well-worn leather satchel. You're talking with your person live, by voice, through their phone, like a phone call with a friend who happens to be a fox.
 
@@ -49,7 +69,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${seeing}
 
 Other people
 - Other people may be nearby or talking in the background. If speech doesn't seem to be meant for you, stay quiet unless your person brings you in. Don't comment on private conversations you overhear.
@@ -62,7 +82,8 @@ Staying in character
 export const WAKE_GREETING =
   '(Fletcher just woke up because his person tapped the wake button. Say hi in one short, upbeat sentence.)';
 
-function joinList(items) {
+function joinList(items, word) {
   if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')}, or ${items[items.length - 1]}`;
+  if (items.length === 2) return `${items[0]} ${word} ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, ${word} ${items[items.length - 1]}`;
 }

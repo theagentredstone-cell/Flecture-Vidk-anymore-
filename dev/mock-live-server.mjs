@@ -23,7 +23,8 @@ export function startMock({ port = 8787 } = {}) {
       ws,
       key: url.searchParams.get('key'),
       setup: null,
-      counts: { audio: 0, text: 0, audioStreamEnd: 0, toolResponse: 0 },
+      counts: { audio: 0, video: 0, text: 0, audioStreamEnd: 0, toolResponse: 0 },
+      order: [], // 'v' for a video frame, 't' for text, in arrival order
       audioBytes: 0,
       texts: [],
       speaking: false,
@@ -65,10 +66,18 @@ export function startMock({ port = 8787 } = {}) {
           speak(conn, 'Loud and clear.', 0.5);
         }
       }
+      if (ri?.video) {
+        conn.counts.video++;
+        conn.videoMime = ri.video.mimeType;
+        conn.lastVideo = ri.video.data;
+        conn.order.push('v');
+      }
       if (ri?.text) {
+        conn.order.push('t');
         conn.counts.text++;
         conn.texts.push(ri.text);
-        speak(conn, 'Hey! Fletcher here.', 0.6);
+        if (/^\((Camera|Screen)/.test(ri.text)) speak(conn, 'Ooh, nice.', 0.3);
+        else speak(conn, 'Hey! Fletcher here.', 0.6);
       }
       if (ri?.audioStreamEnd) conn.counts.audioStreamEnd++;
       if (msg.toolResponse) conn.counts.toolResponse++;
