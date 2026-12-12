@@ -60,8 +60,11 @@ step. Any static host works. Two free options:
   to Workers & Pages, choose Create, then Pages, then Connect to Git, and pick
   this repo. Leave the build command empty and set the build output directory
   to `app`. Every push redeploys, and every branch gets its own preview link.
-- **GitHub Pages** (the repo must be public on a free GitHub plan): publish
-  the `app/` folder with a GitHub Actions Pages workflow.
+- **GitHub Pages** (the repo must be public on a free GitHub plan): this repo
+  already has the workflow (`.github/workflows/pages.yml`). Turn it on once in
+  the repo's Settings, then Pages, by setting Source to **GitHub Actions**.
+  Every push to `main` then redeploys to
+  `https://theagentredstone-cell.github.io/flecture-vidk-anymore-/`.
 
 The site needs HTTPS for the microphone to work. Both options provide it.
 
