@@ -7,6 +7,7 @@ import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './s
 import { discoverLiveModels } from './brain/models.js';
 import { log, logText, onLog } from './log.js';
 import { VERSION } from './version.js';
+import { loadNotes, removeNote, clearNotes, onSatchelChange } from './satchel.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -102,6 +103,7 @@ session.addEventListener('state', (e) => render(e.detail));
 
 const captions = $('captions');
 let current = { user: null, fletcher: null };
+let pendingSources = null; // sources that arrived before his answer's words
 
 session.addEventListener('transcript', (e) => {
   const { who, text } = e.detail;
@@ -112,12 +114,55 @@ session.addEventListener('transcript', (e) => {
     captions.append(li);
     current[who] = li;
     while (captions.children.length > 40) captions.firstElementChild.remove();
+    if (who === 'fletcher' && pendingSources) {
+      li.after(pendingSources);
+      pendingSources = null;
+    }
   }
   li.textContent = (li.textContent + text).replace(/^\s+/, '');
   captions.scrollTop = captions.scrollHeight;
 });
 
+function addCaptionLine(className, build) {
+  const li = document.createElement('li');
+  li.className = className;
+  build(li);
+  captions.append(li);
+  while (captions.children.length > 40) captions.firstElementChild.remove();
+  captions.scrollTop = captions.scrollHeight;
+  return li;
+}
+
+// "Saved to satchel: ..." and similar, so you always see what he stores.
+session.addEventListener('notice', (e) => {
+  addCaptionLine('notice', (li) => { li.textContent = e.detail.text; });
+});
+
+// Links to the pages Google Search used, under his answer.
+session.addEventListener('sources', (e) => {
+  const seen = new Set();
+  const sources = e.detail.sources.filter((s) => !seen.has(s.uri) && seen.add(s.uri)).slice(0, 3);
+  const li = document.createElement('li');
+  li.className = 'sources';
+  li.textContent = 'Sources: ';
+  for (const s of sources) {
+    const a = document.createElement('a');
+    a.href = s.uri;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = s.title;
+    li.append(a);
+  }
+  // Keep the sources right under his answer, even if they arrive first.
+  if (current.fletcher) current.fletcher.after(li);
+  else pendingSources = li;
+});
+
 session.addEventListener('turnend', (e) => {
+  if (pendingSources) {
+    captions.append(pendingSources);
+    pendingSources = null;
+  }
   if (e.detail.interrupted && current.fletcher) current.fletcher.classList.add('cut');
   current = { user: null, fletcher: null };
 });
@@ -243,6 +288,39 @@ async function refreshModelList() {
   }
 }
 
+function renderSatchel() {
+  const list = $('satchel-list');
+  const notes = loadNotes();
+  list.innerHTML = '';
+  $('satchel-count').textContent = notes.length ? `(${notes.length})` : '';
+  $('satchel-clear').hidden = !notes.length;
+  if (!notes.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = 'Empty. Ask Fletcher to remember something.';
+    list.append(li);
+    return;
+  }
+  for (const n of [...notes].reverse()) {
+    const li = document.createElement('li');
+    const text = document.createElement('span');
+    text.textContent = n.text;
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.textContent = '\u00d7';
+    del.setAttribute('aria-label', `Remove: ${n.text}`);
+    del.addEventListener('click', () => removeNote(n.id));
+    li.append(text, del);
+    list.append(li);
+  }
+}
+
+onSatchelChange(() => { if (dialog.open) renderSatchel(); });
+
+$('satchel-clear').addEventListener('click', () => {
+  if (confirm('Take everything out of Fletcher\'s satchel? He will forget all of it.')) clearNotes();
+});
+
 function openSettings() {
   const s = loadSettings();
   $('api-key').value = s.apiKey;
@@ -253,6 +331,7 @@ function openSettings() {
   $('opt-greet').checked = s.greet;
   fillModels(s);
   $('log').textContent = logText();
+  renderSatchel();
   dialog.showModal();
   if (s.apiKey && !(s.discovered || []).length) refreshModelList();
 }

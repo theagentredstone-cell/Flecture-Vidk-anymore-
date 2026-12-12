@@ -14,7 +14,8 @@ const OUT_RATE = 24000;
 export function startMock({ port = 8787 } = {}) {
   const wss = new WebSocketServer({ port });
   const conns = [];
-  const config = { rejectModels: new Set(), badKeys: new Set(), replyEveryChunks: 40 };
+  const config = { rejectModels: new Set(), badKeys: new Set(), rejectSearch: false, replyEveryChunks: 40 };
+  let callCounter = 0;
   let handleCounter = 0;
 
   wss.on('connection', (ws, req) => {
@@ -25,6 +26,8 @@ export function startMock({ port = 8787 } = {}) {
       setup: null,
       counts: { audio: 0, video: 0, text: 0, audioStreamEnd: 0, toolResponse: 0 },
       order: [], // 'v' for a video frame, 't' for text, in arrival order
+      toolResponses: [],
+      waiters: new Map(), // tool call id -> resolve
       audioBytes: 0,
       texts: [],
       speaking: false,
@@ -43,6 +46,10 @@ export function startMock({ port = 8787 } = {}) {
           return;
         }
         conn.setup = msg.setup;
+        if (config.rejectSearch && (msg.setup.tools || []).some((t) => t.googleSearch)) {
+          ws.close(1008, 'Tool google_search is not supported for this model.');
+          return;
+        }
         if (config.badKeys.has(conn.key)) {
           ws.close(1008, 'API key not valid. Please pass a valid API key.');
           return;
@@ -80,7 +87,14 @@ export function startMock({ port = 8787 } = {}) {
         else speak(conn, 'Hey! Fletcher here.', 0.6);
       }
       if (ri?.audioStreamEnd) conn.counts.audioStreamEnd++;
-      if (msg.toolResponse) conn.counts.toolResponse++;
+      if (msg.toolResponse) {
+        conn.counts.toolResponse++;
+        for (const r of msg.toolResponse.functionResponses || []) {
+          conn.toolResponses.push(r);
+          conn.waiters.get(r.id)?.(r);
+          conn.waiters.delete(r.id);
+        }
+      }
     });
   });
 
@@ -104,6 +118,33 @@ export function startMock({ port = 8787 } = {}) {
       if (!c) return;
       c.send({ goAway: { timeLeft: `${seconds}s` } });
       setTimeout(() => { if (!c.closed) c.ws.close(1000, 'session ended'); }, seconds * 1000);
+    },
+    // Pretends Gemini decided to call one of Fletcher's tools. Resolves with
+    // the app's answer.
+    callTool(name, args) {
+      const c = latest();
+      if (!c) return Promise.resolve(null);
+      const id = `call-${++callCounter}`;
+      const answer = new Promise((resolve) => c.waiters.set(id, resolve));
+      c.send({ toolCall: { functionCalls: [{ id, name, args }] } });
+      return answer;
+    },
+    // A reply that used Google Search, with its sources.
+    speakWithSources() {
+      const c = latest();
+      if (!c) return;
+      c.send({
+        serverContent: {
+          groundingMetadata: {
+            webSearchQueries: ['weather today'],
+            groundingChunks: [
+              { web: { uri: 'https://weather.example.com/today', title: 'Example Weather' } },
+              { web: { uri: 'https://news.example.org/story', domain: 'news.example.org' } },
+            ],
+          },
+        },
+      });
+      speak(c, "It's sunny and 72 today.", 0.4);
     },
     dropConnection() { const c = latest(); if (c) c.ws.terminate(); },
     close() { return new Promise((r) => wss.close(r)); },

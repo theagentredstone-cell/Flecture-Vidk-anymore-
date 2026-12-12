@@ -12,6 +12,7 @@ export const DEFAULTS = {
   workingModel: '', // last model that connected
   discovered: [], // live models Google listed for this key
   discoveredAt: 0,
+  noSearch: {}, // models that refused Google Search: { modelId: true }
 };
 
 // Voice names and Google's one-word descriptions of them.

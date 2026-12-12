@@ -15,6 +15,7 @@ import { startStaticServer } from './serve.mjs';
 import { startMock } from './mock-live-server.mjs';
 import { rankLiveModels, candidateModels } from '../app/js/brain/models.js';
 import { buildSystemInstruction, CAPABILITIES } from '../app/js/persona.js';
+import { buildTools } from '../app/js/tools.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -53,11 +54,21 @@ check('ranks live models newest first, skipping non-chat ones',
 check('a chosen model is the only candidate', JSON.stringify(candidateModels({ chosen: 'x', working: 'y', discovered: ['z'] })) === '["x"]');
 check('auto tries the last working model first', candidateModels({ chosen: 'auto', working: 'y', discovered: ['z'] })[0] === 'y');
 const prompt = buildSystemInstruction(CAPABILITIES);
-check('persona says what he cannot do yet', /can't yet search the web/.test(prompt));
+check('persona says what he cannot do yet', /can't yet send Claude Code off on errands/.test(prompt));
 check('persona knows he can see through the camera', /see through the camera when they turn it on/.test(prompt) && /Seeing/.test(prompt));
 check('on a phone, persona says screen sharing needs a computer', /iPhones don't allow it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: false })));
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
+const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
+check('satchel tools are remember and forget', JSON.stringify(toolNames(buildTools({ search: true }))) === '["remember","forget"]');
+check('Google Search is added only when wanted',
+  buildTools({ search: true }).some((t) => t.googleSearch) && !buildTools({ search: false }).some((t) => t.googleSearch));
+const withNotes = buildSystemInstruction(CAPABILITIES, { screenShare: false }, { now: new Date('2026-12-12T15:04:00'), notes: [{ text: 'Their name is Sam.' }] });
+check('persona lists what is in the satchel', /In your satchel right now:\n  - Their name is Sam\./.test(withNotes));
+check('persona knows the date', /It's Saturday, December 12, 2026/.test(withNotes));
+check('persona says the satchel is empty when it is', /Nothing yet/.test(buildSystemInstruction(CAPABILITIES, {}, { notes: [] })));
+check('persona drops search when the model cannot search',
+  /can't yet search the web/.test(buildSystemInstruction({ ...CAPABILITIES, webSearch: false })) && !/Searching/.test(buildSystemInstruction({ ...CAPABILITIES, webSearch: false })));
 check('persona drops the limits once everything is on',
   !/can't yet/.test(buildSystemInstruction(Object.fromEntries(Object.keys(CAPABILITIES).map((k) => [k, true])))));
 
@@ -147,6 +158,7 @@ try {
   check('asks for spoken replies', JSON.stringify(c1.setup.generationConfig.responseModalities) === '["AUDIO"]');
   check('sends the Fletcher persona', /You are Fletcher/.test(c1.setup.systemInstruction.parts[0].text));
   check('turns on context compression and transcripts', !!c1.setup.contextWindowCompression?.slidingWindow && !!c1.setup.inputAudioTranscription && !!c1.setup.outputAudioTranscription);
+  check('sends the satchel tools and Google Search', JSON.stringify(toolNames(c1.setup.tools || [])) === '["remember","forget"]' && c1.setup.tools.some((t) => t.googleSearch));
   check('says hi on wake', !!(await waitFor(() => c1.counts.text === 1)));
   check('remembers the model that worked', await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).workingModel) === 'gemini-2.5-flash-native-audio-latest');
 
@@ -269,6 +281,33 @@ try {
   check('brings the camera back after the tap', !!(await waitFor(() => S(() => window.__fletcher.session.vision.source === 'camera'))));
   check('...the same back camera', await S(() => window.__fletcher.session.vision.facing === 'environment'));
 
+  // ---------- step 3: satchel and search ----------
+  await waitFor(async () => (await st()) === 'listening');
+  let r = await mock.callTool('remember', { note: 'Their name is Sam.' });
+  check('remember saves a note', r?.response?.result === 'saved', JSON.stringify(r));
+  check('the note is stored on the device', await S(() => JSON.parse(localStorage.getItem('fletcher.satchel.v1')).some((n) => n.text === 'Their name is Sam.')));
+  check('shows "Saved to satchel" on screen', !!(await waitFor(async () => (await page.locator('#captions li.notice').last().textContent()) === 'Saved to satchel: Their name is Sam.')));
+  r = await mock.callTool('remember', { note: 'their name is sam.' });
+  check("saving the same note twice doesn't duplicate it", r?.response?.result === 'already in the satchel' && (await S(() => JSON.parse(localStorage.getItem('fletcher.satchel.v1')).length)) === 1);
+  await mock.callTool('remember', { note: 'Science project is due Friday, December 18.' });
+  r = await mock.callTool('forget', { about: 'science project' });
+  check('forget removes the matching note', r?.response?.result === 'removed' && r.response.removed[0].startsWith('Science project'), JSON.stringify(r?.response));
+  check('shows "Took out of satchel" on screen', !!(await waitFor(async () => /^Took out of satchel: Science project/.test(await page.locator('#captions li.notice').last().textContent()))));
+  r = await mock.callTool('forget', { about: 'pizza' });
+  check('forget says when nothing matched, and lists the notes', r?.response?.result === 'nothing matched' && r.response.notes_in_satchel.length === 1);
+  r = await mock.callTool('fly', {});
+  check('an unknown tool gets an error answer, not silence', /no tool called fly/.test(r?.response?.error || ''));
+  mock.speakWithSources();
+  check('shows search sources under his answer', !!(await waitFor(() => page.locator('#captions li.sources a').count())));
+  check('source links point at the pages', (await page.getAttribute('#captions li.sources a >> nth=0', 'href')) === 'https://weather.example.com/today'
+    && (await page.textContent('#captions li.sources a >> nth=1')) === 'news.example.org');
+  check('sources sit right under his answer', await page.evaluate(() => {
+    const src = [...document.querySelectorAll('#captions li.sources')].pop();
+    return src.previousElementSibling?.classList.contains('fletcher') && /sunny/.test(src.previousElementSibling.textContent);
+  }));
+  await waitFor(async () => (await st()) === 'listening');
+  await shot(page, '07-satchel-search');
+
   // End the conversation.
   const cEnd = mock.latest();
   await page.click('#wake-btn');
@@ -277,6 +316,35 @@ try {
   check('End releases the mic', !(await S(() => window.__fletcher.session.mic.live)));
   check('End turns the camera off', !(await S(() => window.__fletcher.session.vision.source)) && !(await page.isVisible('#viewer')));
   check('camera button is disabled while asleep', await page.isDisabled('#camera-btn'));
+
+  // Next conversation: he should already know what's in the satchel.
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  const cNext = mock.latest();
+  check('a new conversation starts with the satchel notes', /  - Their name is Sam\./.test(cNext.setup.systemInstruction.parts[0].text));
+  await page.click('#wake-btn');
+
+  // The satchel in Settings.
+  await page.click('#settings-btn');
+  check('Settings lists the satchel notes', (await page.textContent('#satchel-list li span')) === 'Their name is Sam.');
+  check('Settings shows how many notes', (await page.textContent('#satchel-count')) === '(1)');
+  await shot(page, '08-satchel-settings');
+  await page.click('#satchel-list li button');
+  check('tapping x removes a note', !!(await waitFor(async () => (await page.textContent('#satchel-list li')) === 'Empty. Ask Fletcher to remember something.')));
+  await page.click('.sheet-head button');
+
+  // A model that refuses Google Search: try again without it, and remember.
+  mock.config.rejectSearch = true;
+  const before3 = mock.conns.length;
+  await page.click('#wake-btn');
+  check('still connects when the model refuses search', !!(await waitFor(async () => ['listening', 'speaking'].includes(await st()))), await st());
+  const tried = mock.conns.slice(before3);
+  check('...by retrying the same model without search', tried.length === 2 && tried[0].setup.model === tried[1].setup.model
+    && tried[0].setup.tools.some((t) => t.googleSearch) && !tried[1].setup.tools.some((t) => t.googleSearch));
+  check('...and tells him he cannot search', /can't yet search the web/.test(tried[1].setup.systemInstruction.parts[0].text));
+  check('...and remembers that model cannot search', await S(() => Object.keys(JSON.parse(localStorage.getItem('fletcher.settings.v1')).noSearch).length === 1));
+  await page.click('#wake-btn');
+  mock.config.rejectSearch = false;
 
   // Bad key.
   await page.click('#settings-btn');

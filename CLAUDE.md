@@ -42,6 +42,12 @@ has the user-facing overview and the step-by-step roadmap.
   JPEG snapshot a second (no bigger than 768px), sends the first snapshot
   before the "(Camera on...)" note so he can react to it, and tells him when
   the picture stops so he never claims to see.
+- Tools: `app/js/tools.js` declares them (Google Search runs on Google's side;
+  `remember`/`forget` run on the phone against `satchel.js`). `session.js`
+  answers every tool call, even unknown ones, so Gemini never waits forever.
+  If a model refuses Google Search, it retries without search and remembers
+  that in `settings.noSearch`. Satchel notes and the current date go into the
+  system instruction each time he connects.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).
