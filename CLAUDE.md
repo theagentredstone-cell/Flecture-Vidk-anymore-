@@ -63,6 +63,11 @@ has the user-facing overview and the step-by-step roadmap.
   watcher finds those workflows by name, so don't rename them. Installing
   needs tests that passed **and** a tap (the Install card or button). Keep
   both gates.
+- Group mode (step 6) asks Gemini for `proactivity.proactiveAudio`.
+  `session.#connectModel` steps down when a model refuses a feature (group
+  mode on v1beta, then v1alpha, then off; then search off) and remembers
+  what worked per model (`proactiveVia`, `noSearch`). Never let an optional
+  feature stop him from connecting.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).

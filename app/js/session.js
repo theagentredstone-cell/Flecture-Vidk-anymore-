@@ -38,7 +38,8 @@ export class FletcherSession extends EventTarget {
     this.brain = null;
     this.model = null;
     this.handle = null; // session resumption handle from Gemini
-    this.searchOn = true; // false if the current model can't use Google Search
+    this.connectOpts = { search: true, proactive: false, apiVersion: 'v1beta' }; // what the current connection uses
+    this.groupActive = false; // group mode (proactive audio) is working right now
     this.muted = false;
     this.state = 'asleep';
     this.reconnecting = false;
@@ -211,20 +212,70 @@ export class FletcherSession extends EventTarget {
     }
   }
 
-  #makeBrain(settings, { search }) {
+  // opts: { search, proactive, apiVersion } (see #connectModel)
+  #makeBrain(settings, { search, proactive = false, apiVersion = 'v1beta' }) {
     const capabilities = { ...CAPABILITIES, webSearch: CAPABILITIES.webSearch && search };
+    let group = 'off';
+    if (settings.groupMode) group = proactive ? 'on' : 'limited';
     return new GeminiLiveBrain({
       apiKey: settings.apiKey,
       voice: settings.voice,
       systemInstruction: buildSystemInstruction(
         capabilities,
         { screenShare: Vision.screenShareSupported() },
-        { now: new Date(), notes: loadNotes() },
+        { now: new Date(), notes: loadNotes(), group },
       ),
       tools: buildTools({ search: capabilities.webSearch, github: true }),
+      proactive,
+      apiVersion,
       endpoint: this.endpoint,
       log,
     });
+  }
+
+  // Connects to one model. Starts with everything wanted (search, group mode)
+  // and, if Gemini refuses a feature, steps down instead of giving up:
+  // proactive audio on v1beta -> on v1alpha -> off; then search -> off.
+  // Remembers what worked per model. Returns { brain, opts }.
+  async #connectModel(model, settings) {
+    const via = (settings.proactiveVia || {})[model];
+    const opts = {
+      search: !(settings.noSearch || {})[model],
+      proactive: !!settings.groupMode && via !== 'none',
+      apiVersion: settings.groupMode && via === 'v1alpha' ? 'v1alpha' : 'v1beta',
+    };
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const brain = this.#makeBrain(settings, opts);
+      try {
+        await brain.connect(model);
+        if (settings.groupMode) {
+          updateSettings({ proactiveVia: { ...(loadSettings().proactiveVia || {}), [model]: opts.proactive ? opts.apiVersion : 'none' } });
+        }
+        return { brain, opts };
+      } catch (e) {
+        if (['auth', 'quota', 'network'].includes(e.kind)) throw e;
+        if (opts.proactive && /proactiv|unknown name|cannot find field|invalid json/i.test(e.message)) {
+          if (opts.apiVersion === 'v1beta') {
+            log(`${model} refused group mode on v1beta (${e.message}); trying v1alpha`);
+            opts.apiVersion = 'v1alpha';
+          } else {
+            log(`${model} can't do group mode (${e.message}); answering everything instead`);
+            opts.proactive = false;
+            opts.apiVersion = 'v1beta';
+            this.#emit('notice', { text: "Group mode isn't supported by this voice model, so Fletcher will answer everything." });
+          }
+          continue;
+        }
+        if (opts.search && /search|grounding|tool/i.test(e.message)) {
+          log(`${model} can't search (${e.message}); trying without search`);
+          updateSettings({ noSearch: { ...(loadSettings().noSearch || {}), [model]: true } });
+          opts.search = false;
+          continue;
+        }
+        throw e;
+      }
+    }
+    throw new Error(`${model} refused every setup we tried.`);
   }
 
   // New conversation: find a model that works, newest first.
@@ -258,29 +309,20 @@ export class FletcherSession extends EventTarget {
     let lastErr = null;
     for (const model of candidates) {
       this.#setState('waking', `Trying ${model}...`);
-      let search = !(settings.noSearch || {})[model];
-      let brain = this.#makeBrain(settings, { search });
+      let brain;
+      let opts;
       try {
-        try {
-          await brain.connect(model);
-        } catch (e) {
-          // Some models can't use Google Search: try once more without it.
-          if (!search || !/search|grounding|tool/i.test(e.message)) throw e;
-          log(`${model} can't search (${e.message}); trying without search`);
-          updateSettings({ noSearch: { ...(loadSettings().noSearch || {}), [model]: true } });
-          search = false;
-          brain = this.#makeBrain(settings, { search });
-          await brain.connect(model);
-        }
+        ({ brain, opts } = await this.#connectModel(model, settings));
       } catch (e) {
         lastErr = e;
         log(`${model} failed (${e.kind}): ${e.message}`);
         if (['auth', 'quota', 'network'].includes(e.kind)) break;
         continue;
       }
-      log(`connected with ${model}${search ? '' : ' (no search)'}`);
+      log(`connected with ${model}${opts.search ? '' : ' (no search)'}${opts.proactive ? ` (group mode, ${opts.apiVersion})` : ''}`);
       this.model = model;
-      this.searchOn = search;
+      this.connectOpts = opts;
+      this.groupActive = opts.proactive;
       updateSettings({ workingModel: model });
       this.#attach(brain);
       const news = this.github?.takeUnread() || [];
@@ -370,7 +412,7 @@ export class FletcherSession extends EventTarget {
     for (const delay of RECONNECT_DELAYS_MS) {
       if (delay) await sleep(delay);
       if (!this.#isAwake()) break;
-      const brain = this.#makeBrain(settings, { search: this.searchOn });
+      const brain = this.#makeBrain(settings, this.connectOpts);
       try {
         await brain.connect(this.model, { resumeHandle: this.handle || undefined });
       } catch (e) {
@@ -447,6 +489,7 @@ export class FletcherSession extends EventTarget {
 
   #teardown() {
     clearTimeout(this.goAwayTimer);
+    this.groupActive = false;
     this.reconnectAfterTurn = false;
     const brain = this.brain;
     this.brain = null;
@@ -535,7 +578,7 @@ export class FletcherSession extends EventTarget {
   }
 
   #emitState(message = '') {
-    this.#emit('state', { state: this.state, muted: this.muted, message });
+    this.#emit('state', { state: this.state, muted: this.muted, message, group: this.groupActive });
   }
 
   #emit(type, detail) {

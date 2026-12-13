@@ -58,6 +58,10 @@ check('auto tries the last working model first', candidateModels({ chosen: 'auto
 const prompt = buildSystemInstruction(CAPABILITIES);
 check('with every step built, persona has nothing left that he "can\'t yet" do', !/can't yet/.test(prompt));
 check('persona still says so if an ability is turned off', /can't yet upgrade your own code/.test(buildSystemInstruction({ ...CAPABILITIES, selfEditing: false })));
+check('persona: group mode on', /Group mode is on/.test(buildSystemInstruction(CAPABILITIES, {}, { group: 'on' }))
+  && !/mm-hm/.test(buildSystemInstruction(CAPABILITIES, {}, { group: 'on' })));
+check('persona: group mode without proactive audio asks for very short replies', /mm-hm/.test(buildSystemInstruction(CAPABILITIES, {}, { group: 'limited' })));
+check('persona: group mode off by default', !/Group mode is on/.test(prompt) && /Other people may be nearby/.test(prompt));
 check('persona explains upgrading himself', /Upgrading yourself/.test(prompt) && /Only offer to install an upgrade after its tests passed/.test(prompt));
 check('persona knows he can see through the camera', /see through the camera when they turn it on/.test(prompt) && /Seeing/.test(prompt));
 check('on a phone, persona says screen sharing needs a computer', /iPhones don't allow it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: false })));
@@ -653,6 +657,54 @@ try {
   check('...and remembers that model cannot search', await S(() => Object.keys(JSON.parse(localStorage.getItem('fletcher.settings.v1')).noSearch).length === 1));
   await page.click('#wake-btn');
   mock.config.rejectSearch = false;
+
+  // ---------- step 6: group mode ----------
+  await page.click('#settings-btn');
+  await page.check('#opt-group');
+  await page.click('#settings .sheet-head button');
+  check('group mode setting is saved', await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).groupMode === true));
+  mock.config.proactive = 'alpha-only';
+  let before6 = mock.conns.length;
+  await page.click('#wake-btn');
+  check('wakes up in group mode', !!(await waitFor(async () => ['listening', 'speaking'].includes(await st()))), await st());
+  let g = mock.conns.slice(before6);
+  check('asks Gemini for proactive audio', g[0]?.setup?.proactivity?.proactiveAudio === true);
+  check('tries v1alpha when v1beta refuses group mode', g.length === 2 && g[0].api === 'v1beta' && g[1].api === 'v1alpha' && !!g[1].setup.proactivity,
+    g.map((c) => c.api).join(','));
+  check('tells him group mode is on', /Group mode is on/.test(g[1].setup.systemInstruction.parts[0].text) && !/mm-hm/.test(g[1].setup.systemInstruction.parts[0].text));
+  check('status shows group mode', !!(await waitFor(async () => /\(group\)$/.test(await page.textContent('#status-text')))), await page.textContent('#status-text'));
+  const gModel = g[1].setup.model.replace('models/', '');
+  check('remembers that v1alpha worked', await S((m) => JSON.parse(localStorage.getItem('fletcher.settings.v1')).proactiveVia[m], gModel) === 'v1alpha');
+  await page.click('#wake-btn');
+  before6 = mock.conns.length;
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  g = mock.conns.slice(before6);
+  check('next time it goes straight to what worked', g.length === 1 && g[0].api === 'v1alpha', g.map((c) => c.api).join(','));
+  await page.click('#wake-btn');
+
+  // A model that can't do group mode at all: he still connects.
+  mock.config.proactive = 'never';
+  await S(() => {
+    const s = JSON.parse(localStorage.getItem('fletcher.settings.v1'));
+    s.proactiveVia = {};
+    localStorage.setItem('fletcher.settings.v1', JSON.stringify(s));
+  });
+  before6 = mock.conns.length;
+  await page.click('#wake-btn');
+  check('still wakes up when group mode is refused everywhere', !!(await waitFor(async () => ['listening', 'speaking'].includes(await st()))), await st());
+  g = mock.conns.slice(before6);
+  check('...after trying v1beta, v1alpha, then without it', g.length === 3 && !!g[0].setup.proactivity && !!g[1].setup.proactivity && !g[2].setup.proactivity,
+    g.map((c) => `${c.api}:${!!c.setup?.proactivity}`).join(','));
+  check('...tells him to keep unwanted replies tiny', /mm-hm/.test(g[2].setup.systemInstruction.parts[0].text));
+  check('...and says so on screen', !!(await waitFor(async () => /Group mode isn't supported by this voice model/.test(await page.locator('#captions li.notice').last().textContent()))));
+  check("...and the status doesn't claim group mode", !/group/.test(await page.textContent('#status-text')));
+  check('...and remembers not to try again', await S((m) => JSON.parse(localStorage.getItem('fletcher.settings.v1')).proactiveVia[m], g[2].setup.model.replace('models/', '')) === 'none');
+  await page.click('#wake-btn');
+  mock.config.proactive = 'ok';
+  await page.click('#settings-btn');
+  await page.uncheck('#opt-group');
+  await page.click('#settings .sheet-head button');
 
   // Bad key.
   await page.click('#settings-btn');

@@ -14,7 +14,8 @@ const OUT_RATE = 24000;
 export function startMock({ port = 8787 } = {}) {
   const wss = new WebSocketServer({ port });
   const conns = [];
-  const config = { rejectModels: new Set(), badKeys: new Set(), rejectSearch: false, replyEveryChunks: 40 };
+  // proactive: 'ok' | 'alpha-only' (only the v1alpha API takes it) | 'never'
+  const config = { rejectModels: new Set(), badKeys: new Set(), rejectSearch: false, proactive: 'ok', replyEveryChunks: 40 };
   let callCounter = 0;
   let handleCounter = 0;
 
@@ -23,6 +24,7 @@ export function startMock({ port = 8787 } = {}) {
     const conn = {
       ws,
       key: url.searchParams.get('key'),
+      api: url.searchParams.get('api'),
       setup: null,
       counts: { audio: 0, video: 0, text: 0, audioStreamEnd: 0, toolResponse: 0 },
       order: [], // 'v' for a video frame, 't' for text, in arrival order
@@ -46,6 +48,10 @@ export function startMock({ port = 8787 } = {}) {
           return;
         }
         conn.setup = msg.setup;
+        if (msg.setup.proactivity && (config.proactive === 'never' || (config.proactive === 'alpha-only' && conn.api !== 'v1alpha'))) {
+          ws.close(1007, 'Invalid JSON payload received. Unknown name "proactivity" at \'setup\': Cannot find field.');
+          return;
+        }
         if (config.rejectSearch && (msg.setup.tools || []).some((t) => t.googleSearch)) {
           ws.close(1008, 'Tool google_search is not supported for this model.');
           return;

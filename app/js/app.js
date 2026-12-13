@@ -56,11 +56,12 @@ const HINTS = {
 let lastRender = { state: 'asleep', muted: false, message: '' };
 let flashTimer = null;
 
-function render({ state, muted, message }) {
-  lastRender = { state, muted, message };
+function render({ state, muted, message, group }) {
+  lastRender = { state, muted, message, group };
   body.dataset.state = state;
   body.dataset.muted = String(muted);
-  $('status-text').textContent = state === 'listening' && muted ? 'Mic off' : STATUS[state] || state;
+  $('status-text').textContent = (state === 'listening' && muted ? 'Mic off' : STATUS[state] || state)
+    + (group && ['listening', 'speaking'].includes(state) ? ' (group)' : '');
 
   const awake = !['asleep', 'error'].includes(state);
   const wake = $('wake-btn');
@@ -566,6 +567,7 @@ function openSettings() {
   $('voice').value = s.voice;
   $('opt-captions').checked = s.captions;
   $('opt-greet').checked = s.greet;
+  $('opt-group').checked = s.groupMode;
   fillModels(s);
   $('log').textContent = logText();
   renderSatchel();
@@ -605,6 +607,7 @@ $('opt-captions').addEventListener('change', (e) => {
   applyCaptions(e.target.checked);
 });
 $('opt-greet').addEventListener('change', (e) => updateSettings({ greet: e.target.checked }));
+$('opt-group').addEventListener('change', (e) => updateSettings({ groupMode: e.target.checked }));
 
 $('copy-log').addEventListener('click', async () => {
   try {

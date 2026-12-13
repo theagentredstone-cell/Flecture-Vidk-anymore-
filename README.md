@@ -61,6 +61,10 @@ Tips:
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
   update, fully close Fletcher and open him again.
+- **Group mode** (Settings): when several people are around, Fletcher only
+  talks when someone talks to him (says "Fletcher") or has something useful
+  to add. It starts the next time he wakes up, and the status shows
+  "(group)". Some voice models can't do it; if so, he tells you.
 - **Something wrong?** Open Settings, then Diagnostics, tap **Copy log**, and
   paste it to Claude.
 

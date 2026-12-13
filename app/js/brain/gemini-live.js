@@ -14,21 +14,27 @@
 //          'sources' {sources: [{title, uri}]} (from Google Search),
 //          'closed' {code, reason, kind, wasReady}
 
-const GOOGLE_WS =
-  'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+// Some newer features (like proactive audio) have lived only in v1alpha, so
+// the API version can be chosen per connection.
+const googleWs = (apiVersion) =>
+  `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${apiVersion}.GenerativeService.BidiGenerateContent`;
 
 const SETUP_TIMEOUT_MS = 12000;
 
 export const INPUT_RATE = 16000; // Gemini wants 16 kHz, 16-bit, mono PCM in.
 
 export class GeminiLiveBrain extends EventTarget {
-  constructor({ apiKey, voice, systemInstruction, tools, endpoint, log }) {
+  // proactive: let the model stay silent when speech isn't meant for it
+  // (Gemini's "proactive audio"), used for group mode.
+  constructor({ apiKey, voice, systemInstruction, tools, proactive = false, apiVersion = 'v1beta', endpoint, log }) {
     super();
     this.tools = tools || [];
+    this.proactive = proactive;
+    this.apiVersion = apiVersion;
     this.apiKey = apiKey;
     this.voice = voice;
     this.systemInstruction = systemInstruction;
-    this.endpoint = endpoint || GOOGLE_WS;
+    this.endpoint = endpoint || null;
     this.log = log || (() => {});
     this.ws = null;
     this.ready = false;
@@ -44,7 +50,9 @@ export class GeminiLiveBrain extends EventTarget {
   // | 'unknown' if the connection fails before that.
   connect(model, { resumeHandle } = {}) {
     return new Promise((resolve, reject) => {
-      const url = `${this.endpoint}?key=${encodeURIComponent(this.apiKey)}`;
+      const url = this.endpoint
+        ? `${this.endpoint}?key=${encodeURIComponent(this.apiKey)}&api=${this.apiVersion}` // dev mock
+        : `${googleWs(this.apiVersion)}?key=${encodeURIComponent(this.apiKey)}`;
       let settled = false;
       const ws = new WebSocket(url);
       ws.binaryType = 'arraybuffer';
@@ -159,6 +167,7 @@ export class GeminiLiveBrain extends EventTarget {
       sessionResumption: resumeHandle ? { handle: resumeHandle } : {},
     };
     if (this.tools.length) setup.tools = this.tools;
+    if (this.proactive) setup.proactivity = { proactiveAudio: true };
     return setup;
   }
 
