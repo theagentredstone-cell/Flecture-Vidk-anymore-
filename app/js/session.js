@@ -28,9 +28,10 @@ const RECONNECT_DELAYS_MS = [0, 600, 1500, 3000, 6000];
 const FRAME_INTERVAL_MS = 1000; // one camera or screen snapshot per second
 
 export class FletcherSession extends EventTarget {
-  constructor({ endpoint, video, github } = {}) {
+  constructor({ endpoint, video, github, voices } = {}) {
     super();
     this.github = github || null; // GitHubWatcher: projects and Claude errands
+    this.voices = voices || null; // VoiceID: who's talking
     this.endpoint = endpoint || null; // dev-only override of Google's address
     this.ctx = null;
     this.mic = null;
@@ -75,6 +76,8 @@ export class FletcherSession extends EventTarget {
     this.muted = false;
     this.handle = null;
     this.#setState('waking');
+    // Get the voice model ready early if there are voices to recognize.
+    if (this.voices?.profiles().length) this.voices.ready().catch((e) => log(`voice model: ${e.message}`));
     keepScreenOn();
 
     try {
@@ -204,6 +207,7 @@ export class FletcherSession extends EventTarget {
       this.mic = new Mic(this.ctx, { targetRate: INPUT_RATE, log });
       this.mic.addEventListener('chunk', (e) => {
         if (!this.muted && this.brain?.connected) this.brain.sendAudio(e.detail.pcm);
+        if (!this.muted && this.#isAwake()) this.voices?.feed(e.detail.pcm, this.player?.talking);
       });
       this.mic.addEventListener('ended', () => {
         if (this.visionStarting) return; // setVision restarts the mic
@@ -223,9 +227,9 @@ export class FletcherSession extends EventTarget {
       systemInstruction: buildSystemInstruction(
         capabilities,
         { screenShare: Vision.screenShareSupported() },
-        { now: new Date(), notes: loadNotes(), group },
+        { now: new Date(), notes: loadNotes(), group, voices: (this.voices?.profiles() || []).map((p) => ({ name: p.name, owner: p.owner })) },
       ),
-      tools: buildTools({ search: capabilities.webSearch, github: true }),
+      tools: buildTools({ search: capabilities.webSearch, github: true, voices: true }),
       proactive,
       apiVersion,
       endpoint: this.endpoint,
@@ -507,6 +511,7 @@ export class FletcherSession extends EventTarget {
   #toolContext() {
     return {
       github: this.github,
+      voices: this.voices,
       // Shows a Send/Cancel card; resolves to the (maybe edited) text, or null.
       confirm: (card) => new Promise((resolve) => this.#emit('confirm', { ...card, resolve })),
       // Tells Fletcher something later, e.g. once they tap Send.

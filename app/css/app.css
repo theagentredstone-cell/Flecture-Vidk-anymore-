@@ -303,6 +303,28 @@ body[data-captions="off"] .captions { visibility: hidden; }
 
 .captions li.cut::after { content: " \2014"; color: var(--muted); }
 
+/* Who said it, from voice ID */
+.captions li.user[data-who]::before {
+  content: attr(data-who);
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: var(--listen);
+  margin-bottom: 2px;
+}
+
+.captions li.user[data-who="Unknown voice"]::before { color: var(--muted); }
+
+.voice-reading {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--fox);
+  font-size: 16px;
+}
+
 .captions li.notice {
   align-self: center;
   max-width: 94%;

@@ -18,6 +18,7 @@ import { buildSystemInstruction, CAPABILITIES } from '../app/js/persona.js';
 import { buildTools, runTool } from '../app/js/tools.js';
 import { readErrandStatus, cleanMarkdown, branchFromCompare, runState, selfRepoFromLocation, upgradeBrief } from '../app/js/github/watcher.js';
 import { CLAUDE_WORKFLOW } from '../app/js/github/claude-workflow.js';
+import { fbank as jsFbank, int16ToFloat } from '../app/js/voices/fbank.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -68,9 +69,22 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade"]';
+const ALL_TOOLS = '["remember","forget","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false }))) === '["remember","forget"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget"]');
+const FIX = new URL('./fixtures/voices/', import.meta.url);
+const fixPcm = (n) => { const b = readFileSync(new URL(`${n}.i16`, FIX)); return new Int16Array(b.buffer, b.byteOffset, b.length / 2); };
+{
+  const refB = readFileSync(new URL('ref_fbank_2035_0.f32', FIX));
+  const ref = new Float32Array(refB.buffer, refB.byteOffset, refB.length / 4);
+  const { data, frames } = jsFbank(int16ToFloat(fixPcm('2035_0')));
+  let maxd = 0;
+  for (let i = 0; i < ref.length; i++) maxd = Math.max(maxd, Math.abs(ref[i] - data[i]));
+  check("voice features match Python's (kaldi fbank)", frames === 298 && maxd < 2e-3, `${frames} frames, max diff ${maxd.toExponential(2)}`);
+}
+check('persona lists the voices he knows', /recognize these people by their voice: Sam \(your person\), Ana\./.test(
+  buildSystemInstruction(CAPABILITIES, {}, { voices: [{ name: 'Sam', owner: true }, { name: 'Ana', owner: false }] })));
+check('persona says voices can be saved when none are', /once they save voices in Settings/.test(prompt));
 check('GitHub tools explain when GitHub is not connected',
   /GitHub is not connected/.test((await runTool('github_overview', {}, { github: { connected: false } })).response.error));
 check("the repo's Claude workflow matches the one Fletcher installs",
@@ -255,6 +269,11 @@ await context.route('https://api.github.com/**', async (route) => {
     return reply(200, gh.comments[key] || []);
   }
   return reply(404, { message: `fake GitHub has no ${p}` });
+});
+// Test audio clips for voice ID, served to the page.
+await context.route('**/__fixtures/**', (route) => {
+  const name = new URL(route.request().url()).pathname.replace('/__fixtures/', '');
+  route.fulfill({ status: 200, body: readFileSync(new URL(`./fixtures/${name}`, import.meta.url)), contentType: 'application/octet-stream' });
 });
 const page = await context.newPage();
 page.on('dialog', (d) => d.accept()); // "Add Claude to this repo?" and similar
@@ -704,6 +723,86 @@ try {
   mock.config.proactive = 'ok';
   await page.click('#settings-btn');
   await page.uncheck('#opt-group');
+  await page.click('#settings .sheet-head button');
+
+  // ---------- step 6: voice ID ----------
+  const vt = await page.evaluate(async () => {
+    const v = window.__fletcher.voices;
+    const load = async (n) => new Int16Array(await (await fetch(`/__fixtures/voices/${n}.i16`)).arrayBuffer());
+    const cat = (a, b) => { const o = new Int16Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+    const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+    const ref = await (await fetch('/__fixtures/voices/ref_embedding_2035_0.json')).json();
+    const t0 = performance.now();
+    const e0 = await v.embed(await load('2035_0'));
+    const firstMs = performance.now() - t0;
+    const t1 = performance.now();
+    await v.embed(await load('2035_1'));
+    const embedMs = performance.now() - t1;
+    await v.enroll('Sam', cat(await load('2035_0'), await load('2035_1')), { owner: true });
+    await v.enroll('Ana', cat(await load('2086_0'), await load('2086_1')));
+    const id = async (n) => {
+      const m = v.identify(await v.embed(await load(n)));
+      return { name: m?.profile?.name || null, score: Math.round((m?.score || 0) * 100) / 100 };
+    };
+    return {
+      refSim: dot(e0, ref), firstMs, embedMs,
+      sam: await id('2035_2'), ana: await id('2086_2'), stranger: await id('1988_0'),
+      profiles: v.profiles().map((p) => `${p.name}:${p.owner}:${p.embedding.length}`),
+    };
+  });
+  check("the browser's voiceprint matches Python's", vt.refSim > 0.999, `similarity ${vt.refSim.toFixed(5)}, load+first ${Math.round(vt.firstMs)} ms, then ${Math.round(vt.embedMs)} ms per 3 s clip`);
+  check('learns voices: only numbers are saved', JSON.stringify(vt.profiles) === '["Sam:true:192","Ana:false:192"]', JSON.stringify(vt.profiles));
+  check('recognizes Sam from a new sentence', vt.sam.name === 'Sam', JSON.stringify(vt.sam));
+  check('recognizes Ana from a new sentence', vt.ana.name === 'Ana', JSON.stringify(vt.ana));
+  check("doesn't mistake a stranger for someone it knows", vt.stranger.name === null, JSON.stringify(vt.stranger));
+
+  await page.click('#settings-btn');
+  check('Settings lists saved voices', (await page.textContent('#voice-list')).includes('Sam (you)') && (await page.textContent('#voice-list')).includes('Ana'));
+  check('"This is me" is off once someone is marked as you', !(await page.isChecked('#voice-owner')));
+  await page.click('#settings .sheet-head button');
+
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  const cV2 = mock.latest();
+  check('a new conversation tells him whose voices he knows', /recognize these people by their voice: Sam \(your person\), Ana\./.test(cV2.setup.systemInstruction.parts[0].text));
+  await page.click('#mute-btn'); // keep the fake test-tone mic out of it
+  await waitFor(async () => (await page.getAttribute('#mute-btn', 'aria-pressed')) === 'true');
+  mock.userSaid('can you check my project');
+  await waitFor(() => page.locator('#captions li.user').count());
+  await page.evaluate(async () => {
+    const pcm = new Int16Array(await (await fetch('/__fixtures/voices/2035_2.i16')).arrayBuffer());
+    const v = window.__fletcher.voices;
+    for (let i = 0; i + 800 <= pcm.length; i += 800) v.feed(pcm.slice(i, i + 800).buffer);
+    for (let i = 0; i < 12; i++) v.feed(new Int16Array(800).buffer); // a short pause ends the sentence
+  });
+  check('hears who just spoke while awake', !!(await waitFor(() => S(() => window.__fletcher.voices.recent.at(-1)?.who === 'Sam'), 10000)));
+  check('puts their name on the caption', (await page.getAttribute('#captions li.user >> nth=-1', 'data-who')) === 'Sam (you)');
+  r = await mock.callTool('who_is_talking', {});
+  check('who_is_talking tells him', r?.response?.just_now?.[0]?.who === 'Sam (your person)' && r.response.voices_you_know.length === 2, JSON.stringify(r?.response));
+  r = await mock.callTool('send_errand', { project: 'my-site', task: 'Fix the footer.' });
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check('errand cards say whose voice asked', (await page.textContent('#confirm-voice')) === 'Asked by: Sam (you)');
+  await shot(page, '13-voice-id');
+  await page.click('#confirm-cancel');
+  await page.click('#mute-btn');
+  await page.click('#settings-btn');
+  await page.fill('#voice-name', 'Visitor');
+  await page.click('#voice-record');
+  check("won't record a voice while Fletcher is listening", /Tap End first/.test(await page.textContent('#voice-status')));
+  await page.click('#settings .sheet-head button');
+  await page.click('#wake-btn');
+
+  // Recording a voice in Settings (the test mic plays a tone, so this checks
+  // the steps, not recognition).
+  await S(() => { window.__fletcher.voices.recordSeconds = 3; });
+  await page.click('#settings-btn');
+  await page.fill('#voice-name', 'Tester');
+  await page.click('#voice-record');
+  check('shows a sentence to read', !!(await waitFor(() => page.isVisible('.voice-reading'))));
+  check('records and saves a voice', !!(await waitFor(async () => (await page.textContent('#voice-status')) === "Saved Tester's voice.", 15000)), await page.textContent('#voice-status'));
+  check('...listed in Settings', (await page.textContent('#voice-list')).includes('Tester'));
+  await page.click('#voice-list li:has-text("Tester") button');
+  check('x forgets a voice', !!(await waitFor(async () => !(await page.textContent('#voice-list')).includes('Tester'))));
   await page.click('#settings .sheet-head button');
 
   // Bad key.

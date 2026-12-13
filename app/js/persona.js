@@ -12,6 +12,7 @@ export const CAPABILITIES = {
   memory: true, // stage 3 (the satchel)
   claudeErrands: true, // stage 4 (needs a GitHub token in Settings)
   selfEditing: true, // stage 5 (upgrades go through Claude, tests, and a tap)
+  voiceId: true, // stage 6 (needs voices saved in Settings)
 };
 
 const NOT_YET = {
@@ -28,6 +29,7 @@ const NOT_YET = {
 // context.now: the current date and time; context.notes: satchel notes;
 // context.group: 'off' | 'on' (he can stay silent) | 'limited' (group mode was
 // asked for, but this voice model always answers).
+// context.voices: [{ name, owner }] people he can recognize by voice.
 export function buildSystemInstruction(capabilities = CAPABILITIES, device = { screenShare: false }, context = {}) {
   const missing = Object.entries(NOT_YET)
     .filter(([key]) => !capabilities[key])
@@ -106,6 +108,22 @@ Upgrading yourself
 
   const now = context.now ? describeNow(context.now) : '';
 
+  const known = context.voices || [];
+  let voices = '';
+  if (capabilities.voiceId && known.length) {
+    voices = `
+
+Voices
+- You can recognize these people by their voice: ${known.map((v) => `${v.name}${v.owner ? ' (your person)' : ''}`).join(', ')}.
+- who_is_talking tells you who spoke recently, as a best guess from their voice. Use it when it matters who's speaking: in a group, before doing what someone asks, or to greet someone by name. Don't mention voice checks or scores unless they ask.
+- If a voice you don't know, or someone other than your person, asks for an errand or an upgrade, check with your person first.`;
+  } else if (capabilities.voiceId) {
+    voices = `
+
+Voices
+- You can learn to recognize people by voice once they save voices in Settings, under Voices. None are saved yet.`;
+  }
+
   let otherPeople = "- Other people may be nearby or talking in the background. If speech doesn't seem to be meant for you, stay quiet unless your person brings you in. Don't comment on private conversations you overhear.";
   if (context.group === 'on' || context.group === 'limited') {
     otherPeople = `- Group mode is on: several people may be talking, and most of it isn't meant for you.
@@ -133,7 +151,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${seeing}${searching}${satchel}${errands}${upgrades}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${seeing}${searching}${satchel}${errands}${upgrades}${voices}
 
 Other people
 ${otherPeople}

@@ -109,6 +109,7 @@
   <div class="confirm-card" id="confirm-card" role="dialog" aria-labelledby="confirm-title" hidden>
     <p class="confirm-title" id="confirm-title">Send this errand to Claude?</p>
     <p class="confirm-repo" id="confirm-repo"></p>
+    <p class="confirm-repo" id="confirm-voice" hidden></p>
     <textarea id="confirm-text" rows="4" aria-label="Errand text (you can edit it)"></textarea>
     <div class="row">
       <button class="btn" id="confirm-cancel">Cancel</button>
@@ -177,6 +178,18 @@
         <ul class="satchel" id="satchel-list"></ul>
         <p class="hint">Things Fletcher remembers between conversations. Saved only on this phone. Tap &times; to remove one.</p>
         <button type="button" class="btn danger" id="satchel-clear">Empty the satchel</button>
+      </section>
+
+      <section id="voices-section">
+        <label>Voices <span class="count" id="voices-count"></span></label>
+        <ul class="satchel" id="voice-list"></ul>
+        <p class="hint">Fletcher can learn who's talking by voice. Each person reads a sentence out loud once. Only a voiceprint (a list of numbers) is saved, on this phone. The recording isn't kept.</p>
+        <div class="row">
+          <input id="voice-name" type="text" autocomplete="off" placeholder="Name, like Sam">
+          <button type="button" class="btn" id="voice-record">Record</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="voice-owner"> This is me</label>
+        <p class="hint" id="voice-status"></p>
       </section>
 
       <section id="github-section">

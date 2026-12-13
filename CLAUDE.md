@@ -68,6 +68,14 @@ has the user-facing overview and the step-by-step roadmap.
   mode on v1beta, then v1alpha, then off; then search off) and remembers
   what worked per model (`proactiveVia`, `noSearch`). Never let an optional
   feature stop him from connecting.
+- Voice ID (step 6): `voices/fbank.js` must keep matching Kaldi fbank (a test
+  compares it with Python's numbers in `dev/fixtures/voices`). The model runs
+  in `voices/worker.js` with the vendored ONNX Runtime Web
+  (`app/vendor/onnxruntime-web-1.31.1`, single-threaded because GitHub Pages
+  isn't cross-origin isolated). Only voiceprints are stored, never
+  recordings. Keep it that way. It's a hint, not security: errands still need
+  the tap. Vendored folders are versioned by name, since `stamp-version` only
+  tags `.js`/`.css`.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).

@@ -113,9 +113,17 @@ const GITHUB_TOOLS = [
   },
 ];
 
+const VOICE_TOOLS = [
+  {
+    name: 'who_is_talking',
+    description: 'Who spoke recently, newest first, as a best guess from their voice. Only knows people whose voices are saved in Settings.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+];
+
 // The `tools` list for the voice brain's setup.
-export function buildTools({ search, github = true }) {
-  const declarations = [...SATCHEL_TOOLS, ...(github ? GITHUB_TOOLS : [])];
+export function buildTools({ search, github = true, voices = true }) {
+  const declarations = [...SATCHEL_TOOLS, ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : [])];
   const tools = [{ functionDeclarations: declarations }];
   if (search) tools.push({ googleSearch: {} });
   return tools;
@@ -132,6 +140,7 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'reply_to_errand': return withGitHub(ctx, () => replyToErrand(ctx, args));
     case 'upgrade_myself': return withGitHub(ctx, () => upgradeMyself(ctx, args));
     case 'install_upgrade': return withGitHub(ctx, () => installUpgrade(ctx, args));
+    case 'who_is_talking': return whoIsTalking(ctx);
     default: return { response: { error: `There's no tool called ${name}.` } };
   }
 }
@@ -367,6 +376,21 @@ async function installUpgrade(ctx, args) {
     response: {
       status: 'waiting for them to tap Install',
       upgrade: errandBrief(pick),
+    },
+  };
+}
+
+function whoIsTalking(ctx) {
+  const voices = ctx.voices;
+  const saved = voices?.profiles() || [];
+  if (!saved.length) {
+    return { response: { error: 'No voices are saved yet. They can add voices in Settings, under Voices.' } };
+  }
+  const recent = voices.recentSpeakers();
+  return {
+    response: {
+      just_now: recent.length ? recent.slice(0, 5) : 'Nobody has spoken long enough to recognize in the last two minutes.',
+      voices_you_know: saved.map((p) => `${p.name}${p.owner ? ' (your person)' : ''}`),
     },
   };
 }

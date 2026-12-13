@@ -13,7 +13,7 @@ free tier.
 
 **Open him here:** <https://theagentredstone-cell.github.io/Flecture-Vidk-anymore-/>
 
-## Status: step 5, upgrading himself
+## Status: all six steps built
 
 | Step | What he can do | Status |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ free tier.
 | 3. Search and satchel | Google Search, memories saved on your phone | **Done** |
 | 4. Errands | Watches your GitHub projects; sends Claude Code errands and tells you when they're done | **Done** |
 | 5. Self-editing | Asks Claude Code to upgrade his own code; you approve each change | **Done** |
-| 6. Group chats | Stays quiet when he's not being talked to, then learns who's who by voice | Next |
+| 6. Group chats | Group mode (stays quiet unless talked to) and voice ID (knows who's talking) | **Done** |
 
 Later: MiniCPM-o running on your own PC instead of Gemini, a real iPhone app
 for always-on listening, and an animated avatar.
@@ -65,6 +65,13 @@ Tips:
   talks when someone talks to him (says "Fletcher") or has something useful
   to add. It starts the next time he wakes up, and the status shows
   "(group)". Some voice models can't do it; if so, he tells you.
+- **Voices** (Settings, then Voices): type a name, tap **Record**, and read
+  the sentence out loud. Tick **This is me** for your own voice. After that,
+  Fletcher puts names on captions, knows who asked for an errand, and can
+  answer "who just said that?". The first time, he downloads a 26 MB voice
+  model (plus 15 MB of code to run it), and it's kept on the phone after that.
+  It's a best guess: it works best on a few seconds of clear speech, and it's
+  not a lock. The Send tap is still what protects errands.
 - **Something wrong?** Open Settings, then Diagnostics, tap **Copy log**, and
   paste it to Claude.
 
@@ -140,6 +147,9 @@ it, wait a minute, and reload Fletcher.
   people know.
 - Satchel notes are saved only on your phone. They're sent to Google each time
   he wakes up, so he knows them during the conversation.
+- Voices: only a voiceprint (192 numbers per person) is saved, on your phone.
+  Recordings aren't kept, and voice checks run on the phone, so no audio goes
+  anywhere for them.
 - Your GitHub token is saved only on your phone and sent only to GitHub. The
   errands list is saved on your phone too.
 - Nothing else is saved, apart from captions on the screen, which go away
@@ -162,6 +172,16 @@ step. Any static host works. Two free options:
 
 The site needs HTTPS for the microphone to work. Both options provide it.
 
+## Credits
+
+- Voice ID model: ERes2Net (English, VoxCeleb) from the
+  [3D-Speaker](https://github.com/modelscope/3D-Speaker) project, Apache 2.0.
+  ONNX export from sherpa-onnx. Details in `app/models/README.md`.
+- [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1, MIT,
+  in `app/vendor/`.
+- Test audio: short clips from [LibriSpeech](https://www.openslr.org/12),
+  CC BY 4.0. Details in `dev/fixtures/voices/README.md`.
+
 ## For developers
 
 ```
@@ -175,6 +195,8 @@ app/                     the web app (this is what gets hosted)
   js/vision.js           camera / screen share, preview, 1-per-second JPEG snapshots
   js/tools.js            his tools: Google Search, plus remember/forget for the satchel
   js/satchel.js          satchel notes (localStorage)
+  js/voices/             voice ID: fbank features, the model worker, voiceprints
+  models/, vendor/       the voice ID model and ONNX Runtime Web
   js/github/             GitHub client, the project/errand/upgrade watcher, and
                          the Claude Code workflow that "Add Claude" installs
 .github/workflows/       pages.yml publishes the site, test.yml ("Tests") runs

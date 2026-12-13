@@ -152,6 +152,11 @@ export function startMock({ port = 8787 } = {}) {
       });
       speak(c, "It's sunny and 72 today.", 0.4);
     },
+    // Pretends Gemini heard the person say something (a caption line).
+    userSaid(text) {
+      const c = latest();
+      if (c) c.send({ serverContent: { inputTranscription: { text } } });
+    },
     dropConnection() { const c = latest(); if (c) c.ws.terminate(); },
     close() { return new Promise((r) => wss.close(r)); },
   };

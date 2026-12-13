@@ -10,6 +10,7 @@ import { VERSION } from './version.js';
 import { loadNotes, removeNote, clearNotes, onSatchelChange } from './satchel.js';
 import { GitHubWatcher, selfRepoFromLocation } from './github/watcher.js';
 import { CLAUDE_WORKFLOW } from './github/claude-workflow.js';
+import { VoiceID } from './voices/voices.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -29,8 +30,9 @@ const github = new GitHubWatcher({
   getSelfRepo: () => loadSettings().selfRepo || selfRepoFromLocation(location),
   log,
 });
-const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video'), github });
-window.__fletcher = { session, github }; // handy for tests and debugging
+const voices = new VoiceID({ log });
+const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video'), github, voices });
+window.__fletcher = { session, github, voices }; // handy for tests and debugging
 
 const STATUS = {
   asleep: 'Asleep',
@@ -164,6 +166,14 @@ session.addEventListener('sources', (e) => {
   // Keep the sources right under his answer, even if they arrive first.
   if (current.fletcher) current.fletcher.after(li);
   else pendingSources = li;
+});
+
+// Put a name tag on the latest thing someone said, once their voice is checked.
+voices.addEventListener('speaker', (e) => {
+  const line = current.user || [...captions.querySelectorAll('li.user')].pop();
+  if (!line || line.dataset.who) return;
+  const { who, owner } = e.detail;
+  line.dataset.who = who ? `${who}${owner ? ' (you)' : ''}` : 'Unknown voice';
 });
 
 session.addEventListener('turnend', (e) => {
@@ -412,6 +422,10 @@ function showConfirm() {
   $('confirm-repo').textContent = `Project: ${card.repo}`;
   $('confirm-text').value = card.text;
   $('confirm-text').readOnly = !!card.readOnly;
+  // If voices are saved, show whose voice asked for this.
+  const heard = voices.profiles().length ? voices.lastSpeaker() : null;
+  $('confirm-voice').hidden = !voices.profiles().length;
+  $('confirm-voice').textContent = heard?.who ? `Asked by: ${heard.who}${heard.owner ? ' (you)' : ''}` : 'Asked by: a voice Fletcher doesn\'t know';
   $('confirm-send').textContent = card.action || 'Send';
   $('confirm-card').hidden = false;
 }
@@ -559,6 +573,61 @@ $('gh-self').addEventListener('change', (e) => {
   updateSettings({ selfRepo: v === selfRepoFromLocation(location) ? '' : v });
 });
 
+const READ_ME = 'The quick brown fox grabbed his satchel and ran across town, delivering letters to every door before the rain came down.';
+
+function renderVoices() {
+  const list = $('voice-list');
+  const saved = voices.profiles();
+  list.innerHTML = '';
+  $('voices-count').textContent = saved.length ? `(${saved.length})` : '';
+  if (!saved.length) list.append(el('li', 'empty', 'No voices yet.'));
+  for (const p of saved) {
+    const li = el('li');
+    li.append(el('span', '', `${p.name}${p.owner ? ' (you)' : ''}`));
+    const del = el('button', '', '\u00d7');
+    del.type = 'button';
+    del.setAttribute('aria-label', `Forget ${p.name}'s voice`);
+    del.addEventListener('click', () => voices.remove(p.id));
+    li.append(del);
+    list.append(li);
+  }
+  $('voice-owner').checked = !saved.some((p) => p.owner);
+}
+
+voices.addEventListener('change', () => { if (dialog.open) renderVoices(); });
+voices.addEventListener('progress', (e) => { $('voice-status').textContent = e.detail.text; });
+
+$('voice-record').addEventListener('click', async () => {
+  const name = $('voice-name').value.trim();
+  const status = $('voice-status');
+  if (!name) {
+    status.textContent = 'Type a name first.';
+    return;
+  }
+  if (!['asleep', 'error'].includes(session.state)) {
+    status.textContent = 'Tap End first, so Fletcher isn\'t listening while you record.';
+    return;
+  }
+  const btn = $('voice-record');
+  btn.disabled = true;
+  try {
+    status.innerHTML = '';
+    status.append(`${name}, read this out loud:`, el('p', 'voice-reading', READ_ME));
+    const pcm = await voices.record(undefined, (left) => { btn.textContent = `${left}s`; });
+    btn.textContent = 'Saving...';
+    status.textContent = 'Learning this voice...';
+    await voices.enroll(name, pcm, { owner: $('voice-owner').checked });
+    status.textContent = `Saved ${name}'s voice.`;
+    $('voice-name').value = '';
+  } catch (e) {
+    status.textContent = e.name === 'NotAllowedError' ? 'Fletcher needs the microphone to learn a voice.' : `Couldn't save it: ${e.message}`;
+    log(`voice enrollment error: ${e.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Record';
+  }
+});
+
 function openSettings() {
   const s = loadSettings();
   $('api-key').value = s.apiKey;
@@ -571,6 +640,7 @@ function openSettings() {
   fillModels(s);
   $('log').textContent = logText();
   renderSatchel();
+  renderVoices();
   $('gh-token').value = s.githubToken;
   $('gh-self').value = s.selfRepo || selfRepoFromLocation(location);
   renderRepos();
