@@ -8,7 +8,8 @@
 // Events: 'state' {state, muted, message}, 'transcript' {who, text},
 //         'turnend' {interrupted}, 'vision' {source, facing},
 //         'notice' {text} (e.g. "Saved to satchel: ..."), 'sources' {sources},
-//         'confirm' {kind, title, repo, text, resolve(editedTextOrNull)}
+//         'confirm' {kind, title, repo, text, resolve(editedTextOrNull)},
+//         'toolstart' / 'toolend' {name} (he's using a tool)
 
 import { GeminiLiveBrain, INPUT_RATE, describeKind } from './brain/gemini-live.js';
 import { candidateModels, discoverLiveModels } from './brain/models.js';
@@ -368,12 +369,14 @@ export class FletcherSession extends EventTarget {
     brain.addEventListener('toolcall', async (e) => {
       const ctx = this.#toolContext();
       const responses = await Promise.all(e.detail.calls.map(async (c) => {
+        this.#emit('toolstart', { name: c.name });
         let result;
         try {
           result = await runTool(c.name, c.args || {}, ctx);
         } catch (err) {
           result = { response: { error: err.message } };
         }
+        this.#emit('toolend', { name: c.name });
         log(`tool ${c.name}: ${JSON.stringify(result.response).slice(0, 120)}`);
         if (result.notice) this.#emit('notice', { text: result.notice });
         return { id: c.id, name: c.name, response: result.response };

@@ -24,8 +24,13 @@ free tier.
 | 5. Self-editing | Asks Claude Code to upgrade his own code; you approve each change | **Done** |
 | 6. Group chats | Group mode (stays quiet unless talked to) and voice ID (knows who's talking) | **Done** |
 
-Later: MiniCPM-o running on your own PC instead of Gemini, a real iPhone app
-for always-on listening, and an animated avatar.
+**Bonus: Fletcher comes alive.** His mouth moves when he talks, his ears perk
+up when you talk, and he has faces: happy, thinking, surprised, worried and
+sleepy (with Z's). His tail wags on good news, his satchel opens when he saves
+a memory, and a letter pops out for deliveries.
+
+Later: MiniCPM-o running on your own PC instead of Gemini, and a real iPhone
+app for always-on listening.
 
 ## Using him on an iPhone
 
@@ -202,6 +207,8 @@ app/                     the web app (this is what gets hosted)
 .github/workflows/       pages.yml publishes the site, test.yml ("Tests") runs
                          npm test on pull requests, claude.yml runs Claude Code
   js/persona.js          Fletcher's personality and what he can do so far
+  js/avatar.js           his short moods (happy, thinking, satchel, delivery...);
+                         the poses and animations live in css/app.css
 dev/
   serve.mjs              local web server (npm run dev)
   mock-live-server.mjs   fake Gemini Live server (npm run mock)

@@ -11,6 +11,7 @@ import { loadNotes, removeNote, clearNotes, onSatchelChange } from './satchel.js
 import { GitHubWatcher, selfRepoFromLocation } from './github/watcher.js';
 import { CLAUDE_WORKFLOW } from './github/claude-workflow.js';
 import { VoiceID } from './voices/voices.js';
+import { Avatar } from './avatar.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -32,7 +33,8 @@ const github = new GitHubWatcher({
 });
 const voices = new VoiceID({ log });
 const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video'), github, voices });
-window.__fletcher = { session, github, voices }; // handy for tests and debugging
+const avatar = new Avatar($('emblem'));
+window.__fletcher = { session, github, voices, avatar }; // handy for tests and debugging
 
 const STATUS = {
   asleep: 'Asleep',
@@ -107,7 +109,29 @@ function renderOnboarding() {
   $('onboard').hidden = !(asleep && !loadSettings().apiKey);
 }
 
-session.addEventListener('state', (e) => render(e.detail));
+let lastState = 'asleep';
+session.addEventListener('state', (e) => {
+  render(e.detail);
+  // A happy face when he finishes waking up.
+  if (lastState === 'waking' && ['listening', 'speaking'].includes(e.detail.state)) avatar.react('happy', 1800);
+  lastState = e.detail.state;
+});
+
+// ---------- his expressions ----------
+
+session.addEventListener('toolstart', () => avatar.hold('thinking'));
+session.addEventListener('toolend', () => avatar.release('thinking'));
+session.addEventListener('notice', (e) => {
+  const t = e.detail.text;
+  if (/^Saved to satchel/.test(t)) {
+    avatar.react('satchel', 2200);
+    avatar.react('happy', 1600);
+  } else if (/^Took out of satchel/.test(t)) {
+    avatar.react('satchel', 1500);
+  } else if (/^(Errand sent|Upgrade sent|Reply sent|Installing upgrade)/.test(t)) {
+    avatar.react('delivery', 1800);
+  }
+});
 
 // ---------- captions ----------
 
@@ -182,6 +206,7 @@ session.addEventListener('turnend', (e) => {
     pendingSources = null;
   }
   if (e.detail.interrupted && current.fletcher) current.fletcher.classList.add('cut');
+  if (e.detail.interrupted) avatar.react('surprised', 700);
   current = { user: null, fletcher: null };
 });
 
@@ -255,11 +280,18 @@ session.addEventListener('vision', (e) => {
 
 // The ring and head move with whoever is talking.
 let level = 0;
+let mouth = 0;
+let micLevel = 0;
 function animate() {
   const { mic, voice } = session.levels();
   const target = session.state === 'speaking' ? voice : session.state === 'listening' ? mic : 0;
   level = level * 0.7 + target * 0.3;
+  // The mouth follows his voice quickly, so it looks like he's saying the words.
+  mouth = mouth * 0.45 + (session.state === 'speaking' ? Math.min(1, voice * 1.6) : 0) * 0.55;
+  micLevel = micLevel * 0.7 + (session.state === 'listening' ? mic : 0) * 0.3;
   body.style.setProperty('--level', level.toFixed(3));
+  body.style.setProperty('--mouth', mouth.toFixed(3));
+  body.style.setProperty('--mic', micLevel.toFixed(3));
   requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
@@ -277,6 +309,13 @@ function setBadge() {
 
 github.addEventListener('update', (e) => {
   for (const text of e.detail.events) addCaptionLine('notice', (li) => { li.textContent = text; });
+  const news = e.detail.events.join(' ');
+  if (/finished|is live|passed|ready to install/.test(news)) {
+    avatar.react('delivery', 2600);
+    avatar.react('happy', 2200);
+  } else {
+    avatar.react('alert', 1400);
+  }
   if (!errandsDialog.open) unseen += e.detail.events.length;
   setBadge();
 });

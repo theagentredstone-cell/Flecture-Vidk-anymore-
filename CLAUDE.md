@@ -76,6 +76,11 @@ has the user-facing overview and the step-by-step roadmap.
   recordings. Keep it that way. It's a hint, not security: errands still need
   the tap. Vendored folders are versioned by name, since `stamp-version` only
   tags `.js`/`.css`.
+- The avatar: the emblem SVG in `index.html` has named parts (`.fx-mouth-open`,
+  `.fx-brow-l`, `.fx-tail`, `.fx-flap`, `.fx-letter`, ...). Poses come from
+  `body[data-state]` in CSS, and short moods are `#emblem.mood-*` classes set
+  by `avatar.js`. `--mouth`, `--mic` and `--level` are updated every frame in
+  `app.js`. Keep the `prefers-reduced-motion` rule.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).

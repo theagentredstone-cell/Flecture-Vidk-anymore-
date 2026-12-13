@@ -292,11 +292,15 @@ page.on('request', (r) => {
 });
 const st = () => page.evaluate(() => window.__fletcher.session.state);
 const S = (fn, arg) => page.evaluate(fn, arg);
+const hist = () => S(() => window.__fletcher.avatar.history);
+const cssVar = (name) => S((n) => parseFloat(getComputedStyle(document.body).getPropertyValue(n)) || 0, name);
+const opacity = (sel) => S((q) => getComputedStyle(document.querySelector(q)).opacity, sel);
 
 try {
   await page.goto(`http://localhost:${WEB_PORT}/?ws=ws://localhost:${WS_PORT}`);
   check('first run shows the add-key card', await page.isVisible('#onboard'));
   check('settings show the version', (await page.textContent('#version')) === 'test123');
+  check('asleep: Z\'s float over his head', (await opacity('.fx-zzz')) === '1');
   await shot(page, '01-first-run');
 
   // Add the key through the settings sheet.
@@ -310,6 +314,8 @@ try {
   // Wake up.
   await page.click('#wake-btn');
   check('wakes up and connects', !!(await waitFor(async () => ['listening', 'speaking'].includes(await st()))), await st());
+  check('a happy face when he wakes up', !!(await waitFor(async () => (await hist()).includes('happy'))));
+  check("awake: no Z's", !!(await waitFor(async () => (await opacity('.fx-zzz')) === '0', 2000)));
   const c1 = mock.latest();
   check('skips a model the server rejects', mock.conns[0]?.setup?.model === 'models/gemini-3.8-live' && c1?.setup?.model === 'models/gemini-2.5-flash-native-audio-latest', c1?.setup?.model);
   check('sends the API key', c1.key === 'test-key-123');
@@ -336,11 +342,14 @@ try {
   await waitFor(async () => (await st()) === 'listening');
   mock.speakLong(5);
   check('talks when the server sends audio', !!(await waitFor(async () => (await st()) === 'speaking')));
+  check('his mouth moves with his voice', !!(await waitFor(async () => (await cssVar('--mouth')) > 0.05)), String(await cssVar('--mouth')));
+  check('his open mouth shows while talking', (await opacity('.fx-mouth-open')) === '1');
   const flushes = await S(() => window.__fletcher.session.player.stats.flushes);
   mock.interrupt();
   check('stops talking instantly when interrupted',
     !!(await waitFor(() => S((n) => window.__fletcher.session.player.stats.flushes > n && !window.__fletcher.session.player.talking, flushes), 1500)));
   check('marks the cut-off caption', (await page.locator('#captions li.fletcher.cut').count()) >= 1);
+  check('looks surprised when you cut him off', (await hist()).includes('surprised'));
   await shot(page, '03-talking');
 
   // Google rotating the connection (goAway) -> resume the same conversation.
@@ -446,6 +455,10 @@ try {
   check('remember saves a note', r?.response?.result === 'saved', JSON.stringify(r));
   check('the note is stored on the device', await S(() => JSON.parse(localStorage.getItem('fletcher.satchel.v1')).some((n) => n.text === 'Their name is Sam.')));
   check('shows "Saved to satchel" on screen', !!(await waitFor(async () => (await page.locator('#captions li.notice').last().textContent()) === 'Saved to satchel: Their name is Sam.')));
+  check('his satchel opens when he saves a memory', await S(() => document.getElementById('emblem').classList.contains('mood-satchel')));
+  check('...and he looks happy', (await hist()).includes('happy'));
+  check('he looks thoughtful while using a tool', (await hist()).includes('thinking'));
+  check('...and stops when the tool is done', !!(await waitFor(() => S(() => !document.getElementById('emblem').classList.contains('mood-thinking')))));
   r = await mock.callTool('remember', { note: 'their name is sam.' });
   check("saving the same note twice doesn't duplicate it", r?.response?.result === 'already in the satchel' && (await S(() => JSON.parse(localStorage.getItem('fletcher.satchel.v1')).length)) === 1);
   await mock.callTool('remember', { note: 'Science project is due Friday, December 18.' });
@@ -541,6 +554,7 @@ try {
   ];
   await S(() => window.__fletcher.github.poll());
   check('notices Claude finished, with a pull request ready', !!(await waitFor(() => cG.texts.some((t) => /Claude finished the errand .* A pull request is ready to open\./.test(t)))));
+  check('a letter pops out of his satchel for good news', await S(() => window.__fletcher.avatar.history.includes('delivery')));
   r = await mock.callTool('check_errands', {});
   const last = r?.response?.errands?.at(-1);
   check('check_errands says what Claude said', last?.status === 'done' && /Added a dark mode toggle/.test(last.claude_said) && /done: Add the toggle/.test(last.claude_said), JSON.stringify(last));
@@ -811,6 +825,7 @@ try {
   await page.click('#settings .sheet-head button');
   await page.click('#wake-btn');
   check('a bad key shows a clear error', !!(await waitFor(async () => (await st()) === 'error')));
+  check('looks worried when something goes wrong', await S(() => getComputedStyle(document.querySelector('.fx-brow-l')).transform !== 'none'));
   const msg = await page.textContent('#message');
   check('the error mentions the API key', /API key/i.test(msg), msg);
   check("doesn't keep trying models with a bad key", mock.conns.filter((c) => c.key === 'bad-key').length === 1);
