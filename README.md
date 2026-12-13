@@ -66,6 +66,11 @@ Tips:
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
   update, fully close Fletcher and open him again.
+- **Quiet mode** (Settings): for when you can't talk out loud. He wakes up
+  with the mic off and his voice silent; you type in the box and read his
+  replies in the captions. The speaker button turns his voice back on, and
+  the mic button lets you talk. You can type to him any time he's awake, in
+  any mode.
 - **Group mode** (Settings): when several people are around, Fletcher only
   talks when someone talks to him (says "Fletcher") or has something useful
   to add. It starts the next time he wakes up, and the status shows

@@ -16,6 +16,7 @@ export const DEFAULTS = {
   githubToken: '', // fine-grained personal access token, for projects and errands
   selfRepo: '', // Fletcher's own repo (owner/name); empty = work it out from the web address
   groupMode: false, // only talk when someone talks to him
+  quietMode: false, // wake with the mic off and his voice silent: type and read instead
   proactiveVia: {}, // per model: 'v1beta' | 'v1alpha' | 'none' (how group mode worked last time)
 };
 

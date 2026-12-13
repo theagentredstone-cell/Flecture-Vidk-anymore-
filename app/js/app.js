@@ -60,11 +60,13 @@ const HINTS = {
 let lastRender = { state: 'asleep', muted: false, message: '' };
 let flashTimer = null;
 
-function render({ state, muted, message, group }) {
-  lastRender = { state, muted, message, group };
+function render({ state, muted, message, group, voiceOn = true }) {
+  lastRender = { state, muted, message, group, voiceOn };
   body.dataset.state = state;
   body.dataset.muted = String(muted);
-  $('status-text').textContent = (state === 'listening' && muted ? 'Mic off' : STATUS[state] || state)
+  const typing = muted && !voiceOn && ['listening', 'speaking'].includes(state);
+  $('status-text').textContent = (typing ? (state === 'speaking' ? 'Replying' : 'Quiet mode')
+    : state === 'listening' && muted ? 'Mic off' : STATUS[state] || state)
     + (group && ['listening', 'speaking'].includes(state) ? ' (group)' : '');
 
   const awake = !['asleep', 'error'].includes(state);
@@ -78,11 +80,15 @@ function render({ state, muted, message, group }) {
   mute.setAttribute('aria-pressed', String(muted));
   mute.setAttribute('aria-label', muted ? 'Turn microphone on' : 'Mute microphone');
   $('camera-btn').disabled = !awake || state === 'waking';
+  $('typebar').hidden = !awake || state === 'waking';
+  $('sound-btn').setAttribute('aria-pressed', String(voiceOn));
+  $('sound-btn').setAttribute('aria-label', voiceOn ? "Turn Fletcher's voice off" : "Turn Fletcher's voice on");
   $('screen-btn').disabled = !awake || state === 'waking';
 
   const msg = $('message');
   if (flashTimer) return finishRender(state);
   if (message) msg.textContent = message;
+  else if (typing) msg.textContent = 'Type below and read his replies. Tap the mic to talk instead.';
   else if (state === 'listening' && muted) msg.textContent = 'Mic is off. Tap the mic button to turn it back on.';
   else msg.innerHTML = HINTS[state] ?? '';
 
@@ -231,6 +237,24 @@ $('cc-btn').addEventListener('click', () => {
 });
 
 $('paused').addEventListener('click', () => session.resumeAfterPause());
+
+// Typing to him (quiet mode, or whenever).
+$('typebar').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $('type-input');
+  const text = input.value.trim();
+  if (!text) return;
+  if (!session.say(text)) {
+    flash("He isn't connected right now. Try again in a moment.");
+    return;
+  }
+  // Their own words go in the captions right away.
+  current.user = null;
+  addCaptionLine('user', (li) => { li.textContent = text; });
+  input.value = '';
+});
+
+$('sound-btn').addEventListener('click', () => session.setVoiceOn(!session.voiceOn));
 
 // ---------- seeing ----------
 
@@ -676,6 +700,7 @@ function openSettings() {
   $('opt-captions').checked = s.captions;
   $('opt-greet').checked = s.greet;
   $('opt-group').checked = s.groupMode;
+  $('opt-quiet').checked = s.quietMode;
   fillModels(s);
   $('log').textContent = logText();
   renderSatchel();
@@ -717,6 +742,14 @@ $('opt-captions').addEventListener('change', (e) => {
 });
 $('opt-greet').addEventListener('change', (e) => updateSettings({ greet: e.target.checked }));
 $('opt-group').addEventListener('change', (e) => updateSettings({ groupMode: e.target.checked }));
+$('opt-quiet').addEventListener('change', (e) => {
+  // Quiet mode only works if you can read what he says.
+  updateSettings(e.target.checked ? { quietMode: true, captions: true } : { quietMode: false });
+  if (e.target.checked) {
+    applyCaptions(true);
+    $('opt-captions').checked = true;
+  }
+});
 
 $('copy-log').addEventListener('click', async () => {
   try {

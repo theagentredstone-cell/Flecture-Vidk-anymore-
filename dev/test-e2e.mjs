@@ -85,6 +85,7 @@ const fixPcm = (n) => { const b = readFileSync(new URL(`${n}.i16`, FIX)); return
 check('persona lists the voices he knows', /recognize these people by their voice: Sam \(your person\), Ana\./.test(
   buildSystemInstruction(CAPABILITIES, {}, { voices: [{ name: 'Sam', owner: true }, { name: 'Ana', owner: false }] })));
 check('persona says voices can be saved when none are', /once they save voices in Settings/.test(prompt));
+check('persona: quiet mode', /they're typing to you/.test(buildSystemInstruction(CAPABILITIES, {}, { quiet: true })) && !/Quiet mode/.test(prompt));
 check('GitHub tools explain when GitHub is not connected',
   /GitHub is not connected/.test((await runTool('github_overview', {}, { github: { connected: false } })).response.error));
 check("the repo's Claude workflow matches the one Fletcher installs",
@@ -818,6 +819,44 @@ try {
   await page.click('#voice-list li:has-text("Tester") button');
   check('x forgets a voice', !!(await waitFor(async () => !(await page.textContent('#voice-list')).includes('Tester'))));
   await page.click('#settings .sheet-head button');
+
+  // ---------- quiet mode: type and read ----------
+  check('no typing box while he sleeps', !(await page.isVisible('#typebar')));
+  await page.click('#settings-btn');
+  await page.check('#opt-quiet');
+  check('quiet mode turns captions on', await page.isChecked('#opt-captions'));
+  await page.click('#settings .sheet-head button');
+  await page.click('#wake-btn');
+  check('wakes up in quiet mode', !!(await waitFor(async () => ['listening', 'speaking'].includes(await st()))), await st());
+  const cQ = mock.latest();
+  check('...without turning on the mic', !(await S(() => window.__fletcher.session.mic.live)) && (await page.getAttribute('#mute-btn', 'aria-pressed')) === 'true');
+  check('...and with his voice silent', (await S(() => window.__fletcher.session.player.out.gain.value)) === 0 && (await page.getAttribute('#sound-btn', 'aria-pressed')) === 'false');
+  check('he knows they are typing', /Quiet mode/.test(cQ.setup.systemInstruction.parts[0].text));
+  check('status says Quiet mode', !!(await waitFor(async () => ['Quiet mode', 'Replying'].includes(await page.textContent('#status-text')))), await page.textContent('#status-text'));
+  check('the typing box shows', await page.isVisible('#typebar'));
+  await waitFor(async () => (await st()) === 'listening');
+  await page.fill('#type-input', 'what is the weather');
+  await page.press('#type-input', 'Enter');
+  check('typing sends the message', !!(await waitFor(() => cQ.texts.includes('what is the weather'))));
+  check('their words show in the captions', (await page.textContent('#captions li.user >> nth=-1')) === 'what is the weather');
+  check('the box clears after sending', (await page.inputValue('#type-input')) === '');
+  check('his mouth still moves while his voice is off', !!(await waitFor(async () => (await cssVar('--mouth')) > 0.05)));
+  check('his reply shows in the captions', !!(await waitFor(async () => (await page.textContent('#captions li.fletcher >> nth=-1')) === 'Hey! Fletcher here.')));
+  await shot(page, '14-quiet-mode');
+  await page.click('#sound-btn');
+  check('the speaker button turns his voice on', (await S(() => window.__fletcher.session.player.out.gain.value)) === 1 && (await page.getAttribute('#sound-btn', 'aria-pressed')) === 'true');
+  await page.click('#mute-btn');
+  check('the mic button still works for talking', !!(await waitFor(async () => (await S(() => window.__fletcher.session.mic.live)) && cQ.counts.audio > 3)));
+  await page.click('#wake-btn');
+  check('the typing box hides when he sleeps', !(await page.isVisible('#typebar')));
+  await page.click('#settings-btn');
+  await page.uncheck('#opt-quiet');
+  await page.click('#settings .sheet-head button');
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  check('without quiet mode, the mic and voice are on', (await S(() => window.__fletcher.session.mic.live)) && (await S(() => window.__fletcher.session.player.out.gain.value)) === 1);
+  check('...and you can still type', await page.isVisible('#typebar'));
+  await page.click('#wake-btn');
 
   // Bad key.
   await page.click('#settings-btn');

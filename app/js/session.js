@@ -74,7 +74,10 @@ export class FletcherSession extends EventTarget {
 
     this.#ensureAudio();
     this.ctx.resume().catch(() => {});
-    this.muted = false;
+    // Quiet mode: no mic and a silent voice; they type and read captions.
+    this.quiet = !!settings.quietMode;
+    this.muted = this.quiet;
+    this.setVoiceOn(!this.quiet);
     this.handle = null;
     this.#setState('waking');
     // Get the voice model ready early if there are voices to recognize.
@@ -82,7 +85,7 @@ export class FletcherSession extends EventTarget {
     keepScreenOn();
 
     try {
-      await this.mic.start();
+      if (!this.quiet) await this.mic.start();
     } catch (e) {
       log(`microphone error: ${e.name}: ${e.message}`);
       this.#fail(
@@ -100,6 +103,23 @@ export class FletcherSession extends EventTarget {
       return;
     }
     this.#refreshState();
+  }
+
+  // A typed message (quiet mode, or just typing). Returns false if he isn't
+  // connected right now.
+  say(text) {
+    const t = String(text || '').trim();
+    if (!t || !this.brain?.connected) return false;
+    this.brain.sendText(t);
+    log('typed a message');
+    return true;
+  }
+
+  // Turns his voice on or off (he keeps talking in the captions either way).
+  setVoiceOn(on) {
+    this.voiceOn = on;
+    this.player?.setVolume(on ? 1 : 0);
+    this.#emitState();
   }
 
   sleep() {
@@ -200,6 +220,7 @@ export class FletcherSession extends EventTarget {
         if (this.ctx.state === 'interrupted' && this.#isAwake()) this.#setState('paused');
       });
       this.player = new Player(this.ctx);
+      this.player.setVolume(this.voiceOn === false ? 0 : 1);
       this.player.addEventListener('start', () => this.#refreshState());
       this.player.addEventListener('idle', () => {
         this.#refreshState();
@@ -228,7 +249,7 @@ export class FletcherSession extends EventTarget {
       systemInstruction: buildSystemInstruction(
         capabilities,
         { screenShare: Vision.screenShareSupported() },
-        { now: new Date(), notes: loadNotes(), group, voices: (this.voices?.profiles() || []).map((p) => ({ name: p.name, owner: p.owner })) },
+        { now: new Date(), notes: loadNotes(), group, quiet: this.quiet, voices: (this.voices?.profiles() || []).map((p) => ({ name: p.name, owner: p.owner })) },
       ),
       tools: buildTools({ search: capabilities.webSearch, github: true, voices: true }),
       proactive,
@@ -586,7 +607,7 @@ export class FletcherSession extends EventTarget {
   }
 
   #emitState(message = '') {
-    this.#emit('state', { state: this.state, muted: this.muted, message, group: this.groupActive });
+    this.#emit('state', { state: this.state, muted: this.muted, message, group: this.groupActive, voiceOn: this.voiceOn !== false });
   }
 
   #emit(type, detail) {

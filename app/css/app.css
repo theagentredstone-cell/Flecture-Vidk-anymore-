@@ -556,6 +556,40 @@ body[data-captions="off"] .captions { visibility: hidden; }
 
 .count { color: var(--muted); font-weight: 500; }
 
+/* ---------- typing (quiet mode, or any time he's awake) ---------- */
+
+.typebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 0;
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.typebar[hidden] { display: none; }
+
+.typebar input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 16px; /* stops iOS from zooming in */
+  color: var(--text);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 10px 14px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.typebar .btn { border-radius: 999px; }
+#sound-btn .slash { display: none; }
+#sound-btn[aria-pressed="false"] { color: var(--stop); }
+#sound-btn[aria-pressed="false"] .slash { display: inline; }
+#sound-btn[aria-pressed="false"] .waves { display: none; }
+
 /* ---------- controls ---------- */
 
 .controls {

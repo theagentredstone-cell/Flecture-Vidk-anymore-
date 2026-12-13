@@ -130,6 +130,18 @@
     <ol class="captions" id="captions" aria-label="Conversation captions"></ol>
   </main>
 
+  <form class="typebar" id="typebar" hidden>
+    <button type="button" class="icon-btn" id="sound-btn" aria-pressed="true" aria-label="Turn Fletcher's voice off">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4z"/>
+        <path class="waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>
+        <path class="slash" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M16 9l5 6m0-6l-5 6"/>
+      </svg>
+    </button>
+    <input id="type-input" type="text" autocomplete="off" enterkeyhint="send" placeholder="Type to Fletcher..." aria-label="Type a message to Fletcher">
+    <button class="btn primary" id="type-send">Send</button>
+  </form>
+
   <footer class="controls">
     <button class="round small" id="screen-btn" aria-pressed="false" aria-label="Share screen" hidden disabled>
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h16V6H4z"/></svg>
@@ -249,7 +261,8 @@
         <label class="toggle"><input type="checkbox" id="opt-captions"> Show captions</label>
         <label class="toggle"><input type="checkbox" id="opt-greet"> Say hi when he wakes up</label>
         <label class="toggle"><input type="checkbox" id="opt-group"> Group mode: only talks when someone talks to him</label>
-        <p class="hint">Group mode applies the next time he wakes up. Some voice models can't do it; if so, he says so.</p>
+        <label class="toggle"><input type="checkbox" id="opt-quiet"> Quiet mode: no mic and no sound; type to him and read his replies</label>
+        <p class="hint">Group and quiet mode apply the next time he wakes up. Some voice models can't do group mode; if so, he says so.</p>
       </section>
 
       <section>

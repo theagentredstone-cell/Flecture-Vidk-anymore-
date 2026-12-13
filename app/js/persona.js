@@ -30,6 +30,7 @@ const NOT_YET = {
 // context.group: 'off' | 'on' (he can stay silent) | 'limited' (group mode was
 // asked for, but this voice model always answers).
 // context.voices: [{ name, owner }] people he can recognize by voice.
+// context.quiet: they're typing and reading his replies as captions.
 export function buildSystemInstruction(capabilities = CAPABILITIES, device = { screenShare: false }, context = {}) {
   const missing = Object.entries(NOT_YET)
     .filter(([key]) => !capabilities[key])
@@ -108,6 +109,14 @@ Upgrading yourself
 
   const now = context.now ? describeNow(context.now) : '';
 
+  const quiet = context.quiet
+    ? `
+
+Quiet mode
+- Right now they're typing to you and reading your replies on screen, because they can't talk out loud. Their typed messages arrive as text.
+- Keep replies short and easy to read. Don't ask them to say things out loud; they can type, or turn the mic on themselves.`
+    : '';
+
   const known = context.voices || [];
   let voices = '';
   if (capabilities.voiceId && known.length) {
@@ -151,7 +160,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${seeing}${searching}${satchel}${errands}${upgrades}${voices}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${seeing}${searching}${satchel}${errands}${upgrades}${voices}${quiet}
 
 Other people
 ${otherPeople}

@@ -81,6 +81,10 @@ has the user-facing overview and the step-by-step roadmap.
   `body[data-state]` in CSS, and short moods are `#emblem.mood-*` classes set
   by `avatar.js`. `--mouth`, `--mic` and `--level` are updated every frame in
   `app.js`. Keep the `prefers-reduced-motion` rule.
+- Typing: `session.say(text)` sends typed messages as `realtimeInput.text`.
+  Quiet mode wakes with the mic off (no permission prompt) and the player's
+  volume at 0. The player measures his voice *before* the volume, so his
+  mouth still moves when he's silent.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).
