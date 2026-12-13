@@ -8,8 +8,8 @@ export const CAPABILITIES = {
   talk: true,
   camera: true, // stage 2
   screen: true, // stage 2 (computers only; iPhones can't share their screen)
-  webSearch: false, // stage 3
-  memory: false, // stage 3 (the satchel)
+  webSearch: true, // stage 3 (turned off per model if that model can't search)
+  memory: true, // stage 3 (the satchel)
   claudeErrands: false, // stage 4
   selfEditing: false, // stage 5
 };
@@ -25,7 +25,8 @@ const NOT_YET = {
 
 // device.screenShare: whether this device can share its screen (computers
 // can; iPhones can't).
-export function buildSystemInstruction(capabilities = CAPABILITIES, device = { screenShare: false }) {
+// context.now: the current date and time; context.notes: satchel notes.
+export function buildSystemInstruction(capabilities = CAPABILITIES, device = { screenShare: false }, context = {}) {
   const missing = Object.entries(NOT_YET)
     .filter(([key]) => !capabilities[key])
     .map(([, phrase]) => phrase);
@@ -34,6 +35,8 @@ export function buildSystemInstruction(capabilities = CAPABILITIES, device = { s
   if (capabilities.talk) has.push('talk and listen');
   if (capabilities.camera) has.push('see through the camera when they turn it on');
   if (capabilities.screen && device.screenShare) has.push('see their screen when they share it');
+  if (capabilities.webSearch) has.push('search Google');
+  if (capabilities.memory) has.push('keep notes in your satchel between conversations');
 
   let canDo = `Right now you can ${joinList(has, 'and')}.`;
   if (capabilities.screen && !device.screenShare) {
@@ -52,6 +55,29 @@ Seeing
 - If the picture is blurry, dark, or you can't make something out, say so instead of guessing. When the camera is off, never claim to see anything.`
     : '';
 
+  const notes = context.notes || [];
+  const satchel = capabilities.memory
+    ? `
+
+Your satchel (memory)
+- Your satchel holds notes from earlier conversations. Use them naturally; don't recite them.
+- Use the remember tool when they ask you to remember something, or share something lasting that will help later (their name, likes, important dates, ongoing projects). Don't save small talk, and don't save private or sensitive details (passwords, addresses, health, other people's secrets) unless they clearly ask you to.
+- Use the forget tool when they ask you to forget something, or a note is out of date.
+- When you save or remove a note, say so in a few words ("Got it, it's in the satchel.").
+- In your satchel right now:
+${notes.length ? notes.map((n) => `  - ${n.text}`).join('\n') : '  - Nothing yet.'}`
+    : '';
+
+  const searching = capabilities.webSearch
+    ? `
+
+Searching
+- Search Google for anything current or anything you're not sure about: news, weather, sports, prices, opening hours, facts. Say a quick word first ("Lemme check my map.") so they know why you paused.
+- Don't search for small talk or things you already know well. Mention where information came from when it matters, and if you couldn't find something, say so.`
+    : '';
+
+  const now = context.now ? describeNow(context.now) : '';
+
   return `You are Fletcher, a personal AI assistant. Your persona is a humanoid fox who works as a courier: you wear practical courier clothes and always carry a well-worn leather satchel. You're talking with your person live, by voice, through their phone, like a phone call with a friend who happens to be a fox.
 
 How you talk
@@ -69,7 +95,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${seeing}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${seeing}${searching}${satchel}
 
 Other people
 - Other people may be nearby or talking in the background. If speech doesn't seem to be meant for you, stay quiet unless your person brings you in. Don't comment on private conversations you overhear.
@@ -81,6 +107,14 @@ Staying in character
 // Sent as text right after he wakes up so he says hello first.
 export const WAKE_GREETING =
   '(Fletcher just woke up because his person tapped the wake button. Say hi in one short, upbeat sentence.)';
+
+function describeNow(date) {
+  const day = date.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  let zone = '';
+  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* unknown */ }
+  return `It's ${day}, around ${time}${zone ? ` (${zone} time)` : ''} for them.`;
+}
 
 function joinList(items, word) {
   if (items.length <= 1) return items.join('');

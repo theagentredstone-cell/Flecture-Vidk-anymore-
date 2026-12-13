@@ -21,6 +21,13 @@ has the user-facing overview and the step-by-step roadmap.
   it, commit it, or send it anywhere else. The `?ws=` dev override is honored
   only on localhost; keep it that way.
 
+- **Publishing stamps versions.** `.github/workflows/pages.yml` runs
+  `dev/stamp-version.mjs`, which adds `?v=<commit>` to every relative
+  import, `new URL('./x.js', import.meta.url)`, and the `js/`/`css/` links in
+  index.html. GitHub Pages lets browsers reuse files for 10 minutes, and
+  without the stamp a phone once ran a new page on old code. Keep module paths
+  as plain relative string literals so the stamp can find them.
+
 ## Architecture
 
 - `app/js/session.js` owns one conversation: mic -> brain -> speaker, model
@@ -35,6 +42,12 @@ has the user-facing overview and the step-by-step roadmap.
   JPEG snapshot a second (no bigger than 768px), sends the first snapshot
   before the "(Camera on...)" note so he can react to it, and tells him when
   the picture stops so he never claims to see.
+- Tools: `app/js/tools.js` declares them (Google Search runs on Google's side;
+  `remember`/`forget` run on the phone against `satchel.js`). `session.js`
+  answers every tool call, even unknown ones, so Gemini never waits forever.
+  If a model refuses Google Search, it retries without search and remembers
+  that in `settings.noSearch`. Satchel notes and the current date go into the
+  system instruction each time he connects.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).

@@ -303,6 +303,56 @@ body[data-captions="off"] .captions { visibility: hidden; }
 
 .captions li.cut::after { content: " \2014"; color: var(--muted); }
 
+.captions li.notice {
+  align-self: center;
+  max-width: 94%;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #2b2416;
+  border: 1px solid #5a4523;
+  color: #e9c98f;
+  font-size: 13px;
+}
+
+.captions li.sources {
+  align-self: flex-start;
+  padding: 0 12px;
+  background: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.captions li.sources a { color: var(--fox); margin-right: 10px; }
+
+/* ---------- satchel (settings) ---------- */
+
+.satchel { list-style: none; margin: 0; padding: 0; }
+
+.satchel li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.satchel li span { flex: 1; }
+.satchel li.empty { color: var(--muted); border: 0; }
+
+.satchel button {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.count { color: var(--muted); font-weight: 500; }
+
 /* ---------- controls ---------- */
 
 .controls {

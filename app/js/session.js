@@ -6,7 +6,8 @@
 // States: 'asleep' | 'waking' | 'listening' | 'speaking' | 'reconnecting'
 //         | 'paused' (iOS took the mic or audio away; needs a tap) | 'error'
 // Events: 'state' {state, muted, message}, 'transcript' {who, text},
-//         'turnend' {interrupted}, 'vision' {source, facing}
+//         'turnend' {interrupted}, 'vision' {source, facing},
+//         'notice' {text} (e.g. "Saved to satchel: ..."), 'sources' {sources}
 
 import { GeminiLiveBrain, INPUT_RATE, describeKind } from './brain/gemini-live.js';
 import { candidateModels, discoverLiveModels } from './brain/models.js';
@@ -15,6 +16,8 @@ import { Player } from './audio/player.js';
 import { Vision } from './vision.js';
 import { buildSystemInstruction, CAPABILITIES, WAKE_GREETING } from './persona.js';
 import { loadSettings, updateSettings } from './settings.js';
+import { buildTools, runTool } from './tools.js';
+import { loadNotes } from './satchel.js';
 import { keepScreenOn, allowScreenOff } from './wakelock.js';
 import { log } from './log.js';
 
@@ -33,6 +36,7 @@ export class FletcherSession extends EventTarget {
     this.brain = null;
     this.model = null;
     this.handle = null; // session resumption handle from Gemini
+    this.searchOn = true; // false if the current model can't use Google Search
     this.muted = false;
     this.state = 'asleep';
     this.reconnecting = false;
@@ -199,11 +203,17 @@ export class FletcherSession extends EventTarget {
     }
   }
 
-  #makeBrain(settings) {
+  #makeBrain(settings, { search }) {
+    const capabilities = { ...CAPABILITIES, webSearch: CAPABILITIES.webSearch && search };
     return new GeminiLiveBrain({
       apiKey: settings.apiKey,
       voice: settings.voice,
-      systemInstruction: buildSystemInstruction(CAPABILITIES, { screenShare: Vision.screenShareSupported() }),
+      systemInstruction: buildSystemInstruction(
+        capabilities,
+        { screenShare: Vision.screenShareSupported() },
+        { now: new Date(), notes: loadNotes() },
+      ),
+      tools: buildTools({ search: capabilities.webSearch }),
       endpoint: this.endpoint,
       log,
     });
@@ -240,17 +250,29 @@ export class FletcherSession extends EventTarget {
     let lastErr = null;
     for (const model of candidates) {
       this.#setState('waking', `Trying ${model}...`);
-      const brain = this.#makeBrain(settings);
+      let search = !(settings.noSearch || {})[model];
+      let brain = this.#makeBrain(settings, { search });
       try {
-        await brain.connect(model);
+        try {
+          await brain.connect(model);
+        } catch (e) {
+          // Some models can't use Google Search: try once more without it.
+          if (!search || !/search|grounding|tool/i.test(e.message)) throw e;
+          log(`${model} can't search (${e.message}); trying without search`);
+          updateSettings({ noSearch: { ...(loadSettings().noSearch || {}), [model]: true } });
+          search = false;
+          brain = this.#makeBrain(settings, { search });
+          await brain.connect(model);
+        }
       } catch (e) {
         lastErr = e;
         log(`${model} failed (${e.kind}): ${e.message}`);
         if (['auth', 'quota', 'network'].includes(e.kind)) break;
         continue;
       }
-      log(`connected with ${model}`);
+      log(`connected with ${model}${search ? '' : ' (no search)'}`);
       this.model = model;
+      this.searchOn = search;
       updateSettings({ workingModel: model });
       this.#attach(brain);
       if (greet) brain.sendText(WAKE_GREETING);
@@ -281,11 +303,20 @@ export class FletcherSession extends EventTarget {
       else if (this.state === 'paused') log('connection dropped while paused; will reconnect on tap');
       else this.#reconnect(`connection dropped (${e.detail.code})`);
     });
+    brain.addEventListener('sources', (e) => this.#emit('sources', e.detail));
     brain.addEventListener('toolcall', (e) => {
-      // No tools yet (stage 3+). Answer anyway so Gemini never waits forever.
-      brain.sendToolResponse(e.detail.calls.map((c) => ({
-        id: c.id, name: c.name, response: { error: 'That tool is not available yet.' },
-      })));
+      const responses = e.detail.calls.map((c) => {
+        let result;
+        try {
+          result = runTool(c.name, c.args || {});
+        } catch (err) {
+          result = { response: { error: err.message } };
+        }
+        log(`tool ${c.name}: ${JSON.stringify(result.response).slice(0, 120)}`);
+        if (result.notice) this.#emit('notice', { text: result.notice });
+        return { id: c.id, name: c.name, response: result.response };
+      });
+      brain.sendToolResponse(responses); // always answer, so Gemini never waits forever
     });
   }
 
@@ -321,7 +352,7 @@ export class FletcherSession extends EventTarget {
     for (const delay of RECONNECT_DELAYS_MS) {
       if (delay) await sleep(delay);
       if (!this.#isAwake()) break;
-      const brain = this.#makeBrain(settings);
+      const brain = this.#makeBrain(settings, { search: this.searchOn });
       try {
         await brain.connect(this.model, { resumeHandle: this.handle || undefined });
       } catch (e) {

@@ -5,19 +5,20 @@ courier with a satchel: funny by default, serious when it matters.
 
 He runs as a web app on your phone. You talk, he answers out loud, and you can
 cut him off mid-sentence like a real conversation. Turn on the camera and he
-can see what you're looking at. His voice comes from Google's Gemini Live API
-on the free tier.
+can see what you're looking at. He can search Google, and he keeps notes in his
+satchel so he remembers you next time. His voice comes from Google's Gemini
+Live API on the free tier.
 
 **Open him here:** <https://theagentredstone-cell.github.io/Flecture-Vidk-anymore-/>
 
-## Status: step 2, seeing
+## Status: step 3, searching and remembering
 
 | Step | What he can do | Status |
 | --- | --- | --- |
 | 1. Talk | Live voice chat you can interrupt, his personality, voice picker, mute, captions | **Done** |
 | 2. See | Phone camera (front and back), your computer screen | **Done** |
-| 3. Search and satchel | Google Search, memories saved on your phone | Next |
-| 4. Errands | Starts Claude Code jobs through GitHub, tells you when they're done | Planned |
+| 3. Search and satchel | Google Search, memories saved on your phone | **Done** |
+| 4. Errands | Starts Claude Code jobs through GitHub, tells you when they're done | Next |
 | 5. Self-editing | Asks Claude Code to upgrade his own code; you approve each change | Planned |
 | 6. Group chats | Stays quiet when he's not being talked to, then learns who's who by voice | Planned |
 
@@ -48,8 +49,16 @@ Tips:
   Fletcher in a computer browser and tap the screen button.
 - Pictures use up the free Gemini allowance faster than talking does, so turn
   the camera off when you don't need it.
+- **Search:** ask about anything current, like weather, news or scores. Links
+  to his sources show up under his answer.
+- **Satchel:** say "remember that..." and he saves a note. Say "forget
+  that..." to remove it. A line on screen shows every note he saves or
+  removes, and Settings lists everything in the satchel so you can delete
+  notes yourself.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
+- **Which version do I have?** It's at the bottom of Settings. After an
+  update, fully close Fletcher and open him again.
 - **Something wrong?** Open Settings, then Diagnostics, tap **Copy log**, and
   paste it to Claude.
 
@@ -60,8 +69,10 @@ Tips:
   and people at Google may review it. That includes camera pictures. While
   Fletcher is awake he hears everything around you, family included, so let
   people know.
-- Nothing is recorded or saved by Fletcher himself, apart from captions on the
-  screen, which go away when you reload.
+- Satchel notes are saved only on your phone. They're sent to Google each time
+  he wakes up, so he knows them during the conversation.
+- Nothing else is saved, apart from captions on the screen, which go away
+  when you reload.
 
 ## Hosting (free)
 
@@ -91,12 +102,15 @@ app/                     the web app (this is what gets hosted)
   js/brain/models.js     finds the newest live model the key can use
   js/audio/              mic capture (16 kHz PCM) and voice playback (24 kHz)
   js/vision.js           camera / screen share, preview, 1-per-second JPEG snapshots
+  js/tools.js            his tools: Google Search, plus remember/forget for the satchel
+  js/satchel.js          satchel notes (localStorage)
   js/persona.js          Fletcher's personality and what he can do so far
 dev/
   serve.mjs              local web server (npm run dev)
   mock-live-server.mjs   fake Gemini Live server (npm run mock)
   test-e2e.mjs           end-to-end test in headless Chromium (npm test)
   make-icons.mjs         renders the app icons from app/icons/icon.svg
+  stamp-version.mjs      tags every file with the version when publishing
 ```
 
 ```

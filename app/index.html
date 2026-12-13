@@ -135,6 +135,13 @@
         <p class="hint" id="model-hint">Auto picks the newest live model that works with your key.</p>
       </section>
 
+      <section>
+        <label>Satchel <span class="count" id="satchel-count"></span></label>
+        <ul class="satchel" id="satchel-list"></ul>
+        <p class="hint">Things Fletcher remembers between conversations. Saved only on this phone. Tap &times; to remove one.</p>
+        <button type="button" class="btn danger" id="satchel-clear">Empty the satchel</button>
+      </section>
+
       <section class="toggles">
         <label class="toggle"><input type="checkbox" id="opt-captions"> Show captions</label>
         <label class="toggle"><input type="checkbox" id="opt-greet"> Say hi when he wakes up</label>
@@ -150,7 +157,7 @@
 
       <section>
         <button type="button" class="btn danger" id="forget-key">Forget my key</button>
-        <p class="hint">Fletcher, step 2: talk and see. Voice by Google Gemini.</p>
+        <p class="hint">Fletcher, step 3: talk, see, search and remember. Version <span id="version">dev</span>. Voice by Google Gemini.</p>
       </section>
     </form>
   </dialog>

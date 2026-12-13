@@ -11,6 +11,7 @@
 // Events:  'audio' {pcm, rate}, 'interrupted', 'turncomplete',
 //          'transcript' {who: 'user' | 'fletcher', text}, 'toolcall' {calls},
 //          'resumehandle' {handle}, 'goaway' {timeLeft},
+//          'sources' {sources: [{title, uri}]} (from Google Search),
 //          'closed' {code, reason, kind, wasReady}
 
 const GOOGLE_WS =
@@ -21,8 +22,9 @@ const SETUP_TIMEOUT_MS = 12000;
 export const INPUT_RATE = 16000; // Gemini wants 16 kHz, 16-bit, mono PCM in.
 
 export class GeminiLiveBrain extends EventTarget {
-  constructor({ apiKey, voice, systemInstruction, endpoint, log }) {
+  constructor({ apiKey, voice, systemInstruction, tools, endpoint, log }) {
     super();
+    this.tools = tools || [];
     this.apiKey = apiKey;
     this.voice = voice;
     this.systemInstruction = systemInstruction;
@@ -156,6 +158,7 @@ export class GeminiLiveBrain extends EventTarget {
       // same conversation.
       sessionResumption: resumeHandle ? { handle: resumeHandle } : {},
     };
+    if (this.tools.length) setup.tools = this.tools;
     return setup;
   }
 
@@ -172,6 +175,12 @@ export class GeminiLiveBrain extends EventTarget {
       }
       if (sc.inputTranscription?.text) this.#emit('transcript', { who: 'user', text: sc.inputTranscription.text });
       if (sc.outputTranscription?.text) this.#emit('transcript', { who: 'fletcher', text: sc.outputTranscription.text });
+      const chunks = sc.groundingMetadata?.groundingChunks || [];
+      const sources = chunks
+        .map((c) => c.web)
+        .filter((w) => w?.uri)
+        .map((w) => ({ title: w.title || w.domain || w.uri, uri: w.uri }));
+      if (sources.length) this.#emit('sources', { sources });
       if (sc.turnComplete) this.#emit('turncomplete');
     }
     if (msg.toolCall?.functionCalls) this.#emit('toolcall', { calls: msg.toolCall.functionCalls });
