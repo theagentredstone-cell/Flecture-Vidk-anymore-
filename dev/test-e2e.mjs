@@ -219,6 +219,7 @@ await context.route('https://api.github.com/**', async (route) => {
     return files ? reply(200, files.map((name) => ({ name }))) : reply(404, { message: 'Not Found' });
   }
   if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/)) && req.method() === 'PUT') {
+    if (m[1] === 'fox-owner/old-thing') return reply(403, { message: 'Resource not accessible by personal access token' });
     const body = req.postDataJSON();
     gh.puts.push({ repo: m[1], path: m[2], ...body });
     gh.workflows[m[1]] = [...(gh.workflows[m[1]] || []), m[2].split('/').pop()];
@@ -283,7 +284,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => {
   if (m.type() !== 'error') return;
   // The fake GitHub answers 401/404 on purpose (wrong token, no workflows folder).
-  if (/^Failed to load resource: .*\((Unauthorized|Not Found)\)$/.test(m.text()) && m.location().url.startsWith('https://api.github.com/')) return;
+  if (/^Failed to load resource: .*\((Unauthorized|Forbidden|Not Found)\)$/.test(m.text()) && m.location().url.startsWith('https://api.github.com/')) return;
   errors.push(m.text());
 });
 const untagged = [];
@@ -506,7 +507,14 @@ try {
   const put = gh.puts[0];
   check('...the right file with the right contents', put.path === '.github/workflows/claude.yml'
     && Buffer.from(put.content, 'base64').toString('utf8') === CLAUDE_WORKFLOW, put.path);
-  check('...and says what is left to do', !!(await waitFor(async () => /CLAUDE_CODE_OAUTH_TOKEN/.test(await page.textContent('#gh-status')))));
+  check('...and shows the remaining setup steps right there', !!(await waitFor(async () => /CLAUDE_CODE_OAUTH_TOKEN/.test(await page.textContent('#gh-repos li:has-text("my-site") .repo-note')))));
+  check('...with links to install the Claude app and add the secret',
+    (await page.getAttribute('#gh-repos li:has-text("my-site") .repo-note a:has-text("Install")', 'href')) === 'https://github.com/apps/claude/installations/new'
+    && (await page.getAttribute('#gh-repos li:has-text("my-site") .repo-note a:has-text("Add secret")', 'href')) === 'https://github.com/fox-owner/my-site/settings/secrets/actions/new');
+  await page.click('#gh-repos li:has-text("old-thing") button');
+  check('if the token may not add workflows, it says how to fix it, right under the project',
+    !!(await waitFor(async () => /set both Contents and Workflows to "Read and write"/.test((await page.textContent('#gh-repos li:has-text("old-thing") .repo-note.error').catch(() => '')) || ''))));
+  check('...and the button can be tried again', !(await page.isDisabled('#gh-repos li:has-text("old-thing") button')));
   check('...and marks it ready', !!(await waitFor(async () => (await page.textContent('#gh-repos li:has-text("my-site")')).includes('Claude ready'))));
   await shot(page, '09-github-settings');
   await page.click('#settings .sheet-head button');

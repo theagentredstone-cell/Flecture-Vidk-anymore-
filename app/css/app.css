@@ -668,6 +668,18 @@ body[data-captions="off"] .captions { visibility: hidden; }
 }
 
 .repo-list .ready { color: var(--listen); font-size: 13px; font-weight: 600; }
+.repo-list li.repo { display: block; }
+.repo-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.repo-note { margin: 8px 0 2px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--bg-2); font-size: 14px; }
+.repo-note.error { color: var(--danger-text); }
+.repo-note .step { margin: 4px 0; }
+.repo-note .step.done { color: var(--muted); }
+.repo-note .tick { display: inline-block; width: 1.4em; font-weight: 800; color: var(--fox); }
+.repo-note .step.done .tick { color: var(--listen); }
+.repo-note a { color: var(--fox); font-weight: 600; }
+.hint-inline { color: var(--muted); }
+.repo-right { display: flex; align-items: center; gap: 12px; }
+.linkish { border: 0; background: none; padding: 6px 0; color: var(--fox); font-weight: 600; font-size: 14px; }
 .sheet label.sub-label { margin-top: 14px; }
 .cards .card-kind { font-size: 11px; font-weight: 800; letter-spacing: 0.6px; color: var(--fox); text-transform: uppercase; }
 .cards .card-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

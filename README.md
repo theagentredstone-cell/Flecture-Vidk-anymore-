@@ -109,6 +109,8 @@ Tips:
      upgrades)
    - **Workflows:** Read and write (only needed for "Add Claude")
    - **Actions:** Read-only (so he can see whether an upgrade's tests passed)
+   - **Secrets:** Read-only (optional: lets Fletcher check whether the Claude
+     token secret is set; secret values can never be read)
 5. Tap **Generate token** and copy it.
 6. In Fletcher, open Settings, paste it under **GitHub token**, and tap
    **Connect**.
