@@ -80,7 +80,11 @@ has the user-facing overview and the step-by-step roadmap.
   `.fx-brow-l`, `.fx-tail`, `.fx-flap`, `.fx-letter`, ...). Poses come from
   `body[data-state]` in CSS, and short moods are `#emblem.mood-*` classes set
   by `avatar.js`. `--mouth`, `--mic` and `--level` are updated every frame in
-  `app.js`. Keep the `prefers-reduced-motion` rule.
+  `app.js`. Keep the `prefers-reduced-motion` rule. He also fidgets
+  (`idle-*` classes from `avatar.startFidgeting`), reacts to his own words
+  (`avatar.fromWords`), and picks faces with the `express` tool (keep its
+  list in sync: `EXPRESSIONS` in avatar.js, the tool enum in tools.js, the
+  check in session.js, and the `.mood-*` CSS).
 - Typing: `session.say(text)` sends typed messages as `realtimeInput.text`.
   Quiet mode wakes with the mic off (no permission prompt) and the player's
   volume at 0. The player measures his voice *before* the volume, so his

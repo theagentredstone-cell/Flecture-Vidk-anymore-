@@ -69,9 +69,10 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","express","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","express"]');
+check('persona tells him about his face', /Your face/.test(prompt) && /express tool/.test(prompt));
 const FIX = new URL('./fixtures/voices/', import.meta.url);
 const fixPcm = (n) => { const b = readFileSync(new URL(`${n}.i16`, FIX)); return new Int16Array(b.buffer, b.byteOffset, b.length / 2); };
 {
@@ -474,6 +475,19 @@ try {
   check('shows "Took out of satchel" on screen', !!(await waitFor(async () => /^Took out of satchel: Science project/.test(await page.locator('#captions li.notice').last().textContent()))));
   r = await mock.callTool('forget', { about: 'pizza' });
   check('forget says when nothing matched, and lists the notes', r?.response?.result === 'nothing matched' && r.response.notes_in_satchel.length === 1);
+  // His face: expressions he chooses, words that show, and idle fidgets.
+  r = await mock.callTool('express', { expression: 'wink' });
+  check('he can choose an expression (wink)', r?.response?.result === 'shown' && (await S(() => document.getElementById('emblem').classList.contains('mood-wink'))));
+  check('...and his eye really closes', !!(await waitFor(async () => (await opacity('.fx-wink')) === '1', 1000)));
+  check("choosing a face doesn't make him look like he's thinking", !(await S(() => document.getElementById('emblem').classList.contains('mood-thinking'))));
+  r = await mock.callTool('express', { expression: 'dance' });
+  check('unknown expressions are refused', /Unknown expression/.test(r?.response?.error || ''));
+  await sleep(1600);
+  mock.speakText('Haha, good one!', 0.4);
+  check('his own words show on his face ("haha" makes him laugh)', !!(await waitFor(async () => (await hist()).includes('laugh'))));
+  await waitFor(async () => (await st()) === 'listening');
+  check('he fidgets on his own while listening', !!(await waitFor(async () => (await hist()).some((m) => m.startsWith('idle-')), 9000)), (await hist()).join(','));
+
   r = await mock.callTool('fly', {});
   check('an unknown tool gets an error answer, not silence', /no tool called fly/.test(r?.response?.error || ''));
   mock.speakWithSources();

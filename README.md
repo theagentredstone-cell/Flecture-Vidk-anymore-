@@ -26,7 +26,10 @@ free tier.
 
 **Bonus: Fletcher comes alive.** His mouth moves when he talks, his ears perk
 up when you talk, and he has faces: happy, thinking, surprised, worried and
-sleepy (with Z's). His tail wags on good news, his satchel opens when he saves
+sleepy (with Z's). He fidgets on his own (glances around, flicks an ear,
+tilts his head), his face reacts to his own words ("haha" makes him laugh),
+and he can pick expressions himself: wink, laugh, sad, embarrassed, excited,
+proud, confused, mischief, nod and shake. His tail wags on good news, his satchel opens when he saves
 a memory, and a letter pops out for deliveries.
 
 Later: MiniCPM-o running on your own PC instead of Gemini, and a real iPhone

@@ -307,7 +307,9 @@ body[data-state="error"] .ring { opacity: 0.25; box-shadow: none; }
 .fx-ear { transition: transform 0.3s, rotate 0.15s; }
 .fx-ear-l { transform-origin: 80% 100%; }
 .fx-ear-r { transform-origin: 20% 100%; }
-.fx-head { transform-origin: 50% 90%; transition: transform 0.25s; }
+.fx-head { transform-origin: 50% 90%; transition: transform 0.25s, rotate 0.35s, translate 0.3s; }
+.fx-eye { transform-origin: center; transition: opacity 0.12s, scale 0.2s; }
+.fx-wink { opacity: 0; transition: opacity 0.12s; }
 .fx-eyes { transform-origin: center; animation: blink 5s infinite; transition: translate 0.3s, scale 0.2s, opacity 0.15s; }
 .fx-eyes-happy { opacity: 0; transition: opacity 0.15s; }
 .fx-brow { transition: transform 0.25s; }
@@ -379,6 +381,90 @@ body[data-state="waking"] .fx-think circle, body[data-state="reconnecting"] .fx-
 .mood-alert .fx-ear-l { transform: rotate(10deg); }
 .mood-alert .fx-ear-r { transform: rotate(-10deg); }
 .mood-alert .fx-brow { transform: translateY(-4px); }
+
+/* ---------- expressions he chooses (express tool) or that his words trigger ---------- */
+
+/* wink: one eye closed */
+.mood-wink .fx-eye-r { opacity: 0; }
+.mood-wink .fx-wink { opacity: 1; }
+.mood-wink .fx-brow-r { transform: translateY(2px); }
+.mood-wink .fx-brow-l { transform: translateY(-3px); }
+
+/* laugh: happy eyes, rosy cheeks, head shaking with laughter */
+.mood-laugh .fx-eyes { opacity: 0; }
+.mood-laugh .fx-eyes-happy { opacity: 1; }
+.mood-laugh .fx-blush { opacity: 0.65; }
+.mood-laugh .fx-head { animation: laugh 0.22s ease-in-out 6 alternate; }
+.mood-laugh .fx-tail { animation: wag 0.3s ease-in-out 6 alternate; }
+
+/* sad: droopy ears, worried brows, eyes down */
+.mood-sad .fx-ear-l { transform: rotate(-22deg); }
+.mood-sad .fx-ear-r { transform: rotate(22deg); }
+.mood-sad .fx-brow-l { transform: rotate(16deg) translateY(-1px); }
+.mood-sad .fx-brow-r { transform: rotate(-16deg) translateY(-1px); }
+.mood-sad .fx-eyes { translate: 0 2px; }
+.mood-sad .fx-head { translate: 0 3px; }
+
+/* embarrassed: big blush, looks away, ears back */
+.mood-embarrassed .fx-blush { opacity: 0.85; }
+.mood-embarrassed .fx-eyes { translate: 4px 2px; }
+.mood-embarrassed .fx-ear-l { transform: rotate(-12deg); }
+.mood-embarrassed .fx-ear-r { transform: rotate(12deg); }
+.mood-embarrassed .fx-head { rotate: 4deg; }
+
+/* excited: bouncing, tail going */
+.mood-excited .fx-head { animation: bounce 0.38s ease-in-out 4; }
+.mood-excited .fx-tail { animation: wag 0.26s ease-in-out 8 alternate; }
+.mood-excited .fx-eyes { scale: 1.1; }
+.mood-excited .fx-brow { transform: translateY(-4px); }
+
+/* proud: chin up, smug half-closed eyes */
+.mood-proud .fx-head { rotate: -4deg; translate: 0 -3px; }
+.mood-proud .fx-eyes { scale: 1 0.55; }
+.mood-proud .fx-brow { transform: translateY(-2px); }
+
+/* confused: head tilt, one eyebrow up, eyes up */
+.mood-confused .fx-head { rotate: 9deg; }
+.mood-confused .fx-brow-r { transform: translateY(-6px) rotate(-6deg); }
+.mood-confused .fx-brow-l { transform: translateY(1px); }
+.mood-confused .fx-eyes { translate: -3px -3px; }
+
+/* mischief: narrowed eyes, one brow down, sly tilt */
+.mood-mischief .fx-eyes { scale: 1 0.6; }
+.mood-mischief .fx-brow-l { transform: rotate(10deg) translateY(2px); }
+.mood-mischief .fx-brow-r { transform: translateY(-4px); }
+.mood-mischief .fx-head { rotate: -5deg; }
+
+/* yes and no */
+.mood-nod .fx-head { animation: nod 0.5s ease-in-out 2; }
+.mood-shake .fx-head { animation: shake 0.32s ease-in-out 3; }
+
+/* eyebrows up on the loud parts while he talks */
+.mood-brow-up .fx-brow { transform: translateY(-4px); }
+
+/* ---------- fidgets: little idle movements (see avatar.js) ---------- */
+
+.idle-look-l .fx-eyes { translate: -4px 0; }
+.idle-look-l .fx-head { rotate: -3deg; }
+.idle-look-r .fx-eyes { translate: 4px 0; }
+.idle-look-r .fx-head { rotate: 3deg; }
+.idle-look-up .fx-eyes { translate: 1px -4px; }
+.idle-ear-l .fx-ear-l { animation: flick-l 0.5s ease-in-out; }
+.idle-ear-r .fx-ear-r { animation: flick-r 0.5s ease-in-out; }
+.idle-tail .fx-tail { animation: swish 1.4s ease-in-out; }
+.idle-tilt .fx-head { rotate: -7deg; }
+.idle-blink2 .fx-eyes { animation: blink2 0.6s ease-in-out; }
+.idle-nod .fx-head { animation: nod 0.5s ease-in-out; }
+.idle-brow .fx-brow-r { transform: translateY(-4px); }
+
+@keyframes laugh { from { rotate: -3deg; translate: 0 0; } to { rotate: 3deg; translate: 0 -2px; } }
+@keyframes bounce { 0%, 100% { translate: 0 0; } 45% { translate: 0 -7px; } }
+@keyframes nod { 0%, 100% { translate: 0 0; } 40% { translate: 0 5px; } 70% { translate: 0 -1px; } }
+@keyframes shake { 0%, 100% { rotate: 0deg; } 25% { rotate: -7deg; } 75% { rotate: 7deg; } }
+@keyframes flick-l { 0%, 100% { rotate: 0deg; } 40% { rotate: -16deg; } 70% { rotate: 6deg; } }
+@keyframes flick-r { 0%, 100% { rotate: 0deg; } 40% { rotate: 16deg; } 70% { rotate: -6deg; } }
+@keyframes swish { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-12deg); } 65% { transform: rotate(8deg); } }
+@keyframes blink2 { 0%, 100% { scale: 1 1; } 20%, 60% { scale: 1 0.1; } 40% { scale: 1 1; } }
 
 @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
 @keyframes perk-l { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(7deg); } }
