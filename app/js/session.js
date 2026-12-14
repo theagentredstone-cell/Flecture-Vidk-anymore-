@@ -37,9 +37,10 @@ const RECONNECT_DELAYS_MS = [0, 600, 1500, 3000, 6000];
 const FRAME_INTERVAL_MS = 1000; // one camera or screen snapshot per second
 
 export class FletcherSession extends EventTarget {
-  constructor({ endpoint, video, github, voices, timers } = {}) {
+  constructor({ endpoint, video, github, voices, timers, watch } = {}) {
     super();
     this.timers = timers || null; // Timers: timers and reminders
+    this.watch = watch || null; // Watch: watch mode with the camera
     this.github = github || null; // GitHubWatcher: projects and Claude errands
     this.voices = voices || null; // VoiceID: who's talking
     this.endpoint = endpoint || null; // dev-only override of Google's address
@@ -616,6 +617,9 @@ export class FletcherSession extends EventTarget {
       github: this.github,
       voices: this.voices,
       timers: this.timers,
+      watch: this.watch, // watch mode (watch.js)
+      camera: () => (this.vision?.source === 'camera' ? { facing: this.vision.facing } : null),
+      cameraOff: () => this.setVision(null),
       shared: () => this.lastShared || null, // the last picture or file from the + button
       // Shows a Send/Cancel card; resolves to the (maybe edited) text, or null.
       confirm: (card) => new Promise((resolve) => this.#emit('confirm', { ...card, resolve })),

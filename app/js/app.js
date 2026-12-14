@@ -9,6 +9,8 @@ import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as 
 import { whereAmI } from './places.js';
 import { prepareFile, ACCEPT as ATTACH_ACCEPT } from './attach.js';
 import { Gaze } from './gaze.js';
+import { Watch } from './watch.js';
+import { sendNow as notifyNow } from './push.js';
 import { loadJobs, onJobs, onJobFinished, resumeJobs, summaryOf, forgetJob } from './jobs.js';
 import { makeBackup, describeBackup, restoreBackup, backupFile, readBackupFile, backupToGitHub, readFromGitHub, backupIfDue, backupState, setBackupRepo } from './backup.js';
 import { WakeWord, learn as learnWake, loadWake, forgetWake, setSensitivity, recordClip, blip } from './wakeword.js';
@@ -47,7 +49,8 @@ const github = new GitHubWatcher({
 });
 const voices = new VoiceID({ log });
 const timers = new Timers({ log });
-const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video'), github, voices, timers });
+const watch = new Watch({ log, getApiKey: () => loadSettings().apiKey }); // watch mode (watch.js)
+const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video'), github, voices, timers, watch });
 const avatar = new Avatar($('emblem'));
 const wakeWord = new WakeWord({ log }); // "Hey Fletcher" (wakeword.js)
 let wakeRecorder = (ctx) => recordClip(ctx, 2.5); // the tests swap in recorded speech
@@ -55,6 +58,7 @@ let wakeNeedsTap = false; // iPhones only start audio from a tap
 window.__fletcher = { session, github, voices, avatar, timers, wake: { word: wakeWord, set recorder(fn) { wakeRecorder = fn; } }, weather: { refresh: (force) => refreshWeather(force) } }; // handy for tests and debugging
 const gaze = new Gaze({ log }); // "He looks at you" (gaze.js)
 window.__fletcher.gaze = gaze;
+window.__fletcher.watch = watch;
 
 const STATUS = {
   asleep: 'Asleep',
@@ -441,6 +445,11 @@ function showAlarm() {
   $('alarm-card').hidden = !a;
   if (!a) return;
   const { item, missed, late } = a;
+  if (item.kind === 'watch') {
+    $('alarm-title').textContent = 'Fletcher saw it!';
+    $('alarm-label').textContent = item.label;
+    return;
+  }
   const kind = item.kind === 'timer' ? 'Timer' : 'Reminder';
   $('alarm-title').textContent = missed ? `Missed ${kind.toLowerCase()} (${Math.max(1, Math.round(late / 60000))} min ago)` : item.kind === 'timer' ? 'Timer done' : 'Reminder';
   $('alarm-label').textContent = item.label;
@@ -1124,6 +1133,36 @@ $('wake-forget').addEventListener('click', () => {
   updateSettings({ wakeWord: false });
   renderWake('Forgotten.');
 });
+
+// ---------- watch mode (watch.js) ----------
+
+watch.addEventListener('state', (e) => {
+  $('watch-bar').hidden = !e.detail.watching;
+  $('watch-what').textContent = e.detail.what;
+  $('watch-status').textContent = 'Looking for changes...';
+  if (e.detail.watching) keepScreenOn(); // iPhones stop the camera when the screen locks
+  else if (['asleep', 'error'].includes(session.state) && !wakeWord.listening) allowScreenOff();
+});
+watch.addEventListener('looked', (e) => {
+  $('watch-status').textContent = `Last look: ${e.detail.saw}`;
+});
+watch.addEventListener('seen', (e) => {
+  const { what, saw } = e.detail;
+  alarms.push({ item: { kind: 'watch', label: `${what}: ${saw}` } });
+  if (alarms.length === 1) showAlarm();
+  chime(session.ctx?.state === 'running' ? session.ctx : alarmCtx);
+  if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([200, 100, 200, 100, 200]);
+  avatar.react('surprised', 1600);
+  notifyNow('Fletcher saw it!', `${what}: ${saw}`);
+  session.tell(`(Watch mode: it happened! You were watching for "${what}", and now: ${saw}. Tell them right away, in one short sentence.)`);
+});
+watch.addEventListener('ended', (e) => {
+  if (e.detail.reason === 'seen' || e.detail.reason === 'stopped') return;
+  const text = e.detail.message || 'Stopped watching.';
+  addCaptionLine('notice', (li) => { li.textContent = text; });
+  if (!session.tell(`(${text} Tell them briefly.)`)) flash(text);
+});
+$('watch-stop').addEventListener('click', () => watch.stop('stopped'));
 
 // ---------- "He looks at you" (gaze.js) ----------
 

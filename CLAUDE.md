@@ -178,6 +178,12 @@ has the user-facing overview and the step-by-step roadmap.
   #emblem (eyes only; look-* fidgets pause), and a 'back' note after 30 s
   away, at most every 2 min. Camera pictures never leave the phone. The
   e2e test feeds it the astronaut fixture (NASA, public domain).
+- Watch mode (`watch.js`): owns its own camera stream (it takes over from
+  the session's camera, so it survives End), compares a 64x48 grey copy
+  every second, and only on a change (or every 90 s) sends a 640 px JPEG to
+  a text model asking YES/NO. YES raises the alarm card (`kind: 'watch'`),
+  `push.sendNow`, and a note. Stops on Stop, time (default 30 min, max 120)
+  or a quota error. Keeps the screen on while watching.
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

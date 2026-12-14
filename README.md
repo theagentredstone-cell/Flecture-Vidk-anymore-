@@ -119,6 +119,14 @@ Tips:
   phone (Google's small BlazeFace model): the camera pictures never leave
   it. If his camera is on and facing you, he uses that; facing away, he just
   looks ahead.
+- **Watch mode:** turn the camera on, point it at something, and say "tell
+  me when the water boils" or "when the delivery truck shows up". A bar
+  shows what he's watching for, and it keeps going after you end the chat.
+  The phone notices when the picture changes and only then asks Google's
+  text model if it happened (plus a slow look every minute and a half).
+  When it does: the alarm, a notification if you have those set up, and he
+  tells you. It stops after 30 minutes unless you ask for longer, or when
+  you tap **Stop**.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -321,6 +329,7 @@ app/                     the web app (this is what gets hosted)
   js/jobs.js             bigger jobs done in the background, and their reports
   js/weather.js          real weather (Open-Meteo): what he knows, shows and wears
   js/gaze.js, js/face/   "He looks at you": front camera + BlazeFace, on the phone
+  js/watch.js            watch mode: notices changes, asks Google, raises the alarm
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper

@@ -189,6 +189,24 @@ async function syncOnce(items) {
   }
 }
 
+// A notification right away (watch mode, finished jobs...), through the
+// helper. Does nothing if notifications aren't on.
+export async function sendNow(title, body) {
+  if (!pushOn()) return false;
+  const s = loadPush();
+  const id = `n${Date.now().toString(36)}`;
+  try {
+    await ask(s.helper, 'PUT', `/devices/${s.device}/letters/${id}`, {
+      secret: s.secret,
+      body: { at: Date.now() + 1000, title, body, url: `${location.origin}${location.pathname}`, tag: id },
+    });
+    return true;
+  } catch (e) {
+    log(`notifications: ${e.message}`);
+    return false;
+  }
+}
+
 function fromB64url(text) {
   const s = String(text).replace(/-/g, '+').replace(/_/g, '/');
   const bin = atob(s + '='.repeat((4 - (s.length % 4)) % 4));

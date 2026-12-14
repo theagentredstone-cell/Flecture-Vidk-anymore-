@@ -20,6 +20,7 @@ export const LABELS = {
   files: 'documents read',
   look: 'close looks',
   jobs: 'jobs',
+  watch: 'watch-mode looks',
 };
 
 const today = (now = Date.now()) => new Date(now).toDateString();
