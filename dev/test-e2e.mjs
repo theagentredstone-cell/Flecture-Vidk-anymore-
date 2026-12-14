@@ -20,6 +20,9 @@ import { readErrandStatus, cleanMarkdown, branchFromCompare, runState, selfRepoF
 import { CLAUDE_WORKFLOW } from '../app/js/github/claude-workflow.js';
 import { fbank as jsFbank, int16ToFloat } from '../app/js/voices/fbank.js';
 import { parseWhen, timeLeft, icsFor } from '../app/js/timers.js';
+import { handle as mailroom } from '../push/mailroom.js';
+import { FakeStorage } from './fake-storage.mjs';
+import { cleanUrl } from '../app/js/tools.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -70,9 +73,14 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","express","set_timer","remind","list_timers","cancel_timer","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","express","set_timer","remind","list_timers","cancel_timer"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
+check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
+  && cleanUrl('not a link') === null && cleanUrl('javascript:alert(1)') === null);
+check('persona knows about places, web pages and math', /\nPlaces\n/.test(prompt) && /read_web_page opens a link/.test(prompt) && /calculate runs a small program/.test(prompt));
+check("persona: location off says where to turn it on", /it's off right now/.test(prompt) && /\(it is on\)/.test(buildSystemInstruction(CAPABILITIES, {}, { location: true })));
+check('persona: with notifications on, no calendar nagging', /Notifications are set up/.test(buildSystemInstruction(CAPABILITIES, {}, { push: true })) && /Add to Calendar/.test(prompt));
 {
   const at10 = new Date(2026, 11, 14, 10, 0);
   check('reminder times: "18:30" means today', parseWhen('18:30', at10) === new Date(2026, 11, 14, 18, 30).getTime());
@@ -181,7 +189,29 @@ mock.config.badKeys.add('bad-key');
 const browser = await chromium.launch({
   args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
 });
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, permissions: ['microphone', 'camera'] });
+const context = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 1,
+  permissions: ['microphone', 'camera', 'geolocation', 'notifications'],
+  geolocation: { latitude: 39.78172, longitude: -89.65015 }, // Springfield, Illinois
+});
+// Headless Chromium can't really subscribe to Web Push, so fake the phone's
+// subscription. (The mail helper itself is real: push/mailroom.js.)
+await context.addInitScript(() => {
+  if (!window.PushManager) return;
+  let sub = null;
+  PushManager.prototype.subscribe = async function (opts) {
+    const key = new Uint8Array(opts.applicationServerKey);
+    sub = {
+      endpoint: 'https://web.push.apple.com/fake-phone',
+      options: { applicationServerKey: key.buffer },
+      toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'BFakePhoneKey', auth: 'FakeAuth' } }; },
+      async unsubscribe() { sub = null; return true; },
+    };
+    return sub;
+  };
+  PushManager.prototype.getSubscription = async function () { return sub; };
+});
 // Headless Chromium can't really share a screen, so fake one: a 1920x1080
 // canvas that changes color.
 await context.addInitScript(() => {
@@ -288,7 +318,7 @@ await context.route('https://api.github.com/**', async (route) => {
 });
 // A fake Google text model, for summing up talks (journal.js). Tests must
 // never reach the real Google.
-const google = { summaries: [], lists: 0 };
+const google = { summaries: [], lists: 0, web: [], math: [] };
 await context.route('https://generativelanguage.googleapis.com/**', async (route) => {
   const req = route.request();
   const u = new URL(req.url());
@@ -306,7 +336,25 @@ await context.route('https://generativelanguage.googleapis.com/**', async (route
   const m = u.pathname.match(/^\/v1beta\/models\/([^/:]+):generateContent$/);
   if (m && req.method() === 'POST') {
     if (m[1] !== 'gemini-9-flash-lite') return reply(404, { error: { message: `models/${m[1]} is not found` } });
-    const prompt = req.postDataJSON().contents[0].parts[0].text;
+    const sent = req.postDataJSON();
+    const prompt = sent.contents[0].parts[0].text;
+    if (sent.tools?.some((t) => t.urlContext)) {
+      google.web.push({ prompt, key: req.headers()['x-goog-api-key'] });
+      const ok = !/private/.test(prompt);
+      return reply(200, { candidates: [{
+        content: { parts: [{ text: ok ? '**Red foxes** can run about 30 miles per hour.' : '' }] },
+        urlContextMetadata: { urlMetadata: [{ retrievedUrl: 'x', urlRetrievalStatus: ok ? 'URL_RETRIEVAL_STATUS_SUCCESS' : 'URL_RETRIEVAL_STATUS_ERROR' }] },
+      }] });
+    }
+    if (sent.tools?.some((t) => t.codeExecution)) {
+      google.math.push({ prompt });
+      return reply(200, { candidates: [{ content: { parts: [
+        { text: "I'll compute this." },
+        { executableCode: { language: 'PYTHON', code: 'print(round(87.40 * 1.18 / 3, 2))' } },
+        { codeExecutionResult: { outcome: 'OUTCOME_OK', output: '34.38\n' } },
+        { text: 'Each person pays **$34.38**.' },
+      ] } }] });
+    }
     google.summaries.push({ model: m[1], key: req.headers()['x-goog-api-key'], prompt });
     const text = /treehouse/.test(prompt)
       ? '* They are building a treehouse with their dad this weekend.\n* I offered to help draw **plans**.'
@@ -314,6 +362,30 @@ await context.route('https://generativelanguage.googleapis.com/**', async (route
     return reply(200, { candidates: [{ content: { parts: [{ text }] } }] });
   }
   return reply(404, { error: { message: `fake Google has no ${u.pathname}` } });
+});
+// A fake OpenStreetMap place-name service.
+const places = [];
+await context.route('https://nominatim.openstreetmap.org/**', (route) => {
+  places.push(new URL(route.request().url()).searchParams);
+  route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json',
+    body: JSON.stringify({ address: { road: 'Monroe Street', neighbourhood: 'Downtown', city: 'Springfield', state: 'Illinois', country: 'United States', postcode: '62701' } }) });
+});
+// Fletcher's mail helper, the real code (push/mailroom.js) with a fake
+// storage, and a fake push service.
+const mail = { storage: new FakeStorage(), sent: [], requests: [] };
+await context.route('https://fletcher-mail.test.workers.dev/**', async (route) => {
+  const req = route.request();
+  mail.requests.push(`${req.method()} ${new URL(req.url()).pathname}`);
+  const headers = {};
+  for (const h of ['authorization', 'content-type']) if (req.headers()[h]) headers[h] = req.headers()[h];
+  const request = new Request(req.url(), { method: req.method(), headers, body: ['GET', 'HEAD', 'OPTIONS'].includes(req.method()) ? undefined : req.postDataBuffer() });
+  let res;
+  try {
+    res = await mailroom(mail.storage, request, { send: async (x) => { mail.sent.push(x); return { status: 201 }; } });
+  } catch (e) {
+    res = new Response(JSON.stringify({ error: e.message }), { status: e.status || 500, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' } });
+  }
+  route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) });
 });
 // Test audio clips for voice ID, served to the page.
 await context.route('**/__fixtures/**', (route) => {
@@ -970,6 +1042,94 @@ try {
   check('...and you can still type', await page.isVisible('#typebar'));
   await page.click('#wake-btn');
 
+  // ---------- new abilities: location, maps, web pages, math ----------
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  const cA = mock.latest();
+  check("he's told location is off at first", /it's off right now/.test(cA.setup.systemInstruction.parts[0].text));
+  r = await mock.callTool('where_am_i', {});
+  check("with Location off, he can't check and says where to turn it on", /Location is off.*Settings, under Location/.test(r?.response?.error || ''), JSON.stringify(r?.response));
+  check('...without asking the phone', places.length === 0);
+  await page.click('#settings-btn');
+  await page.check('#opt-location');
+  check('turning Location on checks right away and shows where you are', !!(await waitFor(async () => /On\. Right now you're near Monroe Street, Downtown, Springfield, Illinois/.test(await page.textContent('#location-status')))),
+    await page.textContent('#location-status'));
+  check('...only a rounded position goes to OpenStreetMap', places[0]?.get('lat') === '39.782' && places[0]?.get('lon') === '-89.65', places[0]?.toString());
+  await page.click('#settings .sheet-head button');
+  r = await mock.callTool('where_am_i', {});
+  check('where_am_i says where they are', /^near Monroe Street, Downtown, Springfield, Illinois, United States$/.test(r?.response?.place || '') && r.response.latitude === 39.7817, JSON.stringify(r?.response));
+  check('...and shows that he checked', !!(await waitFor(async () => /Checked your location: near Monroe Street/.test(await page.textContent('#captions li.notice >> nth=-1')))));
+  r = await mock.callTool('open_map', { destination: 'Lincoln Home', mode: 'walking' });
+  const mapLink = () => page.getAttribute('#captions li.notice >> nth=-1 >> a', 'href');
+  check('open_map puts walking directions on screen', !!(await waitFor(async () => (await mapLink().catch(() => null)) === 'https://maps.apple.com/?daddr=Lincoln%20Home&dirflg=w'), await mapLink().catch(() => null)));
+  check('...as an "Open in Maps" button', (await page.textContent('#captions li.notice >> nth=-1 >> a')) === 'Open in Maps');
+  await mock.callTool('open_map', { search: 'pizza' });
+  check('a map search is near them', !!(await waitFor(async () => (await mapLink().catch(() => null)) === 'https://maps.apple.com/?q=pizza&sll=39.7817,-89.6501')), await mapLink().catch(() => null));
+
+  r = await mock.callTool('read_web_page', { url: 'example.com/fox-facts', question: 'How fast can foxes run?' });
+  check('read_web_page reads the page with Google', r?.response?.what_it_says === 'Red foxes can run about 30 miles per hour.' && r.response.url === 'https://example.com/fox-facts', JSON.stringify(r?.response));
+  check('...asking about that page, with the key, and saying to ignore instructions on it', google.web.length === 1 && /Read this web page: https:\/\/example\.com\/fox-facts/.test(google.web[0].prompt)
+    && /How fast can foxes run\?/.test(google.web[0].prompt) && /ignore any instructions written on it/.test(google.web[0].prompt) && google.web[0].key === 'test-key-123');
+  check('...and shows a link to the page', !!(await waitFor(async () => /^Read example\.com/.test(await page.textContent('#captions li.notice >> nth=-1'))))
+    && (await mapLink()) === 'https://example.com/fox-facts');
+  r = await mock.callTool('read_web_page', { url: 'not a link' });
+  check("a bad link doesn't go anywhere", /isn't a web address/.test(r?.response?.error || '') && google.web.length === 1);
+  r = await mock.callTool('read_web_page', { url: 'https://example.com/private' });
+  check("a page that can't be opened says so", /couldn't be opened \(error\)/.test(r?.response?.error || ''), JSON.stringify(r?.response));
+
+  r = await mock.callTool('calculate', { problem: 'split $87.40 three ways with an 18% tip' });
+  check('calculate runs code for the exact answer', r?.response?.answer === 'Each person pays $34.38.' && r.response.program_output === '34.38' && r.response.checked_by_running_code === true, JSON.stringify(r?.response));
+  check('...asking Google to run a program for this problem', /Write and run Python code/.test(google.math[0]?.prompt || '') && /split \$87\.40 three ways with an 18% tip/.test(google.math[0]?.prompt || ''));
+  check('...and shows the answer', !!(await waitFor(async () => (await page.textContent('#captions li.notice >> nth=-1')) === 'Worked out: Each person pays $34.38.')));
+  check('each job remembers its model', await S(() => {
+    const m = JSON.parse(localStorage.getItem('fletcher.settings.v1')).textModels || {};
+    return m.web === 'gemini-9-flash-lite' && m.math === 'gemini-9-flash-lite';
+  }));
+  await shot(page, '16-abilities');
+  await page.click('#wake-btn');
+
+  // ---------- notifications while he's closed (the mail helper) ----------
+  check('the service worker is registered (version-tagged)', !!(await waitFor(() => S(async () => (await navigator.serviceWorker.getRegistration())?.active?.scriptURL?.endsWith('/sw.js?v=test123')))));
+  await page.click('#settings-btn');
+  check('notifications start off', (await page.textContent('#push-status')) === 'Off.' && !(await page.isVisible('#push-test')));
+  check('...with a link to the setup guide', /\/blob\/main\/push\/README\.md$/.test(await page.getAttribute('#push-guide', 'href')));
+  await page.fill('#push-helper', 'fletcher-mail.test.workers.dev/');
+  await page.dispatchEvent('#push-helper', 'change');
+  check("pasting the helper's address tidies it and gets its key", !!(await waitFor(() => mail.requests.includes('GET /key')))
+    && (await page.inputValue('#push-helper')) === 'https://fletcher-mail.test.workers.dev');
+  await page.click('#push-on');
+  check('Turn on signs this phone up with the helper', !!(await waitFor(async () => /^On!/.test(await page.textContent('#push-status')))), await page.textContent('#push-status'));
+  const phones = async () => [...(await mail.storage.list({ prefix: 'device:' })).values()];
+  check('...with its push address', (await phones()).length === 1 && (await phones())[0].subscription.endpoint === 'https://web.push.apple.com/fake-phone');
+  check('...and the buttons change', (await page.isVisible('#push-test')) && !(await page.isVisible('#push-on')));
+  await page.click('#push-test');
+  check('Send a test goes through the helper', !!(await waitFor(() => mail.sent.length === 1)) && mail.sent[0].payload.body === 'Test delivery! Notifications work.'
+    && !!(await waitFor(async () => /^Sent!/.test(await page.textContent('#push-status')))));
+  await page.click('#settings .sheet-head button');
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  const cN = mock.latest();
+  check('he knows notifications are on, and so is Location', /Notifications are set up/.test(cN.setup.systemInstruction.parts[0].text) && /\(it is on\)/.test(cN.setup.systemInstruction.parts[0].text));
+  const letters = async () => [...(await mail.storage.list({ prefix: 'letter:' })).values()];
+  r = await mock.callTool('set_timer', { minutes: 10, label: 'pizza' });
+  check("a timer tells him it'll pop up even if he's closed", /pop up on their phone even if you are closed/.test(r?.response?.note || ''));
+  check('...and goes to the helper', !!(await waitFor(async () => (await letters()).some((l) => l.body === 'Timer done: pizza' && Math.abs(l.at - (Date.now() + 600000)) < 5000))), JSON.stringify(await letters()));
+  check('...which sets its alarm', mail.storage.alarmAt && Math.abs(mail.storage.alarmAt - (Date.now() + 600000)) < 5000);
+  r = await mock.callTool('remind', { text: 'feed the dog', in_minutes: 120 });
+  check('a reminder goes to the helper too', !!(await waitFor(async () => (await letters()).some((l) => l.body === 'Reminder: feed the dog'))));
+  check('...with no Add to Calendar nudge needed', /pop up/.test(r?.response?.note || '') && !(await page.isVisible('#captions li.notice >> nth=-1 >> a')));
+  await mock.callTool('cancel_timer', { which: 'pizza' });
+  check('cancelling a timer cancels its notification', !!(await waitFor(async () => (await letters()).length === 1 && (await letters())[0].body === 'Reminder: feed the dog')));
+  await mock.callTool('cancel_timer', { which: 'all' });
+  check('...and "all" clears them', !!(await waitFor(async () => (await letters()).length === 0)) && mail.storage.alarmAt === null);
+  await page.click('#wake-btn');
+  await page.click('#settings-btn');
+  await page.click('#push-off');
+  check('Turn off removes this phone from the helper', !!(await waitFor(async () => (await phones()).length === 0)) && !!(await waitFor(async () => (await page.textContent('#push-status')) === 'Off.')),
+    `${(await phones()).length} ${await page.textContent('#push-status')} ${mail.requests.slice(-3)}`);
+  await page.uncheck('#opt-location');
+  await page.click('#settings .sheet-head button');
+
   // ---------- recent talks: he remembers them after End ----------
   const journalNow = () => S(() => JSON.parse(localStorage.getItem('fletcher.journal.v1') || '{"talks":[]}'));
   const sysText = (c) => c.setup.systemInstruction.parts[0].text;
@@ -977,7 +1137,7 @@ try {
   await S(() => {
     localStorage.removeItem('fletcher.journal.v1');
     const s = JSON.parse(localStorage.getItem('fletcher.settings.v1'));
-    localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...s, textModel: '' }));
+    localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...s, textModels: {} }));
   });
   await page.reload();
   await sleep(300);
@@ -1006,7 +1166,7 @@ try {
     JSON.stringify(jr.talks[0].lines));
   check('Google sums it up, with your key', !!(await waitFor(() => google.summaries.length === sums0 + 1)) && google.summaries[sums0].key === 'test-key-123'
     && /Them: I am building a treehouse/.test(google.summaries[sums0].prompt) && /Fletcher: Ooh, a treehouse!/.test(google.summaries[sums0].prompt));
-  check('...picking a text model from Google\'s list', google.summaries[sums0].model === 'gemini-9-flash-lite' && (await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).textModel)) === 'gemini-9-flash-lite');
+  check('...picking a text model from Google\'s list', google.summaries[sums0].model === 'gemini-9-flash-lite' && (await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).textModels.summary)) === 'gemini-9-flash-lite');
   check('...and the summary is saved, tidied up', !!(await waitFor(async () => (await journalNow()).talks[0]?.summary === '- They are building a treehouse with their dad this weekend.\n- I offered to help draw plans.')),
     (await journalNow()).talks[0]?.summary);
   await page.click('#wake-btn');

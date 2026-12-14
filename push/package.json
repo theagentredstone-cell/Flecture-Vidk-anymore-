@@ -1,0 +1,13 @@
+{
+  "name": "fletcher-mail",
+  "private": true,
+  "description": "Fletcher's mail helper: sends timers and reminders to your phone when Fletcher is closed.",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

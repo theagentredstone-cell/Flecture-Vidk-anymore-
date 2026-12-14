@@ -1,0 +1,12 @@
+// Cloudflare settings for Fletcher's mail helper (see README.md).
+{
+  "name": "fletcher-mail",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "MAILROOM", "class_name": "Mailroom" }]
+  },
+  // Free plan: Durable Objects must use SQLite storage.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mailroom"] }]
+}

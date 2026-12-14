@@ -90,10 +90,23 @@ Tips:
 - **Timers and reminders:** "set a timer for 20 minutes for the pasta", or
   "remind me at 6:30 to feed the dog". They show under Fletcher with a
   countdown (tap x to cancel). When one goes off, he chimes, shows a banner
-  and says it. Web pages can't run while closed, so they go off while
-  Fletcher is open; anything missed shows when you open him again. For
-  reminders later on, tap **Add to Calendar** so your iPhone reminds you even
-  when he's closed.
+  and says it. On their own they only go off while Fletcher is open (anything
+  missed shows when you open him again), so either turn on **Notifications**
+  (below) or tap **Add to Calendar** so your iPhone reminds you even when
+  he's closed.
+- **Notifications** (Settings): timers and reminders pop up on your lock
+  screen even when Fletcher is closed. It needs Fletcher on your Home Screen
+  and a free helper you set up once on Cloudflare, from your phone, with one
+  button. See [push/README.md](push/README.md).
+- **Location** (Settings, off until you turn it on): ask "what's open near
+  me?" or "how do I get to the library?" and he checks where you are. "Open
+  in Maps" buttons open directions or a map search in Apple Maps. He only
+  checks when you ask, and the place name comes from OpenStreetMap.
+- **Links:** type or paste a link and ask about it. He opens the page and
+  tells you what it actually says.
+- **Exact math:** tips, splitting a bill, unit conversions, days until a
+  date. He has Google run a small program, so the answer is exact (it shows
+  under him as "Worked out: ...").
 - **Quiet mode** (Settings): for when you can't talk out loud. He wakes up
   with the mic off and his voice silent; you type in the box and read his
   replies in the captions. The speaker button turns his voice back on, and
@@ -192,6 +205,15 @@ it, wait a minute, and reload Fletcher.
   anywhere for them.
 - Your GitHub token is saved only on your phone and sent only to GitHub. The
   errands list is saved on your phone too.
+- Recent talks: the captions of your last few talks are saved on your phone,
+  and each talk goes to Google (with your key) to be summed up.
+- Location is off until you turn it on, and he only checks when you ask.
+  Your rounded position (about 100 m) goes to OpenStreetMap for the place
+  name. Nothing is saved.
+- Links you ask about and math problems go to Google (with your key).
+- Notifications: your mail helper (on your own Cloudflare account) keeps your
+  phone's notification address and the timers and reminders that haven't
+  gone off yet. Your key and your conversations never go to it.
 - Nothing else is saved, apart from captions on the screen, which go away
   when you reload.
 
@@ -233,8 +255,14 @@ app/                     the web app (this is what gets hosted)
   js/brain/models.js     finds the newest live model the key can use
   js/audio/              mic capture (16 kHz PCM) and voice playback (24 kHz)
   js/vision.js           camera / screen share, preview, 1-per-second JPEG snapshots
-  js/tools.js            his tools: Google Search, plus remember/forget for the satchel
+  js/tools.js            his tools: Google Search, the satchel, timers, places,
+                         web pages, math, GitHub, voices
   js/satchel.js          satchel notes (localStorage)
+  js/journal.js          recent talks: captions, summaries, what he's told next time
+  js/textmodel.js        Google's text models, for summaries, web pages and math
+  js/places.js           location (Settings > Location) and Apple Maps links
+  js/push.js, sw.js      notifications while closed, with the mail helper
+push/                    the mail helper: a free Cloudflare Worker (own README)
   js/voices/             voice ID: fbank features, the model worker, voiceprints
   models/, vendor/       the voice ID model and ONNX Runtime Web
   js/github/             GitHub client, the project/errand/upgrade watcher, and
@@ -250,6 +278,7 @@ dev/
   serve.mjs              local web server (npm run dev)
   mock-live-server.mjs   fake Gemini Live server (npm run mock)
   test-e2e.mjs           end-to-end test in headless Chromium (npm test)
+  test-push.mjs          tests for the mail helper (npm test runs both)
   make-icons.mjs         renders the app icons from app/icons/icon.svg
   stamp-version.mjs      tags every file with the version when publishing
 ```

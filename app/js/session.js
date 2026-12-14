@@ -19,6 +19,7 @@ import { Player } from './audio/player.js';
 import { Vision } from './vision.js';
 import { buildSystemInstruction, CAPABILITIES, WAKE_GREETING, WAKE_AGAIN_GREETING } from './persona.js';
 import * as journal from './journal.js';
+import { pushOn } from './push.js';
 import { loadSettings, updateSettings } from './settings.js';
 import { buildTools, runTool } from './tools.js';
 import { loadNotes } from './satchel.js';
@@ -267,6 +268,8 @@ export class FletcherSession extends EventTarget {
           notes: loadNotes(),
           group,
           quiet: this.quiet,
+          location: !!settings.location,
+          push: pushOn(),
           voices: (this.voices?.profiles() || []).map((p) => ({ name: p.name, owner: p.owner })),
           // Recent talks. If this connection can't pick up the conversation
           // (no resumption handle), the talk so far comes along too.
@@ -428,7 +431,7 @@ export class FletcherSession extends EventTarget {
         }
         if (c.name !== 'express') this.#emit('toolend', { name: c.name });
         log(`tool ${c.name}: ${JSON.stringify(result.response).slice(0, 120)}`);
-        if (result.notice) this.#emit('notice', { text: result.notice, reminder: result.reminder });
+        if (result.notice) this.#emit('notice', { text: result.notice, reminder: result.reminder, link: result.link });
         return { id: c.id, name: c.name, response: result.response };
       }));
       // Always answer, so Gemini never waits forever (unless this connection
