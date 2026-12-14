@@ -550,7 +550,7 @@ body[data-state="error"] .ring { opacity: 0.25; }
 /* Only the parts that animate measure transforms from their own box. Applying
    this to every part shifted things drawn with rotate()/scale() in the SVG. */
 .fx-ear, .fx-head, .fx-eyes, .fx-eye, .fx-eyes-happy, .fx-wink, .fx-brow,
-.fx-mouth-open, .fx-mouth-closed, .fx-tail, .fx-body, .fx-flap, .fx-letter,
+.fx-mouth-open, .fx-mouth-closed, .fx-mouth-o, .fx-mouth-e, .fx-tail, .fx-body, .fx-flap, .fx-letter,
 .fx-think, .fx-zzz, .fx-z, .fx-blush { transform-box: fill-box; }
 .fx-ear { transition: transform 0.3s, rotate 0.15s; }
 .fx-ear-l { transform-origin: 80% 100%; }
@@ -598,6 +598,50 @@ body[data-state="asleep"] .fx-eyes { animation: none; transform: scaleY(0.12); }
 body[data-state="asleep"] .fx-ear-l { transform: rotate(-14deg); }
 body[data-state="asleep"] .fx-ear-r { transform: rotate(14deg); }
 body[data-state="asleep"] .fx-body { animation: breathe 4.5s ease-in-out infinite; }
+
+/* Lip sync (lipsync.js): his mouth takes the shape of the sound. */
+.fx-mouth-o, .fx-mouth-e { opacity: 0; transform-origin: 50% 20%; transition: opacity 0.06s; }
+.fx-mouth-o { transform: scale(calc(0.72 + var(--mouth, 0) * 0.4)); }
+.fx-mouth-e { transform: scale(1, calc(0.65 + var(--mouth, 0) * 0.55)); }
+body[data-state="speaking"] #emblem[data-viseme="O"] .fx-mouth-open,
+body[data-state="speaking"] #emblem[data-viseme="E"] .fx-mouth-open,
+body[data-state="speaking"] #emblem[data-viseme="rest"] .fx-mouth-open { opacity: 0; }
+body[data-state="speaking"] #emblem[data-viseme="O"] .fx-mouth-o,
+body[data-state="speaking"] #emblem[data-viseme="E"] .fx-mouth-e,
+body[data-state="speaking"] #emblem[data-viseme="rest"] .fx-mouth-closed { opacity: 1; }
+
+/* Talking with his body: a gentle sway while he talks, a small nod on the
+   strong beats, and leaning in a little while he listens. */
+body[data-state="speaking"] .fx-body { animation: talk-sway 2.8s ease-in-out infinite; }
+@keyframes talk-sway { 0%, 100% { rotate: -1.2deg; } 50% { rotate: 1.2deg; } }
+.mood-beat .fx-head { translate: 0 2.5px; }
+.fx-head { transition: translate 0.12s ease-out; }
+body[data-state="listening"] .fx-head { translate: 0 1.5px; }
+body[data-state="listening"] .fx-ear { scale: 1.04; }
+
+/* The little running Fletcher with a letter (a delivery!). */
+.courier-run {
+  position: fixed;
+  left: 0;
+  bottom: calc(env(safe-area-inset-bottom) + 118px);
+  z-index: 15;
+  pointer-events: none;
+  translate: -110px 0;
+  opacity: 0;
+}
+.courier-run.go { animation: courier-run 2.6s cubic-bezier(0.35, 0.1, 0.55, 0.9) forwards; }
+.courier-run.go .cr-bob { animation: cr-bob 0.32s ease-in-out infinite; }
+.courier-run.go .cr-legs-front { animation: cr-legs 0.32s ease-in-out infinite; transform-origin: 60px 52px; }
+.courier-run.go .cr-legs-back { animation: cr-legs 0.32s ease-in-out infinite reverse; transform-origin: 56px 52px; }
+.courier-run.go .cr-tail { animation: cr-tail 0.32s ease-in-out infinite; transform-origin: 32px 42px; }
+@keyframes courier-run { 0% { translate: -110px 0; opacity: 1; } 100% { translate: calc(100vw + 20px) 0; opacity: 1; } }
+@keyframes cr-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes cr-legs { 0%, 100% { transform: rotate(-22deg); } 50% { transform: rotate(22deg); } }
+@keyframes cr-tail { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .courier-run.go { animation: none; }
+  body[data-state="speaking"] .fx-body { animation: none; }
+}
 body[data-state="asleep"] .fx-head { animation: doze 4.5s ease-in-out infinite; }
 body[data-state="asleep"] .fx-zzz { opacity: 1; }
 body[data-state="asleep"] .fx-z { animation: zfloat 3.6s ease-in-out infinite; }

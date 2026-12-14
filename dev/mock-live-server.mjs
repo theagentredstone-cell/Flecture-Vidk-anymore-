@@ -185,8 +185,11 @@ async function speak(conn, text, seconds) {
   for (let i = 0; i < chunks; i++) {
     if (!conn.speaking || conn.closed) return;
     const pcm = new Int16Array(chunkSamples);
+    // Like speech, the pitch moves around ("oh" low, "ah" middle, "ee"/"s"
+    // high) with a short gap now and then, so his mouth has shapes to make.
+    const freq = [330, 330, 1250, 1250, 3600, 3600, 0, 520][i % 8];
     for (let s = 0; s < chunkSamples; s++) {
-      pcm[s] = Math.round(Math.sin((2 * Math.PI * 440 * (i * chunkSamples + s)) / OUT_RATE) * 6000);
+      pcm[s] = freq ? Math.round(Math.sin((2 * Math.PI * freq * (i * chunkSamples + s)) / OUT_RATE) * 6000) : 0;
     }
     conn.send({
       serverContent: {

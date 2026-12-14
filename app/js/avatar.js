@@ -64,6 +64,8 @@ export class Avatar {
 
   // A quick look on his face from words he just said (at most every ~1.5 s).
   fromWords(text) {
+    // A question: his eyebrows go up.
+    if (/\?\s*$/.test(text)) this.react('brow-up', 700);
     const now = Date.now();
     if (now - (this.lastWordMood || 0) < 1500) return;
     for (const [re, mood] of WORD_MOODS) {

@@ -143,6 +143,12 @@ Tips:
   time you pick (the day's reminders, the forecast, errands in progress),
   and a **ping when Claude finishes an errand**, even with Fletcher closed.
   See [push/README.md](push/README.md#morning-note-and-errand-pings).
+- **Livelier animation:** his mouth takes the shape of the sound he's making
+  (a round "oh", a wide "ee", an open "ah", closed between words), he nods
+  on the strong beats, sways a little while talking, leans in while
+  listening, and raises his eyebrows when he asks something. When news
+  arrives (a finished errand, a report), a little Fletcher runs across the
+  screen with a letter.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -374,6 +380,7 @@ app/                     the web app (this is what gets hosted)
   js/watch.js            watch mode: notices changes, asks Google, raises the alarm
   js/bugs.js             catches his own bugs and writes fix-it reports (nothing personal)
   js/messages.js         he messages you first: the morning note and errand pings
+  js/lipsync.js          mouth shapes from how his voice's energy is spread over pitches
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper

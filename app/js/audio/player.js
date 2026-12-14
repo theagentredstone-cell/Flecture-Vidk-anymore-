@@ -63,6 +63,25 @@ export class Player extends EventTarget {
     this.#setTalking(false);
   }
 
+  // How much of his voice's energy is in low (250-900 Hz), middle
+  // (900-2200 Hz) and high (2200-6000 Hz) pitches, for lip sync.
+  bands() {
+    if (!this.talking) return { low: 0, mid: 0, high: 0 };
+    this.freqBuf ||= new Uint8Array(this.analyser.frequencyBinCount);
+    this.analyser.getByteFrequencyData(this.freqBuf);
+    const hz = this.ctx.sampleRate / this.analyser.fftSize;
+    const { minDecibels: lo, maxDecibels: hi } = this.analyser;
+    // The analyser reports decibels (as 0-255); add up real energy per band.
+    const band = (from, to) => {
+      let sum = 0;
+      for (let i = Math.floor(from / hz); i <= Math.min(this.freqBuf.length - 1, Math.ceil(to / hz)); i++) {
+        if (this.freqBuf[i]) sum += 10 ** ((lo + (this.freqBuf[i] / 255) * (hi - lo)) / 10);
+      }
+      return sum;
+    };
+    return { low: band(250, 900), mid: band(900, 2200), high: band(2200, 6000) };
+  }
+
   level() {
     if (!this.talking) return 0;
     this.analyser.getByteTimeDomainData(this.levelBuf);

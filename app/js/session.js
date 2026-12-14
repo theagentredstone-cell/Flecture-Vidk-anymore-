@@ -259,6 +259,7 @@ export class FletcherSession extends EventTarget {
     return {
       mic: this.mic && !this.muted ? this.mic.level() : 0,
       voice: this.player ? this.player.level() : 0,
+      bands: this.player ? this.player.bands() : { low: 0, mid: 0, high: 0 },
     };
   }
 

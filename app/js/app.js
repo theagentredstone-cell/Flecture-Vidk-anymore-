@@ -10,6 +10,7 @@ import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as 
 import { whereAmI } from './places.js';
 import { prepareFile, ACCEPT as ATTACH_ACCEPT } from './attach.js';
 import { Gaze } from './gaze.js';
+import { LipSync } from './lipsync.js';
 import { Watch } from './watch.js';
 import { watchForBugs, onBug, bugReport } from './bugs.js';
 import { upgradeMyself } from './tools.js';
@@ -383,16 +384,30 @@ let mouth = 0;
 let mouthW = 1;
 let lastPeak = 0;
 let micLevel = 0;
+const lips = new LipSync();
+let lastVoice = 0;
+let lastBeat = 0;
+const MOUTH_WIDTH = { E: 1.22, O: 0.76, A: 1, rest: 1 };
+
 function animate() {
-  const { mic, voice } = session.levels();
+  const { mic, voice, bands } = session.levels();
   const target = session.state === 'speaking' ? voice : session.state === 'listening' ? mic : 0;
   level = level * 0.7 + target * 0.3;
   // The mouth follows his voice quickly, so it looks like he's saying the words.
   mouth = mouth * 0.45 + (session.state === 'speaking' ? Math.min(1, voice * 1.6) : 0) * 0.55;
-  // Its width changes too (wide "ah", round "oh"), so it doesn't just flap.
-  const talking = session.state === 'speaking' && voice > 0.04;
-  const shape = talking ? 0.78 + 0.4 * (0.5 + 0.5 * Math.sin(performance.now() / 95 + voice * 6)) : 1;
-  mouthW = mouthW * 0.6 + shape * 0.4;
+  // Its shape follows the sound (lipsync.js): round "oh", wide "ee", open
+  // "ah", closed between words.
+  const viseme = session.state === 'speaking' ? lips.update(bands, voice) : 'rest';
+  const emblem = $('emblem');
+  if (emblem.dataset.viseme !== viseme) emblem.dataset.viseme = viseme;
+  mouthW = mouthW * 0.6 + MOUTH_WIDTH[viseme] * 0.4;
+  // A small nod on the strong beats.
+  const now = performance.now();
+  if (session.state === 'speaking' && voice > 0.32 && lastVoice < 0.18 && now - lastBeat > 320) {
+    lastBeat = now;
+    avatar.react('beat', 220);
+  }
+  lastVoice = voice;
   micLevel = micLevel * 0.7 + (session.state === 'listening' ? mic : 0) * 0.3;
   // Eyebrows go up on the loud parts while he talks.
   if (session.state === 'speaking' && voice > 0.5 && performance.now() - lastPeak > 1400) {
@@ -495,6 +510,7 @@ github.addEventListener('update', (e) => {
   if (/finished|is live|passed|ready to install/.test(news)) {
     avatar.react('delivery', 2600);
     avatar.react('happy', 2200);
+    runDelivery(); // a little Fletcher runs across with the news
   } else {
     avatar.react('alert', 1400);
   }
@@ -837,6 +853,20 @@ $('talks-clear').addEventListener('click', () => {
   if (confirm('Forget all your talks, recent and old? Fletcher will start fresh.')) forgetAllTalks();
 });
 
+// ---------- the little courier running across with a letter ----------
+
+let lastRun = 0;
+function runDelivery() {
+  const run = $('courier-run');
+  if (Date.now() - lastRun < 4000 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  lastRun = Date.now();
+  run.classList.remove('go');
+  void run.offsetWidth; // restart the animation
+  run.classList.add('go');
+  setTimeout(() => run.classList.remove('go'), 2800);
+}
+window.__fletcher.deliver = runDelivery;
+
 // ---------- jobs and their reports (jobs.js) ----------
 
 // Turns the report's simple formatting ("## " headings, "- " bullets,
@@ -929,6 +959,7 @@ onJobFinished(({ job }) => {
       li.append(open);
     });
     avatar.react('delivery', 1800);
+    runDelivery();
     const told = session.tell(`(Your job is done: "${job.title}". In short: ${summaryOf(job)} The full report is on their screen. Tell them the main answer in a sentence or two.)`);
     if (!told) {
       unseen++;
