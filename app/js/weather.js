@@ -54,7 +54,7 @@ export async function getWeather(place, { now = Date.now(), force = false } = {}
   url.searchParams.set('current', 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m');
   url.searchParams.set('daily', 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code');
   url.searchParams.set('timezone', 'auto');
-  url.searchParams.set('forecast_days', '1');
+  url.searchParams.set('forecast_days', '2'); // today, and tomorrow for the morning note
   url.searchParams.set('temperature_unit', us ? 'fahrenheit' : 'celsius');
   url.searchParams.set('wind_speed_unit', us ? 'mph' : 'kmh');
   const res = await fetch(url);
@@ -74,6 +74,12 @@ export async function getWeather(place, { now = Date.now(), force = false } = {}
     low: Math.round(d.daily?.temperature_2m_min?.[0]),
     rainChance: d.daily?.precipitation_probability_max?.[0] ?? null,
     dayCode: d.daily?.weather_code?.[0],
+    tomorrow: d.daily?.temperature_2m_max?.length > 1 ? {
+      high: Math.round(d.daily.temperature_2m_max[1]),
+      low: Math.round(d.daily.temperature_2m_min[1]),
+      code: d.daily.weather_code?.[1],
+      rainChance: d.daily.precipitation_probability_max?.[1] ?? null,
+    } : null,
   };
   if (!Number.isFinite(w.temp)) throw new Error('the weather service sent nothing useful');
   localStorage.setItem(KEY, JSON.stringify(w));

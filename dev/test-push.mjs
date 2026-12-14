@@ -148,5 +148,43 @@ r = await api('DELETE', `/devices/${third.device}`, undefined, third.secret);
 check('turning notifications off removes the phone', r.status === 200 && !storage.map.has(`device:${third.device}`));
 check('unknown paths are a 404', (await api('GET', '/nope')).status === 404);
 
+// ---------- errand pings (GitHub webhooks) ----------
+{
+  service.status = 201;
+  const phone2 = await makePhone();
+  const reg = await api('POST', '/devices', { subscription: { endpoint: 'https://web.push.apple.com/pings', keys: phone2.keys } });
+  const { device: d2, secret: s2 } = reg.body;
+  const hookSecret = 'hooksecret-0123456789abcdef';
+  r = await api('PUT', `/devices/${d2}/hook`, { secret: hookSecret }, s2);
+  check('the phone can set its webhook secret', r.status === 200 && r.body.hook);
+  const sign = async (raw, key = hookSecret) => {
+    const k = await subtle.importKey('raw', te.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return `sha256=${Array.from(new Uint8Array(await subtle.sign('HMAC', k, te.encode(raw))), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+  };
+  const hookCall = async (payload, { event = 'issue_comment', key } = {}) => {
+    const raw = JSON.stringify(payload);
+    const res = await handle(storage, new Request(`https://fletcher-mail.example.workers.dev/hooks/${d2}`, {
+      method: 'POST', headers: { 'x-github-event': event, 'x-hub-signature-256': await sign(raw, key), 'content-type': 'application/json' }, body: raw,
+    }));
+    return { status: res.status, body: await res.json() };
+  };
+  const done = { action: 'created', issue: { number: 12, title: '@claude Add a dark mode toggle' }, repository: { name: 'my-site' }, comment: { id: 900, body: 'Fletcher errand update: result: success' } };
+  service.got.length = 0;
+  r = await hookCall({ zen: 'Keep it simple.' }, { event: 'ping' });
+  check("GitHub's hello (ping) is answered", r.status === 200 && r.body.ok);
+  r = await hookCall(done, { key: 'not-the-secret-at-all' });
+  check('a message without the right signature is refused', r.status === 401 && service.got.length === 0);
+  r = await hookCall({ ...done, comment: { id: 901, body: 'Nice work!' } });
+  check('other comments are ignored', r.body.ignored && service.got.length === 0);
+  r = await hookCall(done);
+  check('when an errand finishes, the phone gets a ping', r.body.pinged && service.got.length === 1);
+  const ping = JSON.parse(await phoneDecrypt(phone2, service.got[0].body));
+  check('...saying what Claude finished, and where', ping.body === 'Delivery! Claude finished: Add a dark mode toggle (my-site)', ping.body);
+  r = await hookCall(done);
+  check("...only once, even if GitHub sends it twice", r.body.duplicate && service.got.length === 1);
+  r = await hookCall({ ...done, comment: { id: 902, body: 'Fletcher errand update: result: failure' } });
+  check('a failed errand says so', JSON.parse(await phoneDecrypt(phone2, service.got[1].body)).body === 'Claude ran into a problem with: Add a dark mode toggle (my-site)');
+}
+
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll mail helper checks passed');
 process.exit(failures ? 1 : 0);

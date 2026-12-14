@@ -26,6 +26,8 @@ export async function handle(storage, request, { send = sendPush } = {}) {
   const path = url.pathname.replace(/\/+$/, '') || '/';
   const method = request.method;
   if (method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  const hook = path.match(/^\/hooks\/([\w-]+)$/);
+  if (hook && method === 'POST') return gitHubHook(storage, hook[1], request, send);
   if (method === 'GET' && path === '/') return json({ ok: true, name: "Fletcher's mail helper" });
   if (method === 'GET' && path === '/key') return json({ publicKey: (await vapid(storage)).publicKey });
 
@@ -50,13 +52,20 @@ export async function handle(storage, request, { send = sendPush } = {}) {
     return json({ device, secret }, 201);
   }
 
-  const m = path.match(/^\/devices\/([\w-]+)(?:\/(test)|\/letters\/([\w-]+))?$/);
+  const m = path.match(/^\/devices\/([\w-]+)(?:\/(test)|\/letters\/([\w-]+)|\/hook)?$/);
   if (!m) throw fail('Nothing here.', 404);
   const [, device, test, letterId] = m;
   const entry = await storage.get(`device:${device}`);
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!entry || !token || entry.secretHash !== (await sha256(token))) throw fail('Unknown phone. Turn notifications off and on again in Fletcher.', 401);
 
+  if (method === 'PUT' && path.endsWith('/hook')) {
+    // The shared secret GitHub signs its messages with (errand pings).
+    const { secret: hookSecret } = await body(request);
+    if (hookSecret && String(hookSecret).length < 16) throw fail('That hook secret is too short.', 400);
+    await storage.put(`device:${device}`, { ...entry, hookSecret: hookSecret || null });
+    return json({ hook: !!hookSecret });
+  }
   if (method === 'DELETE' && !test && !letterId) {
     await removeDevice(storage, device);
     return json({ removed: true });
@@ -87,6 +96,51 @@ export async function handle(storage, request, { send = sendPush } = {}) {
     return json({ cancelled: true });
   }
   throw fail('Nothing here.', 404);
+}
+
+// ---------- errand pings: GitHub tells the helper when Claude is done ----------
+// Fletcher adds a webhook to each project set up for Claude. When the
+// errand's workflow posts its "Fletcher errand update" comment, GitHub sends
+// it here (signed with the device's hook secret), and the phone gets a
+// notification, even with Fletcher closed.
+
+async function gitHubHook(storage, device, request, send) {
+  const entry = await storage.get(`device:${device}`);
+  const raw = await request.text();
+  if (!entry?.hookSecret || !(await signedBy(entry.hookSecret, raw, request.headers.get('x-hub-signature-256')))) {
+    return json({ error: 'Bad signature.' }, 401);
+  }
+  const event = request.headers.get('x-github-event');
+  if (event === 'ping') return json({ ok: true });
+  let payload;
+  try { payload = JSON.parse(raw); } catch { return json({ error: 'Expected JSON.' }, 400); }
+  const comment = payload.comment || {};
+  const update = /^Fletcher errand update:/.test(comment.body || '');
+  if (event !== 'issue_comment' || payload.action !== 'created' || !update) return json({ ignored: true });
+  // GitHub can send the same message twice: only ping once.
+  const seenKey = `seen:${device}`;
+  const seen = (await storage.get(seenKey)) || [];
+  if (seen.includes(comment.id)) return json({ duplicate: true });
+  await storage.put(seenKey, [...seen, comment.id].slice(-50));
+  const ok = /result: success/.test(comment.body);
+  const title = String(payload.issue?.title || 'an errand').replace(/^@claude\s*/i, '').slice(0, 80);
+  const project = payload.repository?.name || '';
+  const letter = {
+    title: 'Fletcher',
+    body: ok ? `Delivery! Claude finished: ${title}${project ? ` (${project})` : ''}` : `Claude ran into a problem with: ${title}${project ? ` (${project})` : ''}`,
+    url: '',
+    tag: `errand-${payload.issue?.number || comment.id}`,
+  };
+  const result = await deliver(storage, device, entry, letter, send);
+  return json({ pinged: result.sent });
+}
+
+async function signedBy(secret, raw, header) {
+  const m = /^sha256=([0-9a-f]{64})$/.exec(header || '');
+  if (!m) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const sig = Uint8Array.from(m[1].match(/../g), (h) => parseInt(h, 16));
+  return crypto.subtle.verify('HMAC', key, sig, new TextEncoder().encode(raw));
 }
 
 // Sends every letter that's due, then sets the alarm for the next one.

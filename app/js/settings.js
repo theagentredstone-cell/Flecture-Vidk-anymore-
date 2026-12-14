@@ -24,6 +24,7 @@ export const DEFAULTS = {
   gaze: false, // his eyes follow your face with the front camera (gaze.js)
   hearTone: true, // he picks up your tone of voice (Gemini's affective dialog)
   shortcuts: [], // names of iPhone Shortcuts he may run (each needs a tap)
+  morningTime: '', // "HH:MM" for a morning note through the helper, or '' (messages.js)
   affectiveVia: {}, // per model: 'v1alpha' | 'v1beta' | 'none' (how hearing tone worked)
   backupRepo: '', // private GitHub repo for daily backups (backup.js), owner/name
   theme: 'courier', // Settings > Look (see js/look.js)

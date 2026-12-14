@@ -113,6 +113,22 @@ export class GitHub {
     }
   }
 
+  // Webhooks (errand pings go to Fletcher's mail helper; messages.js).
+  hooks(repo) {
+    return this.request('GET', `/repos/${repo}/hooks`);
+  }
+
+  createHook(repo, url, secret) {
+    return this.request('POST', `/repos/${repo}/hooks`, {
+      name: 'web', active: true, events: ['issue_comment'],
+      config: { url, content_type: 'json', secret, insecure_ssl: '0' },
+    });
+  }
+
+  deleteHook(repo, id) {
+    return this.request('DELETE', `/repos/${repo}/hooks/${id}`);
+  }
+
   // Creates a file on the repo's default branch.
   putFile(repo, path, text, message) {
     return this.request('PUT', `/repos/${repo}/contents/${path}`, {

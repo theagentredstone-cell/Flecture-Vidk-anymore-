@@ -139,6 +139,10 @@ Tips:
   can't, he connects without it and remembers that.
 - **iPhone Shortcuts:** he can run your Shortcuts (real alarms, texts,
   music, lights) after you tap Run. See [iPhone Shortcuts](#iphone-shortcuts).
+- **He messages you first** (needs Notifications): a **morning note** at the
+  time you pick (the day's reminders, the forecast, errands in progress),
+  and a **ping when Claude finishes an errand**, even with Fletcher closed.
+  See [push/README.md](push/README.md#morning-note-and-errand-pings).
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -369,6 +373,7 @@ app/                     the web app (this is what gets hosted)
   js/gaze.js, js/face/   "He looks at you": front camera + BlazeFace, on the phone
   js/watch.js            watch mode: notices changes, asks Google, raises the alarm
   js/bugs.js             catches his own bugs and writes fix-it reports (nothing personal)
+  js/messages.js         he messages you first: the morning note and errand pings
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper
