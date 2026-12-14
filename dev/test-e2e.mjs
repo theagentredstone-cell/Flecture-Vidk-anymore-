@@ -281,6 +281,7 @@ const gh = {
     { full_name: 'fox-owner/fletcher-backup', name: 'fletcher-backup', description: '', pushed_at: iso(now0 - 3 * 86400000), archived: false, private: true },
   ],
   files: {}, // 'owner/repo:path' -> { text, sha } (backups)
+  hooks: {}, // 'owner/repo' -> [{ id, config, events }]
   workflows: { 'fox-owner/fletcher': ['pages.yml', 'claude.yml'], 'fox-owner/old-thing': [] },
   pulls: { 'fox-owner/fletcher': [{ number: 5, title: 'Step 3: Fletcher can search and remember', user: { login: 'claude' }, html_url: 'https://github.com/fox-owner/fletcher/pull/5', updated_at: iso(now0), draft: false,
     body: '## Summary\n- **Search:** Google Search with [sources](https://x).\n- **Satchel:** notes on the phone.' }] },
@@ -307,6 +308,20 @@ await context.route('https://api.github.com/**', async (route) => {
   if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/\.github\/workflows$/))) {
     const files = gh.workflows[m[1]];
     return files ? reply(200, files.map((name) => ({ name }))) : reply(404, { message: 'Not Found' });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/hooks(?:\/(\d+))?$/))) {
+    const list = (gh.hooks[m[1]] ||= []);
+    if (req.method() === 'GET') return reply(200, list.map((h) => ({ id: h.id, config: { url: h.config.url } })));
+    if (req.method() === 'POST') {
+      const body = req.postDataJSON();
+      const hook = { id: 500 + Object.values(gh.hooks).flat().length, ...body };
+      list.push(hook);
+      return reply(201, { id: hook.id });
+    }
+    if (req.method() === 'DELETE') {
+      gh.hooks[m[1]] = list.filter((h) => h.id !== Number(m[2]));
+      return route.fulfill({ status: 204, headers: cors });
+    }
   }
   if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)$/)) && req.method() === 'GET') {
     const repo = gh.repos.find((r) => r.full_name === m[1]);
@@ -467,7 +482,7 @@ await context.route('https://api.open-meteo.com/**', (route) => {
   wx.requests.push(new URL(route.request().url()).searchParams);
   route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json',
     body: JSON.stringify({ current: { temperature_2m: wx.temp, apparent_temperature: wx.temp - 6, weather_code: wx.code, wind_speed_10m: 9 },
-      daily: { temperature_2m_max: [wx.temp + 5], temperature_2m_min: [wx.temp - 7], precipitation_probability_max: [80], weather_code: [wx.code] } }) });
+      daily: { temperature_2m_max: [wx.temp + 5, 31], temperature_2m_min: [wx.temp - 7, 20], precipitation_probability_max: [80, 50], weather_code: [wx.code, 71] } }) });
 });
 // A fake OpenStreetMap place-name service.
 const places = [];
@@ -1317,8 +1332,41 @@ try {
   check('cancelling a timer cancels its notification', !!(await waitFor(async () => (await letters()).length === 1 && (await letters())[0].body === 'Reminder: feed the dog')));
   await mock.callTool('cancel_timer', { which: 'all' });
   check('...and "all" clears them', !!(await waitFor(async () => (await letters()).length === 0)) && mail.storage.alarmAt === null);
+  // ---------- he messages you first: the morning note and errand pings ----------
+  const tomorrow = new Date(Date.now() + 86400e3);
+  const ymd = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+  await mock.callTool('remind', { text: 'dentist', at: `${ymd}T15:30` });
   await page.click('#wake-btn');
   await page.click('#settings-btn');
+  check('with notifications on, there are morning-note and errand-ping options', await page.isVisible('#morning-time') && await page.isVisible('#opt-pings'));
+  await page.selectOption('#morning-time', '07:30');
+  const morning = async () => (await mail.storage.list({ prefix: 'letter:' })).get(`letter:${(await phones())[0]?.subscription ? [...(await mail.storage.list({ prefix: 'device:' })).keys()][0].slice(7) : ''}:morning`);
+  check('picking a time schedules the morning note with the helper', !!(await waitFor(async () => !!(await morning()))));
+  const note = await morning();
+  const due730 = new Date(); due730.setHours(7, 30, 0, 0); if (due730 <= new Date()) due730.setDate(due730.getDate() + 1);
+  check('...for 7:30 AM', note?.at === due730.getTime(), new Date(note?.at).toString());
+  check("...with the day's forecast and reminders", /^(Morning!|Good morning!|Rise and shine!|Morning, partner!) Light snow, high 31°F, low 20°F, 50% chance of rain or snow\. Today: dentist at 3:30 PM\./.test(note?.body || '') && note.title === 'Good morning from Fletcher', note?.body);
+  await page.check('#opt-pings');
+  check('errand pings add a webhook to each project set up for Claude', !!(await waitFor(async () => /^On for \d+ projects? set up for Claude\.$/.test(await page.textContent('#pings-status'))))
+    && gh.hooks['fox-owner/fletcher']?.length === 1, await page.textContent('#pings-status'));
+  const hook = gh.hooks['fox-owner/fletcher']?.[0];
+  const dev = [...(await mail.storage.list({ prefix: 'device:' })).entries()][0];
+  check('...pointing at the helper, for comments, with a secret the helper knows', hook?.config.url === `https://fletcher-mail.test.workers.dev/hooks/${dev[0].slice(7)}`
+    && hook.events.join() === 'issue_comment' && hook.config.secret && hook.config.secret === dev[1].hookSecret);
+  {
+    // GitHub delivers "the errand is done" to the helper.
+    const raw = JSON.stringify({ action: 'created', issue: { number: 12, title: '@claude Add a dark mode toggle' }, repository: { name: 'fletcher' }, comment: { id: 77, body: 'Fletcher errand update: result: success' } });
+    const { createHmac } = await import('node:crypto');
+    const sig = `sha256=${createHmac('sha256', hook.config.secret).update(raw).digest('hex')}`;
+    const before = mail.sent.length;
+    await mailroom(mail.storage, new Request(hook.config.url, { method: 'POST', headers: { 'x-github-event': 'issue_comment', 'x-hub-signature-256': sig }, body: raw }),
+      { send: async (x) => { mail.sent.push(x); return { status: 201 }; } });
+    check('...so when Claude finishes, the phone gets a ping', mail.sent.length === before + 1 && mail.sent.at(-1).payload.body === 'Delivery! Claude finished: Add a dark mode toggle (fletcher)');
+  }
+  await page.uncheck('#opt-pings');
+  check('turning pings off takes the webhooks off GitHub', !!(await waitFor(() => (gh.hooks['fox-owner/fletcher'] || []).length === 0)));
+  await page.selectOption('#morning-time', '');
+  check('...and the morning note can be turned off', !!(await waitFor(async () => !(await morning()))));
   await page.click('#push-off');
   check('Turn off removes this phone from the helper', !!(await waitFor(async () => (await phones()).length === 0)) && !!(await waitFor(async () => (await page.textContent('#push-status')) === 'Off.')),
     `${(await phones()).length} ${await page.textContent('#push-status')} ${mail.requests.slice(-3)}`);

@@ -637,6 +637,23 @@
           <button type="button" class="btn danger" id="push-off">Turn off</button>
         </div>
         <p class="hint" id="push-status"></p>
+        <div id="push-extras" hidden>
+          <label for="morning-time" class="sub-label">Morning note</label>
+          <select id="morning-time">
+            <option value="">Off</option>
+            <option value="06:00">6:00 AM</option>
+            <option value="06:30">6:30 AM</option>
+            <option value="07:00">7:00 AM</option>
+            <option value="07:30">7:30 AM</option>
+            <option value="08:00">8:00 AM</option>
+            <option value="08:30">8:30 AM</option>
+            <option value="09:00">9:00 AM</option>
+            <option value="10:00">10:00 AM</option>
+          </select>
+          <p class="hint">Your reminders for the day, the weather and errands in progress, on your lock screen. He writes it whenever he's open, so open him at least once a day.</p>
+          <label class="toggle"><input type="checkbox" id="opt-pings"> Ping me when Claude finishes an errand, even when Fletcher is closed</label>
+          <p class="hint" id="pings-status"></p>
+        </div>
       </section>
 
       <section id="voices-section">

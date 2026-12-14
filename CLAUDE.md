@@ -201,6 +201,15 @@ has the user-facing overview and the step-by-step roadmap.
   synchronously inside the tap (via the session's 'openurl' event and
   `window.__fletcher.openUrl`, which tests replace). There's no way to get a
   shortcut's result back into a web app, so he asks if it worked.
+- He messages you first (`messages.js`): the morning note is a helper
+  letter with the fixed id `morning`, rewritten whenever the app is open
+  (start, timers, weather, every 30 min), from reminders, Open-Meteo's
+  tomorrow forecast and errands in progress. Errand pings: a GitHub webhook
+  (`issue_comment`) per Claude-ready repo pointing at
+  `<helper>/hooks/<device>`, HMAC-signed with a per-phone `hookSecret` the
+  helper verifies (push/mailroom.js `gitHubHook`); only "Fletcher errand
+  update:" comments ping, once each. Turning notifications or pings off
+  deletes the webhooks.
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

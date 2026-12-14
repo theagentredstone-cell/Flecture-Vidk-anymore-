@@ -189,22 +189,48 @@ async function syncOnce(items) {
   }
 }
 
-// A notification right away (watch mode, finished jobs...), through the
-// helper. Does nothing if notifications aren't on.
-export async function sendNow(title, body) {
+// A notification at a set time (or right away), through the helper. The
+// same id replaces the one before. Does nothing if notifications are off.
+export async function putLetter(id, at, title, body) {
   if (!pushOn()) return false;
   const s = loadPush();
-  const id = `n${Date.now().toString(36)}`;
   try {
     await ask(s.helper, 'PUT', `/devices/${s.device}/letters/${id}`, {
       secret: s.secret,
-      body: { at: Date.now() + 1000, title, body, url: `${location.origin}${location.pathname}`, tag: id },
+      body: { at, title, body, url: `${location.origin}${location.pathname}`, tag: id },
     });
     return true;
   } catch (e) {
     log(`notifications: ${e.message}`);
     return false;
   }
+}
+
+export async function deleteLetter(id) {
+  if (!pushOn()) return;
+  const s = loadPush();
+  try { await ask(s.helper, 'DELETE', `/devices/${s.device}/letters/${id}`, { secret: s.secret }); } catch { /* already gone */ }
+}
+
+// A notification right away (watch mode, finished jobs...).
+export function sendNow(title, body) {
+  return putLetter(`n${Date.now().toString(36)}`, Date.now() + 1000, title, body);
+}
+
+// Tells the helper the secret GitHub will sign errand pings with (or null).
+export async function setHookSecret(secret) {
+  const s = loadPush();
+  await ask(s.helper, 'PUT', `/devices/${s.device}/hook`, { secret: s.secret, body: { secret } });
+}
+
+// Where GitHub sends errand pings for this phone.
+export function hookUrl() {
+  const s = loadPush();
+  return `${s.helper}/hooks/${s.device}`;
+}
+
+export function savePushPatch(patch) {
+  return savePush(patch);
 }
 
 function fromB64url(text) {

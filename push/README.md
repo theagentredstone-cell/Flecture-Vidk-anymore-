@@ -25,6 +25,28 @@ same way other apps send notifications). It runs free on Cloudflare.
 
 That's it. Timers and reminders now pop up even when Fletcher is closed.
 
+## Morning note and errand pings
+
+With notifications on, **Settings > Notifications** also has:
+
+- **Morning note**: pick a time and he writes a note for your lock screen
+  (the day's reminders, the forecast, errands in progress). He writes it
+  whenever he's open, so open him at least once a day.
+- **Ping me when Claude finishes an errand**: Fletcher adds a GitHub
+  webhook to each project set up for Claude, so GitHub tells this helper
+  when an errand is done and your phone gets a notification, even with
+  Fletcher closed. Your GitHub token needs **Webhooks: Read and write** for
+  those projects (edit the token on GitHub). GitHub signs every message with
+  a secret only your phone and your helper know.
+
+## Updating the helper
+
+If you set the helper up before errand pings existed, update your copy once:
+in the GitHub repo the Deploy button made for you (`fletcher-mail`), copy
+in the new `mailroom.js` from this folder (or delete that repo and tap the
+Deploy button again, then paste the new address in Fletcher). Cloudflare
+redeploys it by itself when the repo changes.
+
 ## Good to know
 
 - Free: Cloudflare's free plan is far more than one person's reminders need.

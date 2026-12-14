@@ -5,6 +5,7 @@ import { FletcherSession } from './session.js';
 import { Vision } from './vision.js';
 import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './settings.js';
 import { discoverLiveModels } from './brain/models.js';
+import { savePushPatch } from './push.js';
 import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as preparePush, turnOn as pushTurnOn, turnOff as pushTurnOff, sendTest as pushSendTest, syncLetters, registerWorker, cleanHelper } from './push.js';
 import { whereAmI } from './places.js';
 import { prepareFile, ACCEPT as ATTACH_ACCEPT } from './attach.js';
@@ -13,6 +14,7 @@ import { Watch } from './watch.js';
 import { watchForBugs, onBug, bugReport } from './bugs.js';
 import { upgradeMyself } from './tools.js';
 import { sendNow as notifyNow } from './push.js';
+import { scheduleMorning, ensurePings, stopPings } from './messages.js';
 import { loadJobs, onJobs, onJobFinished, resumeJobs, summaryOf, forgetJob } from './jobs.js';
 import { makeBackup, describeBackup, restoreBackup, backupFile, readBackupFile, backupToGitHub, readFromGitHub, backupIfDue, backupState, setBackupRepo } from './backup.js';
 import { WakeWord, learn as learnWake, loadWake, forgetWake, setSensitivity, recordClip, blip } from './wakeword.js';
@@ -1296,6 +1298,7 @@ async function refreshWeather(force = false) {
   }
   try {
     applyWeather(await getWeather(place, { force }));
+    refreshMorning(); // the morning note has the forecast in it
   } catch (e) {
     log(`weather: ${e.message}`);
     applyWeather(cachedWeather());
@@ -1309,6 +1312,57 @@ function updateNight() {
 
 setInterval(() => { refreshWeather(); updateNight(); }, 10 * 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refreshWeather(); updateNight(); } });
+
+// ---------- he messages you first (messages.js) ----------
+
+async function refreshMorning() {
+  if (!pushOn()) return;
+  try {
+    const working = github.connected ? github.errands().filter((e) => ['waiting', 'working'].includes(e.status)).length : 0;
+    await scheduleMorning({ time: loadSettings().morningTime, weather: cachedWeather(), timers: timers.list(), errandsWorking: working });
+  } catch (e) {
+    log(`morning note: ${e.message}`);
+  }
+}
+
+async function refreshPings(showResult = false) {
+  if (!pushOn() || !loadPush().pings || !github.connected) return;
+  try {
+    await github.loadRepos();
+    const r = await ensurePings(github.client(), github.repos);
+    if (showResult) {
+      const count = Object.keys(loadPush().hooks || {}).length;
+      $('pings-status').textContent = r.problems.length ? r.problems.join(' ') : `On for ${count} project${count === 1 ? '' : 's'} set up for Claude.`;
+    }
+  } catch (e) {
+    log(`errand pings: ${e.message}`);
+    if (showResult) $('pings-status').textContent = e.message;
+  }
+}
+
+$('morning-time').addEventListener('change', (e) => {
+  updateSettings({ morningTime: e.target.value });
+  refreshMorning();
+});
+
+$('opt-pings').addEventListener('change', async (e) => {
+  if (!e.target.checked) {
+    await stopPings(github.client());
+    $('pings-status').textContent = 'Off.';
+    return;
+  }
+  if (!github.connected) {
+    e.target.checked = false;
+    $('pings-status').textContent = 'Connect GitHub first (Settings, under GitHub).';
+    return;
+  }
+  savePushPatch({ pings: true });
+  $('pings-status').textContent = 'Setting it up...';
+  await refreshPings(true);
+});
+
+timers.addEventListener('change', () => refreshMorning());
+setInterval(() => { refreshMorning(); refreshPings(); }, 30 * 60000);
 
 // ---------- free limits (quota.js): heads-ups only ----------
 
@@ -1380,6 +1434,9 @@ function renderPush(message) {
   $('push-on').hidden = on;
   $('push-test').hidden = !on;
   $('push-off').hidden = !on;
+  $('push-extras').hidden = !on;
+  $('morning-time').value = loadSettings().morningTime || '';
+  $('opt-pings').checked = !!s.pings;
   let text = message;
   if (!text) {
     if (on) text = s.problem || 'On. Timers and reminders will pop up even when Fletcher is closed.';
@@ -1408,6 +1465,7 @@ $('push-on').addEventListener('click', async () => {
   try {
     await pushTurnOn($('push-helper').value);
     await syncLetters(() => timers.list());
+    refreshMorning();
     renderPush('On! Tap "Send a test" to try it.');
   } catch (err) {
     renderPush(err.message);
@@ -1427,6 +1485,7 @@ $('push-test').addEventListener('click', async () => {
 });
 
 $('push-off').addEventListener('click', async () => {
+  if (loadPush().pings) await stopPings(github.client()); // take the webhooks off GitHub too
   await pushTurnOff();
   renderPush('Off.');
 });
@@ -1764,6 +1823,7 @@ registerWorker(); // shows notifications sent while he's closed (sw.js)
 timers.addEventListener('change', () => syncLetters(() => timers.list()));
 addEventListener('online', () => syncLetters(() => timers.list()));
 syncLetters(() => timers.list());
+setTimeout(() => { refreshMorning(); refreshPings(); }, 4000); // after the weather and GitHub have had a moment
 maybeListen(); // "Hey Fletcher", if it's on (asks for one tap first)
 resumeJobs(loadSettings().apiKey); // jobs that were running when the app closed
 applyWeather(cachedWeather()); // right away from last time, then fresh
