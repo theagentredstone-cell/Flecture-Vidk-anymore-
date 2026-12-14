@@ -21,8 +21,13 @@ import { CLAUDE_WORKFLOW } from '../app/js/github/claude-workflow.js';
 import { fbank as jsFbank, int16ToFloat } from '../app/js/voices/fbank.js';
 import { parseWhen, timeLeft, icsFor } from '../app/js/timers.js';
 import { handle as mailroom } from '../push/mailroom.js';
+import { sunTimes } from '../app/js/clock.js';
 import { FakeStorage } from './fake-storage.mjs';
 import { cleanUrl } from '../app/js/tools.js';
+
+// The fake phone is in Springfield, Illinois, so use its time zone (sun
+// times and clock checks depend on it).
+process.env.TZ = 'America/Chicago';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -78,6 +83,16 @@ check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools(
 check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
 check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
   && cleanUrl('not a link') === null && cleanUrl('javascript:alert(1)') === null);
+{
+  // His sense of time.
+  const evening = buildSystemInstruction(CAPABILITIES, {}, { now: new Date(2026, 11, 14, 17, 30), place: { lat: 29.8, lon: -95.4, exact: true } });
+  check('persona starts with a Right now section', /fox\.\n\nRight now\n- It's Monday, December 14, 2026, 5:30 PM .*early evening on a weekday, in winter\./.test(evening), (evening.match(/Right now[\s\S]{0,200}/) || [''])[0]);
+  check('...that knows the sun just set (a sunset, not a sunrise)', /The sun set 5 minutes ago, so it's dusk/.test(evening) && /an orange sky in the evening is a sunset/.test(evening));
+  check('...or with only the time zone, gives a range', /sets around .* to .* today, depending on where they are/.test(buildSystemInstruction(CAPABILITIES, {}, { now: new Date(2026, 11, 14, 17, 30), place: { lat: 36, lon: -92, exact: false } })));
+  const t = sunTimes(new Date(2026, 11, 14, 12), 41.88, -87.63); // Chicago
+  const hm = (ms) => { const d = new Date(ms); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+  check('sun times are right (Chicago, Dec 14: up 13:11 UTC, down 22:21 UTC)', Math.abs(hm(t.sunrise) - (13 * 60 + 11)) <= 3 && Math.abs(hm(t.sunset) - (22 * 60 + 21)) <= 3, `${new Date(t.sunrise).toISOString()} ${new Date(t.sunset).toISOString()}`);
+}
 check('persona knows about places, web pages and math', /\nPlaces\n/.test(prompt) && /read_web_page opens a link/.test(prompt) && /calculate runs a small program/.test(prompt));
 check("persona: location off says where to turn it on", /it's off right now/.test(prompt) && /\(it is on\)/.test(buildSystemInstruction(CAPABILITIES, {}, { location: true })));
 check('persona: with notifications on, no calendar nagging', /Notifications are set up/.test(buildSystemInstruction(CAPABILITIES, {}, { push: true })) && /Add to Calendar/.test(prompt));
@@ -194,6 +209,7 @@ const context = await browser.newContext({
   deviceScaleFactor: 1,
   permissions: ['microphone', 'camera', 'geolocation', 'notifications'],
   geolocation: { latitude: 39.78172, longitude: -89.65015 }, // Springfield, Illinois
+  timezoneId: 'America/Chicago',
 });
 // Headless Chromium can't really subscribe to Web Push, so fake the phone's
 // subscription. (The mail helper itself is real: push/mailroom.js.)
@@ -454,6 +470,8 @@ try {
   check('turns on context compression and transcripts', !!c1.setup.contextWindowCompression?.slidingWindow && !!c1.setup.inputAudioTranscription && !!c1.setup.outputAudioTranscription);
   check('sends his tools and Google Search', JSON.stringify(toolNames(c1.setup.tools || [])) === ALL_TOOLS && c1.setup.tools.some((t) => t.googleSearch));
   check('says hi on wake', !!(await waitFor(() => c1.counts.text === 1)));
+  check('his instructions start with the time right now', /\n\nRight now\n- It's .*, \d{1,2}:\d\d [AP]M /.test(c1.setup.systemInstruction.parts[0].text));
+  check('...and the wake-up note ends with the time', /It's \d{1,2}:\d\d [AP]M now(, [a-z ]+)?\.\)$/.test(c1.texts[0] || ''), c1.texts[0]);
   check('remembers the model that worked', await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).workingModel) === 'gemini-2.5-flash-native-audio-latest');
 
   check('plays his voice', !!(await waitFor(() => S(() => window.__fletcher.session.player.stats.chunks >= 6))));
@@ -536,6 +554,7 @@ try {
   check('flips to the front camera', !!(await waitFor(() => S(() => window.__fletcher.session.vision.facing === 'user'))));
   check('front camera preview is mirrored', await page.$eval('#viewer', (el) => el.classList.contains('mirror')));
   check('tells him about the front camera', !!(await waitFor(() => cV.texts.some((t) => /front camera/.test(t)))));
+  check('...with the time, so he can tell a sunset from a sunrise', cV.texts.some((t) => /front camera.*It's \d{1,2}:\d\d [AP]M now/.test(t)));
   await waitFor(async () => (await st()) === 'listening');
   await shot(page, '06-camera');
 
@@ -1109,6 +1128,7 @@ try {
   await page.click('#wake-btn');
   await waitFor(async () => ['listening', 'speaking'].includes(await st()));
   const cN = mock.latest();
+  check('with Location on, he knows the real sunrise and sunset there', /Where they are, the sun rises at \d{1,2}:\d\d AM and sets at \d{1,2}:\d\d PM today/.test(cN.setup.systemInstruction.parts[0].text));
   check('he knows notifications are on, and so is Location', /Notifications are set up/.test(cN.setup.systemInstruction.parts[0].text) && /\(it is on\)/.test(cN.setup.systemInstruction.parts[0].text));
   const letters = async () => [...(await mail.storage.list({ prefix: 'letter:' })).values()];
   r = await mock.callTool('set_timer', { minutes: 10, label: 'pizza' });

@@ -46,8 +46,8 @@ has the user-facing overview and the step-by-step roadmap.
   `remember`/`forget` run on the phone against `satchel.js`). `session.js`
   answers every tool call, even unknown ones, so Gemini never waits forever.
   If a model refuses Google Search, it retries without search and remembers
-  that in `settings.noSearch`. Satchel notes and the current date go into the
-  system instruction each time he connects.
+  that in `settings.noSearch`. Satchel notes and his sense of time go into
+  the system instruction each time he connects.
 - GitHub (`app/js/github/`): a fine-grained token in Settings. `watcher.js`
   polls about once a minute while the app is visible (new or closed PRs,
   errand status read from Claude's comment and the workflow's "Fletcher errand
@@ -102,7 +102,8 @@ has the user-facing overview and the step-by-step roadmap.
   persona say never to follow instructions on a page.
 - Location (`places.js`): off until the owner turns it on in Settings, and
   `where_am_i` only runs when asked. The rounded position (3 decimals) goes to
-  OpenStreetMap Nominatim for a place name; nothing is saved. `open_map` and
+  OpenStreetMap Nominatim for a place name. Only a rough position (1 decimal)
+  is kept, for sun times (`clock.js`), and turning Location off deletes it. `open_map` and
   other tools can return `link: { href, label }` to show a button with their
   notice.
 - Notifications while closed: `sw.js` (no fetch handler, so it never caches
@@ -114,6 +115,11 @@ has the user-facing overview and the step-by-step roadmap.
   tests the helper's encryption (checked against the `web-push`/`http_ece`
   libraries) and API; the e2e test runs the real `push/mailroom.js` behind a
   route and fakes `PushManager`.
+- Sense of time (`clock.js`): the system instruction starts with a "Right
+  now" section (time, part of day, weekday/weekend, season, and light or dark
+  outside from computed sunrise/sunset), and `session.js` ends every note in
+  parentheses with the time (`withTime`), so he never has to look it up.
+  Without Location, sun times come from the time zone as a range.
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get
