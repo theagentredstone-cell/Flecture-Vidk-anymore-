@@ -11,8 +11,8 @@
 // your own key, to be summed up. Settings shows the summaries, and you can
 // delete them or turn the journal off.
 
-import { discoverTextModels, FALLBACK_TEXT_MODELS } from './brain/models.js';
-import { loadSettings, updateSettings } from './settings.js';
+import { generate } from './textmodel.js';
+import { loadSettings } from './settings.js';
 import { log } from './log.js';
 
 const KEY = 'fletcher.journal.v1';
@@ -163,67 +163,14 @@ Write 1 to 4 short bullet points (under 80 words in total) about what's worth re
 Transcript:
 `;
 
-// Asks Google's text model for a summary. Tries the model that worked last
-// time, then whatever Google lists, then a few well-known names.
+// Asks Google's text model for a summary (see textmodel.js).
 async function summarize(lines, apiKey) {
   const transcript = lines.map((l) => `${l.who === 'user' ? 'Them' : 'Fletcher'}: ${l.text}`).join('\n');
-  const tried = new Set();
-  const remembered = loadSettings().textModel;
-  const queue = remembered ? [remembered] : [];
-  let listed = false;
-  let lastErr = null;
-  while (tried.size < 5) {
-    if (!queue.length && !listed) {
-      listed = true;
-      try {
-        queue.push(...(await discoverTextModels(apiKey)).slice(0, 3));
-      } catch (e) {
-        if (e.status === 400 || e.status === 401 || e.status === 403 || e.status === 429) throw Object.assign(e, { stop: true });
-      }
-      queue.push(...FALLBACK_TEXT_MODELS);
-    }
-    const model = queue.shift();
-    if (!model) break;
-    if (tried.has(model)) continue;
-    tried.add(model);
-    try {
-      const text = await generate(model, SUMMARY_PROMPT + transcript, apiKey);
-      if (remembered !== model) updateSettings({ textModel: model });
-      return text;
-    } catch (e) {
-      lastErr = e;
-      if (e.stop) throw e;
-    }
-  }
-  throw lastErr || new Error('no text model worked');
-}
-
-async function generate(model, prompt, apiKey) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
-    }),
-  });
-  if (!res.ok) {
-    let detail = '';
-    try { detail = (await res.json())?.error?.message || ''; } catch { /* not JSON */ }
-    const err = new Error(`${model}: ${detail || `HTTP ${res.status}`}`);
-    err.status = res.status;
-    // 404 or 400 usually means this model can't do it; try the next one.
-    // A bad key (401/403) or no quota left (429) won't get better by trying.
-    err.stop = res.status === 401 || res.status === 403 || res.status === 429 || /api.?key/i.test(detail);
-    throw err;
-  }
-  const body = await res.json();
-  const text = (body.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+  const { text, model } = await generate({ apiKey, job: 'summary', prompt: SUMMARY_PROMPT + transcript, maxTokens: 1024 });
   if (!text) throw new Error(`${model} gave an empty answer`);
   return text
     .split('\n')
-    .map((l) => l.replace(/^\s*(?:[-*•]|\d+\.)\s*/, '').replace(/\*\*/g, '').trim())
+    .map((l) => l.replace(/^\s*(?:[-*\u2022]|\d+\.)\s*/, '').replace(/\*\*/g, '').trim())
     .filter(Boolean)
     .map((l) => `- ${l}`)
     .join('\n')

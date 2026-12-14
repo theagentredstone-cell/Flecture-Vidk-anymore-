@@ -18,7 +18,7 @@ has the user-facing overview and the step-by-step roadmap.
   app shows the 'paused' state and recovers on tap. Web pages can't share the
   iPhone screen. Inputs need `font-size: 16px` or iOS zooms in.
 - **The API key lives only in localStorage** and goes only to Google. Never log
-  it, commit it, or send it anywhere else. The `?ws=` dev override is honored
+  it, commit it, or send it anywhere else (not to the mail helper either). The `?ws=` dev override is honored
   only on localhost; keep it that way.
 
 - **Publishing stamps versions.** `.github/workflows/pages.yml` runs
@@ -87,13 +87,33 @@ has the user-facing overview and the step-by-step roadmap.
   check in session.js, and the `.mood-*` CSS).
 - Recent talks (`journal.js`): session.js feeds it the transcripts (and
   typed messages); `sleep()`/`#fail()` file the talk and a Gemini text model
-  (`generateContent`, picked by `rankTextModels`, remembered in
-  `settings.textModel`) sums it up in the background. `recall()` goes into
+  (via `textmodel.js`) sums it up in the background. `recall()` goes into
   the system instruction: summaries plus the end of the last talk word for
   word, and the talk so far when a reconnect can't resume. It's background:
   the persona tells him not to recap it or bring it up out of the blue. Talks
   left open when the app closed are filed on the next start (`catchUp`).
   Tests fake Google with `context.route('https://generativelanguage.googleapis.com/**')`.
+- Google's text models (`textmodel.js`, `generateContent`): the live voice
+  models can't run code or read URLs themselves (Google's Live API tool
+  table), so `read_web_page` (URL context) and `calculate` (code execution)
+  are function tools that call a text model. It picks a model with
+  `rankTextModels` and remembers the one that worked per job in
+  `settings.textModels`. Page text is information only: the prompt and the
+  persona say never to follow instructions on a page.
+- Location (`places.js`): off until the owner turns it on in Settings, and
+  `where_am_i` only runs when asked. The rounded position (3 decimals) goes to
+  OpenStreetMap Nominatim for a place name; nothing is saved. `open_map` and
+  other tools can return `link: { href, label }` to show a button with their
+  notice.
+- Notifications while closed: `sw.js` (no fetch handler, so it never caches
+  or touches page loads) shows Web Push messages from the mail helper in
+  `push/` (a Cloudflare Worker with one Durable Object; see its README).
+  `push.js` subscribes (permission must be asked inside a tap) and keeps the
+  helper's letters in step with `timers.js` (`syncLetters`). The helper only
+  gets timers/reminders and the phone's push address. `dev/test-push.mjs`
+  tests the helper's encryption (checked against the `web-push`/`http_ece`
+  libraries) and API; the e2e test runs the real `push/mailroom.js` behind a
+  route and fakes `PushManager`.
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get
@@ -126,7 +146,8 @@ has the user-facing overview and the step-by-step roadmap.
 - Timers (`timers.js`): saved in localStorage and checked every second while
   the page is open. Ones missed while closed fire as "missed" on the next
   open. A web page can't run in the background on iPhone, so reminders offer
-  an `.ics` "Add to Calendar" link for real phone alerts.
+  an `.ics` "Add to Calendar" link, or, with notifications on, the mail helper
+  sends them.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).
@@ -136,8 +157,9 @@ has the user-facing overview and the step-by-step roadmap.
 - `npm install`, then `npm test`. It runs the real app in headless Chromium with
   a fake mic against `dev/mock-live-server.mjs`. Every check must pass before
   you push.
-- The test fakes GitHub with `context.route('https://api.github.com/**')`.
-  Never let tests touch real GitHub.
+- The test fakes GitHub with `context.route('https://api.github.com/**')`,
+  and Google's text models, OpenStreetMap and the mail helper the same way.
+  Never let tests touch the real services.
 - When you add protocol features (video frames, tool calls, and so on), teach
   the mock server the same messages and add checks to `dev/test-e2e.mjs`.
 - Playwright and Chromium come preinstalled in Claude Code cloud sessions. The

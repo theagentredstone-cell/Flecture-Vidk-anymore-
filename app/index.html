@@ -546,6 +546,24 @@
         <button type="button" class="btn danger" id="talks-clear">Forget recent talks</button>
       </section>
 
+      <section>
+        <label>Location</label>
+        <label class="toggle"><input type="checkbox" id="opt-location"> Fletcher can check where I am when I ask</label>
+        <p class="hint" id="location-status">He only checks when you ask about something nearby or for directions. The place name comes from OpenStreetMap. Nothing is saved.</p>
+      </section>
+
+      <section id="push-section">
+        <label for="push-helper">Notifications</label>
+        <p class="hint">Timers and reminders pop up on your lock screen even when Fletcher is closed. Needs Fletcher on your Home Screen and a free helper you set up once: <a id="push-guide" target="_blank" rel="noopener">how to set it up</a>.</p>
+        <input id="push-helper" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://fletcher-mail.YOU.workers.dev">
+        <div class="row wrap">
+          <button type="button" class="btn primary" id="push-on">Turn on</button>
+          <button type="button" class="btn" id="push-test">Send a test</button>
+          <button type="button" class="btn danger" id="push-off">Turn off</button>
+        </div>
+        <p class="hint" id="push-status"></p>
+      </section>
+
       <section id="voices-section">
         <label>Voices <span class="count" id="voices-count"></span></label>
         <ul class="satchel" id="voice-list"></ul>

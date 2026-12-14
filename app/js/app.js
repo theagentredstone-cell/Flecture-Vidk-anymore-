@@ -5,6 +5,8 @@ import { FletcherSession } from './session.js';
 import { Vision } from './vision.js';
 import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './settings.js';
 import { discoverLiveModels } from './brain/models.js';
+import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as preparePush, turnOn as pushTurnOn, turnOff as pushTurnOff, sendTest as pushSendTest, syncLetters, registerWorker, cleanHelper } from './push.js';
+import { whereAmI } from './places.js';
 import { catchUp as journalCatchUp, listTalks, forgetTalk, forgetAllTalks, onJournalChange, describeWhen } from './journal.js';
 import { log, logText, onLog } from './log.js';
 import { VERSION } from './version.js';
@@ -193,6 +195,7 @@ session.addEventListener('notice', (e) => {
       a.download = 'fletcher-reminder.ics';
       li.append(a);
     }
+    if (e.detail.link) li.append(link(e.detail.link.href, e.detail.link.label));
   });
 });
 
@@ -717,6 +720,92 @@ $('talks-clear').addEventListener('click', () => {
   if (confirm('Forget all your recent talks? Fletcher will start fresh next time.')) forgetAllTalks();
 });
 
+// ---------- location ----------
+
+$('opt-location').addEventListener('change', async (e) => {
+  const status = $('location-status');
+  if (!e.target.checked) {
+    updateSettings({ location: false });
+    status.textContent = 'Off. Fletcher will ask you where you are instead.';
+    return;
+  }
+  status.textContent = 'Checking...';
+  try {
+    const here = await whereAmI(); // asks the phone for permission the first time
+    updateSettings({ location: true });
+    status.textContent = `On. Right now you're ${here.place.replace(/^near /, 'near ')}.`;
+  } catch (err) {
+    e.target.checked = false;
+    updateSettings({ location: false });
+    status.textContent = err.message;
+  }
+});
+
+// ---------- notifications while he's closed (push.js) ----------
+
+function renderPush(message) {
+  const s = loadPush();
+  const on = pushOn();
+  const repo = loadSettings().selfRepo || selfRepoFromLocation(location) || 'theagentredstone-cell/Flecture-Vidk-anymore-';
+  $('push-guide').href = `https://github.com/${repo}/blob/main/push/README.md`;
+  const input = $('push-helper');
+  // Show the saved address, but never wipe out what they just pasted.
+  if (on && document.activeElement !== input) input.value = s.helper;
+  else if (!input.value) input.value = s.helper || s.keyFor || '';
+  $('push-on').hidden = on;
+  $('push-test').hidden = !on;
+  $('push-off').hidden = !on;
+  let text = message;
+  if (!text) {
+    if (on) text = s.problem || 'On. Timers and reminders will pop up even when Fletcher is closed.';
+    else if (!pushSupported() || (/iPhone|iPad/.test(navigator.userAgent) && !isInstalled())) text = 'Open Fletcher from your Home Screen to turn these on (Safari, Share, Add to Home Screen).';
+    else text = 'Off.';
+  }
+  $('push-status').textContent = text;
+}
+
+onPushChange(() => { if (dialog.open) renderPush(); });
+
+$('push-helper').addEventListener('change', (e) => {
+  const helper = cleanHelper(e.target.value);
+  if (e.target.value.trim() && !helper) {
+    renderPush("That address doesn't look right. It starts with https://");
+    return;
+  }
+  e.target.value = helper;
+  preparePush(helper).then(() => renderPush(), (err) => renderPush(err.message));
+});
+
+$('push-on').addEventListener('click', async () => {
+  const btn = $('push-on');
+  btn.disabled = true;
+  renderPush('Turning on...');
+  try {
+    await pushTurnOn($('push-helper').value);
+    await syncLetters(() => timers.list());
+    renderPush('On! Tap "Send a test" to try it.');
+  } catch (err) {
+    renderPush(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('push-test').addEventListener('click', async () => {
+  renderPush('Sending...');
+  try {
+    await pushSendTest();
+    renderPush('Sent! It should pop up in a few seconds.');
+  } catch (err) {
+    renderPush(err.message);
+  }
+});
+
+$('push-off').addEventListener('click', async () => {
+  await pushTurnOff();
+  renderPush('Off.');
+});
+
 $('satchel-clear').addEventListener('click', () => {
   if (confirm('Take everything out of Fletcher\'s satchel? He will forget all of it.')) clearNotes();
 });
@@ -942,6 +1031,8 @@ function openSettings() {
   renderSatchel();
   $('opt-talks').checked = s.rememberTalks !== false;
   renderTalks();
+  $('opt-location').checked = !!s.location;
+  renderPush();
   renderVoices();
   renderLook();
   $('gh-token').value = s.githubToken;
@@ -1034,6 +1125,11 @@ onLog((line) => {
 }
 applyLook(currentLook());
 journalCatchUp(loadSettings().apiKey); // files a talk left open when the app closed, sums up any that missed it
+registerWorker(); // shows notifications sent while he's closed (sw.js)
+// Keep the mail helper's letters in step with the timers.
+timers.addEventListener('change', () => syncLetters(() => timers.list()));
+addEventListener('online', () => syncLetters(() => timers.list()));
+syncLetters(() => timers.list());
 renderTimers();
 setInterval(renderTimers, 1000);
 timers.start();

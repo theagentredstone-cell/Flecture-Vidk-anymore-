@@ -1276,6 +1276,7 @@ body[data-captions="off"] .captions { visibility: hidden; }
 
 .sheet input[type="password"],
 .sheet input[type="text"],
+.sheet input[type="url"],
 .sheet select {
   width: 100%;
   min-width: 0;
@@ -1289,6 +1290,8 @@ body[data-captions="off"] .captions { visibility: hidden; }
 }
 
 .row { display: flex; gap: 8px; }
+.row.wrap { flex-wrap: wrap; margin-top: 10px; }
+#push-helper { width: 100%; margin-top: 10px; }
 .hint { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
 .hint a { color: var(--fox); }
 
