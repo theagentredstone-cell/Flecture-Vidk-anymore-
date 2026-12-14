@@ -124,6 +124,11 @@ has the user-facing overview and the step-by-step roadmap.
   outside from computed sunrise/sunset), and `session.js` ends every note in
   parentheses with the time (`withTime`), so he never has to look it up.
   Without Location, sun times come from the time zone as a range.
+- Free limits (`quota.js`): warnings only; the owner doesn't want anything
+  to happen automatically (no model switching, no auto-sleep). It counts
+  today's use, reads Google's 429/quota errors (`readQuotaError`: per day or
+  per minute, the limit, retry time), says which limit ran out and when it
+  resets (midnight Pacific), and warns at 80% of a limit Google reported.
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

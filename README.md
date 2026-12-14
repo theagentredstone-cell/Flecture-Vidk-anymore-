@@ -76,6 +76,11 @@ Tips:
   about last Tuesday?". He searches for the words first. If that finds
   nothing, Google's text model reads the short summaries to find the talk you
   mean. **Forget all talks** in Settings clears everything.
+- **Free limits:** Google's free plan has daily limits. Fletcher counts
+  today's use (Settings, Free use today), gives you a heads-up when you're
+  near a limit Google has told him about, and says clearly when one runs out
+  and when it resets (midnight Pacific). It's only a warning: nothing else
+  changes.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -271,6 +276,7 @@ app/                     the web app (this is what gets hosted)
   js/satchel.js          satchel notes (localStorage)
   js/journal.js          recent talks: captions, summaries, what he's told next time
   js/archive.js          a year of talks (IndexedDB) and searching them
+  js/quota.js            free-limit heads-ups: today's use, limits Google reported
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper

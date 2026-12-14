@@ -21,6 +21,7 @@ import { buildSystemInstruction, CAPABILITIES, WAKE_GREETING, WAKE_AGAIN_GREETIN
 import * as journal from './journal.js';
 import { pushOn } from './push.js';
 import { stamp, roughPlace } from './clock.js';
+import { countUse, noteLimit, readQuotaError } from './quota.js';
 import { loadSettings, updateSettings } from './settings.js';
 import { buildTools, runTool } from './tools.js';
 import { loadNotes } from './satchel.js';
@@ -104,9 +105,10 @@ export class FletcherSession extends EventTarget {
     try {
       await this.#connectFresh({ greet: settings.greet });
     } catch (e) {
-      this.#fail(friendlyError(e));
+      this.#fail(friendlyError(e, e.model || this.model));
       return;
     }
+    countUse('talk'); // for the free-limit heads-up (quota.js)
     this.#refreshState();
   }
 
@@ -368,6 +370,7 @@ export class FletcherSession extends EventTarget {
         ({ brain, opts } = await this.#connectModel(model, settings));
       } catch (e) {
         lastErr = e;
+        e.model ||= model;
         log(`${model} failed (${e.kind}): ${e.message}`);
         if (['auth', 'quota', 'network'].includes(e.kind)) break;
         continue;
@@ -416,7 +419,7 @@ export class FletcherSession extends EventTarget {
     brain.addEventListener('closed', (e) => {
       if (this.brain !== brain) return;
       const { kind, reason } = e.detail;
-      if (kind === 'auth' || kind === 'quota') this.#fail(friendlyError({ kind, message: reason }));
+      if (kind === 'auth' || kind === 'quota') this.#fail(friendlyError({ kind, message: reason }, this.model));
       else if (this.state === 'paused') log('connection dropped while paused; will reconnect on tap');
       else this.#reconnect(`connection dropped (${e.detail.code})`);
     });
@@ -481,7 +484,7 @@ export class FletcherSession extends EventTarget {
         log(`reconnect failed (${e.kind}): ${e.message}`);
         if (e.kind === 'auth' || e.kind === 'quota') {
           this.reconnecting = false;
-          this.#fail(friendlyError(e));
+          this.#fail(friendlyError(e, this.model));
           return;
         }
         if (e.kind === 'model') break;
@@ -510,7 +513,7 @@ export class FletcherSession extends EventTarget {
         return;
       } catch (e) {
         this.reconnecting = false;
-        this.#fail(friendlyError(e));
+        this.#fail(friendlyError(e, this.model));
         return;
       }
     }
@@ -656,11 +659,12 @@ export class FletcherSession extends EventTarget {
   }
 }
 
-function friendlyError(e) {
+function friendlyError(e, model = '') {
   const detail = e?.message && e.message !== describeKind(e.kind) ? ` (${e.message})` : '';
   switch (e?.kind) {
     case 'auth': return `Google didn't accept your API key. Check it in Settings.${detail}`;
-    case 'quota': return `Gemini's free-tier limit is used up for now. Try again in a bit.${detail}`;
+    // Says which limit and when it resets, and remembers it for Settings.
+    case 'quota': return noteLimit('talk', model, readQuotaError({ message: e.message || '' }));
     default: return e?.message || describeKind(e?.kind);
   }
 }

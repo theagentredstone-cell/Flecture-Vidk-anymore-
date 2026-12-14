@@ -1029,6 +1029,7 @@ body[data-captions="off"] .captions { visibility: hidden; }
 
 .satchel li span { flex: 1; }
 .satchel li.empty { color: var(--muted); border: 0; }
+.quota li.warn { color: var(--danger-text); }
 .talks li span { white-space: pre-line; font-size: 14px; color: var(--muted); }
 .talks li strong { color: var(--text); font-weight: 600; }
 
