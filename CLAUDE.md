@@ -155,6 +155,13 @@ has the user-facing overview and the step-by-step roadmap.
   (2048 px) or the PDF to a text model (`generate({ files })`). PDFs and long
   text files get a gist from the text model first; short text goes in the
   note. Only the last shared file is kept, in memory (`session.lastShared`).
+- Jobs (`jobs.js`): `start_job` runs one `generate()` with Google Search +
+  URL context (falls back to search only) and `prefer: 'smart'` (full Flash
+  before Lite), so Google does the searching and reading itself. Reports
+  (title line, summary, `## `/`- ` formatting, grounding sources) are kept
+  in localStorage (last 20) and shown in Errands > Reports; `reportElements`
+  in app.js lays them out without ever using HTML. Jobs still running when
+  the app closed run again on the next start (two tries).
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

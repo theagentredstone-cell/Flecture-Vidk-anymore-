@@ -478,6 +478,10 @@
       </header>
       <p class="hint" id="errands-status"></p>
       <section>
+        <label>Reports</label>
+        <ul class="cards" id="job-list"></ul>
+      </section>
+      <section>
         <label>Claude errands</label>
         <ul class="cards" id="errand-list"></ul>
       </section>
@@ -489,6 +493,21 @@
         <label>Recent updates</label>
         <ul class="updates" id="update-list"></ul>
         <button type="button" class="btn" id="errands-refresh">Check now</button>
+      </section>
+    </form>
+  </dialog>
+
+  <dialog class="sheet" id="report">
+    <form method="dialog" class="sheet-inner">
+      <header class="sheet-head">
+        <h2 id="report-title">Report</h2>
+        <button class="btn" value="close">Done</button>
+      </header>
+      <p class="hint" id="report-meta"></p>
+      <div class="report-body" id="report-body"></div>
+      <section id="report-sources-section">
+        <label>Sources</label>
+        <ul class="report-sources" id="report-sources"></ul>
       </section>
     </form>
   </dialog>

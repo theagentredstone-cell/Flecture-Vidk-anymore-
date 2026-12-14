@@ -8,6 +8,7 @@ import { discoverLiveModels } from './brain/models.js';
 import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as preparePush, turnOn as pushTurnOn, turnOff as pushTurnOff, sendTest as pushSendTest, syncLetters, registerWorker, cleanHelper } from './push.js';
 import { whereAmI } from './places.js';
 import { prepareFile, ACCEPT as ATTACH_ACCEPT } from './attach.js';
+import { loadJobs, onJobs, onJobFinished, resumeJobs, summaryOf, forgetJob } from './jobs.js';
 import { makeBackup, describeBackup, restoreBackup, backupFile, readBackupFile, backupToGitHub, readFromGitHub, backupIfDue, backupState, setBackupRepo } from './backup.js';
 import { WakeWord, learn as learnWake, loadWake, forgetWake, setSensitivity, recordClip, blip } from './wakeword.js';
 import { keepScreenOn, allowScreenOff } from './wakelock.js';
@@ -598,6 +599,7 @@ $('errands-btn').addEventListener('click', () => {
   unseen = 0;
   setBadge();
   renderErrands();
+  renderJobs();
   errandsDialog.showModal();
   github.poll();
 });
@@ -763,6 +765,110 @@ $('opt-talks').addEventListener('change', (e) => {
 
 $('talks-clear').addEventListener('click', () => {
   if (confirm('Forget all your talks, recent and old? Fletcher will start fresh.')) forgetAllTalks();
+});
+
+// ---------- jobs and their reports (jobs.js) ----------
+
+// Turns the report's simple formatting ("## " headings, "- " bullets,
+// **bold**) into page elements, without ever treating it as HTML.
+function reportElements(text) {
+  const out = [];
+  let list = null;
+  const inline = (parent, line) => {
+    line.split(/(\*\*[^*]+\*\*)/).forEach((bit) => {
+      if (/^\*\*[^*]+\*\*$/.test(bit)) parent.append(el('strong', '', bit.slice(2, -2)));
+      else if (bit) parent.append(document.createTextNode(bit.replace(/\*/g, '')));
+    });
+  };
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.trim();
+    if (!line) { list = null; continue; }
+    const heading = line.match(/^#{1,4}\s+(.*)$/);
+    const bullet = line.match(/^(?:[-*\u2022]|\d+[.)])\s+(.*)$/);
+    if (heading) {
+      list = null;
+      const h = el('h3');
+      inline(h, heading[1]);
+      out.push(h);
+    } else if (bullet) {
+      if (!list) { list = el('ul'); out.push(list); }
+      const li = el('li');
+      inline(li, bullet[1]);
+      list.append(li);
+    } else {
+      list = null;
+      const p = el('p');
+      inline(p, line);
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+function openReport(id) {
+  const job = loadJobs().find((j) => j.id === id);
+  if (!job || job.status !== 'done') return;
+  $('report-title').textContent = job.title;
+  $('report-meta').textContent = `Job: ${job.task}${job.file ? ` (from ${job.file.name})` : ''}. Finished ${new Date(job.finished).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`;
+  $('report-body').replaceChildren(...reportElements(job.report));
+  const sources = $('report-sources');
+  sources.replaceChildren(...(job.sources || []).map((s) => { const li = el('li'); li.append(link(s.uri, s.title)); return li; }));
+  $('report-sources-section').hidden = !(job.sources || []).length;
+  $('report').showModal();
+}
+
+function renderJobs() {
+  const list = $('job-list');
+  const jobs = loadJobs().slice().reverse();
+  list.innerHTML = '';
+  if (!jobs.length) {
+    list.append(el('li', 'empty', 'No reports yet. Ask Fletcher to research something for you.'));
+    return;
+  }
+  for (const j of jobs) {
+    const li = el('li', `card job-${j.status}`);
+    li.append(el('strong', '', j.title || j.task));
+    const status = j.status === 'working' ? 'Working on it...' : j.status === 'done' ? 'Ready' : `Didn't work: ${j.error || 'something went wrong'}`;
+    li.append(el('p', 'hint', `${status} · ${new Date(j.started).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`));
+    const row = el('div', 'row');
+    if (j.status === 'done') {
+      const open = el('button', 'btn primary', 'Open');
+      open.type = 'button';
+      open.addEventListener('click', () => openReport(j.id));
+      row.append(open);
+    }
+    if (j.status !== 'working') {
+      const remove = el('button', 'btn', 'Remove');
+      remove.type = 'button';
+      remove.addEventListener('click', () => forgetJob(j.id));
+      row.append(remove);
+    }
+    li.append(row);
+    list.append(li);
+  }
+}
+
+onJobs(() => { if (errandsDialog.open) renderJobs(); });
+onJobFinished(({ job }) => {
+  if (job.status === 'done') {
+    addCaptionLine('notice', (li) => {
+      li.textContent = `Report ready: ${job.title}`;
+      const open = el('button', 'notice-btn', 'Open');
+      open.type = 'button';
+      open.addEventListener('click', () => openReport(job.id));
+      li.append(open);
+    });
+    avatar.react('delivery', 1800);
+    const told = session.tell(`(Your job is done: "${job.title}". In short: ${summaryOf(job)} The full report is on their screen. Tell them the main answer in a sentence or two.)`);
+    if (!told) {
+      unseen++;
+      setBadge();
+      flash(`Report ready: ${job.title}. It's in Errands, under Reports.`);
+    }
+  } else {
+    addCaptionLine('notice', (li) => { li.textContent = `The job didn't work: ${job.error}`; });
+    session.tell(`(The job "${job.task}" didn't work: ${job.error} Tell them briefly.)`);
+  }
 });
 
 // ---------- backups (backup.js) ----------
@@ -1461,6 +1567,7 @@ timers.addEventListener('change', () => syncLetters(() => timers.list()));
 addEventListener('online', () => syncLetters(() => timers.list()));
 syncLetters(() => timers.list());
 maybeListen(); // "Hey Fletcher", if it's on (asks for one tap first)
+resumeJobs(loadSettings().apiKey); // jobs that were running when the app closed
 renderTimers();
 setInterval(renderTimers, 1000);
 timers.start();

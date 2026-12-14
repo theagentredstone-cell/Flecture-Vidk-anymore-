@@ -15,6 +15,7 @@ import { whereAmI, directionsLink, searchLink } from './places.js';
 import { generate, plain } from './textmodel.js';
 import { pushOn } from './push.js';
 import { search as searchArchive } from './archive.js';
+import { startJob, loadJobs, findJob } from './jobs.js';
 
 const SATCHEL_TOOLS = [
   {
@@ -252,6 +253,32 @@ const FILE_TOOLS = [
   },
 ];
 
+const JOB_TOOLS = [
+  {
+    name: 'start_job',
+    description:
+      'Hand a bigger task to your research helper, who works on it in the background and writes a finished report: researching and comparing things to buy, planning a project or trip, gathering information on a topic, making a study guide. It searches the web and reads pages on its own. Takes a minute or two; keep talking meanwhile, and you get a note when the report is ready. Not for quick questions (just search for those).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        task: { type: 'STRING', description: 'The job, with everything that matters: what they want, budget, deadlines, preferences. Like "Find the best budget microphone under $50 for recording voice on an iPhone."' },
+        use_shared_file: { type: 'BOOLEAN', description: 'True to work from the last picture or document they shared (like "make study notes from this PDF").' },
+      },
+      required: ['task'],
+    },
+  },
+  {
+    name: 'check_jobs',
+    description: 'How your jobs are going: working, done or failed, and how long ago.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'read_report',
+    description: 'Read a finished report from a job, to talk about it or answer questions. Words from its title or task, or empty for the latest.',
+    parameters: { type: 'OBJECT', properties: { which: { type: 'STRING', description: 'Words from the job, or empty for the latest.' } } },
+  },
+];
+
 const MEMORY_TOOLS = [
   {
     name: 'search_old_talks',
@@ -271,7 +298,7 @@ const MEMORY_TOOLS = [
 // The `tools` list for the voice brain's setup.
 export function buildTools({ search, github = true, voices = true }) {
   const declarations = [
-    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
+    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...JOB_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
     ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : []),
   ];
   const tools = [{ functionDeclarations: declarations }];
@@ -297,6 +324,9 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'calculate': return calculate(args);
     case 'search_old_talks': return searchOldTalks(args);
     case 'look_closer': return lookCloser(ctx, args);
+    case 'start_job': return startJobTool(ctx, args);
+    case 'check_jobs': return checkJobs();
+    case 'read_report': return readReport(args);
     case 'set_timer': return setTimer(ctx, args);
     case 'remind': return remind(ctx, args);
     case 'list_timers': return listTimers(ctx);
@@ -431,6 +461,60 @@ Answer in plain spoken English, under 120 words, no formatting. Quote any text e
   } catch (e) {
     return { response: { error: `Couldn't look closer: ${e.message}` } };
   }
+}
+
+// ---------- jobs (jobs.js) ----------
+
+function startJobTool(ctx, args) {
+  const task = String(args.task || '').trim();
+  if (!task) return { response: { error: 'What should the job be?' } };
+  let file = null;
+  if (args.use_shared_file) {
+    const shared = ctx.shared?.();
+    if (!shared) return { response: { error: "They haven't shared a file in this talk, so there's nothing to work from." } };
+    file = { name: shared.name, ...shared.close };
+  }
+  const working = loadJobs().filter((j) => j.status === 'working').length;
+  if (working >= 3) return { response: { error: 'Three jobs are already running. Wait for one to finish.' } };
+  startJob(task, { apiKey: loadSettings().apiKey, file });
+  return {
+    response: { status: 'started', note: "It usually takes a minute or two. Keep chatting; you'll get a note when the report is ready, and it shows on their screen." },
+    notice: `Job started: ${task.length > 90 ? `${task.slice(0, 87)}...` : task}`,
+  };
+}
+
+const ago = (ms) => {
+  const m = Math.round((Date.now() - ms) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+};
+
+function checkJobs() {
+  const jobs = loadJobs().slice(-5).reverse();
+  if (!jobs.length) return { response: { result: 'No jobs yet.' } };
+  return {
+    response: {
+      jobs: jobs.map((j) => ({
+        job: j.title || j.task,
+        status: j.status,
+        started: ago(j.started),
+        ...(j.status === 'failed' ? { problem: j.error } : {}),
+      })),
+    },
+  };
+}
+
+function readReport(args) {
+  const job = findJob(args.which);
+  if (!job) return { response: { error: 'No report like that.', jobs: loadJobs().map((j) => j.title || j.task) } };
+  if (job.status !== 'done') return { response: { job: job.task, status: job.status, problem: job.error } };
+  return {
+    response: {
+      title: job.title,
+      report: job.report.slice(0, 6000),
+      sources: (job.sources || []).map((s) => s.title),
+      note: "Talk about it in your own words; don't read it all out. The full report is in Errands, under Reports.",
+    },
+  };
 }
 
 // ---------- old talks (archive.js) ----------

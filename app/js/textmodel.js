@@ -17,8 +17,9 @@ const MAX_TRIES = 5;
 // job: a name to remember the working model under ('summary', 'web', 'math').
 // tools: e.g. [{ urlContext: {} }] or [{ codeExecution: {} }].
 // files: [{ mime, data (base64) }] sent along, like a picture or a PDF.
+// prefer: 'smart' tries full Flash models before the "lite" ones (for jobs).
 // Returns { text, parts, candidate, model }.
-export async function generate({ apiKey, job, prompt, tools, files, maxTokens = 2048, temperature = 0.3 }) {
+export async function generate({ apiKey, job, prompt, tools, files, maxTokens = 2048, temperature = 0.3, prefer = '' }) {
   if (!apiKey) throw Object.assign(new Error('No Gemini API key.'), { stop: true });
   const s = loadSettings();
   const remembered = (s.textModels || {})[job] || (job === 'summary' ? s.textModel : '') || '';
@@ -30,11 +31,13 @@ export async function generate({ apiKey, job, prompt, tools, files, maxTokens = 
     if (!queue.length && !listed) {
       listed = true;
       try {
-        queue.push(...(await discoverTextModels(apiKey)).slice(0, 3));
+        let found = await discoverTextModels(apiKey);
+        if (prefer === 'smart') found = [...found.filter((m) => !/lite/i.test(m)), ...found.filter((m) => /lite/i.test(m))];
+        queue.push(...found.slice(0, 3));
       } catch (e) {
         if ([400, 401, 403, 429].includes(e.status)) throw Object.assign(e, { stop: true });
       }
-      queue.push(...FALLBACK_TEXT_MODELS);
+      queue.push(...(prefer === 'smart' ? [...FALLBACK_TEXT_MODELS].reverse() : FALLBACK_TEXT_MODELS));
     }
     const model = queue.shift();
     if (!model) break;
