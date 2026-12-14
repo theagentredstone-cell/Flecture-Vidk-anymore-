@@ -7,6 +7,8 @@ import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './s
 import { discoverLiveModels } from './brain/models.js';
 import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as preparePush, turnOn as pushTurnOn, turnOff as pushTurnOff, sendTest as pushSendTest, syncLetters, registerWorker, cleanHelper } from './push.js';
 import { whereAmI } from './places.js';
+import { WakeWord, learn as learnWake, loadWake, forgetWake, setSensitivity, recordClip, blip } from './wakeword.js';
+import { keepScreenOn, allowScreenOff } from './wakelock.js';
 import { onQuota, usageToday, LABELS as QUOTA_LABELS, resetText } from './quota.js';
 import { forgetRoughPlace } from './clock.js';
 import { catchUp as journalCatchUp, listTalks, forgetTalk, forgetAllTalks, onJournalChange, describeWhen, archivedCount } from './journal.js';
@@ -42,7 +44,10 @@ const voices = new VoiceID({ log });
 const timers = new Timers({ log });
 const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video'), github, voices, timers });
 const avatar = new Avatar($('emblem'));
-window.__fletcher = { session, github, voices, avatar, timers }; // handy for tests and debugging
+const wakeWord = new WakeWord({ log }); // "Hey Fletcher" (wakeword.js)
+let wakeRecorder = (ctx) => recordClip(ctx, 2.5); // the tests swap in recorded speech
+let wakeNeedsTap = false; // iPhones only start audio from a tap
+window.__fletcher = { session, github, voices, avatar, timers, wake: { word: wakeWord, set recorder(fn) { wakeRecorder = fn; } } }; // handy for tests and debugging
 
 const STATUS = {
   asleep: 'Asleep',
@@ -98,6 +103,8 @@ function render({ state, muted, message, group, voiceOn = true }) {
   if (message) msg.textContent = message;
   else if (typing) msg.textContent = 'Type below and read his replies. Tap the mic to talk instead.';
   else if (state === 'listening' && muted) msg.textContent = 'Mic is off. Tap the mic button to turn it back on.';
+  else if (state === 'asleep' && wakeWord.listening) msg.innerHTML = 'Say <strong>"Hey Fletcher"</strong> or tap <strong>Wake</strong>.';
+  else if (state === 'asleep' && wakeNeedsTap) msg.innerHTML = 'Tap the screen once so he can listen for <strong>"Hey Fletcher"</strong>.';
   else msg.innerHTML = HINTS[state] ?? '';
 
   finishRender(state);
@@ -247,6 +254,7 @@ function applyCaptions(on) {
 // ---------- controls ----------
 
 $('wake-btn').addEventListener('click', () => {
+  wakeWord.stop(); // the session takes the mic
   if (['asleep', 'error'].includes(session.state)) session.wake();
   else session.sleep();
 });
@@ -726,6 +734,135 @@ $('talks-clear').addEventListener('click', () => {
   if (confirm('Forget all your talks, recent and old? Fletcher will start fresh.')) forgetAllTalks();
 });
 
+// ---------- "Hey Fletcher" (wakeword.js) ----------
+
+function wakeWordWanted() {
+  const s = loadSettings();
+  return s.wakeWord && wakeWord.trained && !s.quietMode && !!s.apiKey
+    && ['asleep', 'error'].includes(session.state) && document.visibilityState === 'visible';
+}
+
+// Listens for his name while he's asleep, if it's on and taught.
+async function maybeListen() {
+  if (!wakeWordWanted() || wakeWord.listening) return;
+  const ctx = session.audioContext();
+  if (ctx.state !== 'running') {
+    wakeNeedsTap = true; // a tap anywhere starts it (below)
+    render(lastRender);
+    return;
+  }
+  wakeNeedsTap = false;
+  try {
+    await wakeWord.listen(ctx);
+    if (wakeWord.listening) keepScreenOn(); // iPhones stop the mic when the screen locks
+  } catch (e) {
+    log(`"Hey Fletcher" couldn't start the mic: ${e.message}`);
+  }
+  render(lastRender);
+}
+
+function stopListening() {
+  wakeWord.stop();
+  if (['asleep', 'error'].includes(session.state)) allowScreenOff();
+}
+
+wakeWord.addEventListener('state', () => render(lastRender));
+wakeWord.addEventListener('heard', () => {
+  if (!['asleep', 'error'].includes(session.state)) return;
+  wakeWord.stop();
+  blip(session.audioContext());
+  avatar.react('surprised', 900);
+  session.wake({ byVoice: true });
+});
+session.addEventListener('state', (e) => {
+  if (['asleep', 'error'].includes(e.detail.state)) setTimeout(maybeListen, 300); // once the session lets go of the mic
+  else if (wakeWord.listening) wakeWord.stop();
+});
+// The first tap after opening (or after the phone was locked) starts the audio.
+document.addEventListener('pointerdown', (e) => {
+  if (!wakeWordWanted() || e.target.closest?.('#wake-btn')) return;
+  const ctx = session.audioContext();
+  if (ctx.state !== 'running') ctx.resume().then(maybeListen, () => {});
+  else maybeListen();
+}, true);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') wakeWord.stop();
+  else maybeListen();
+});
+
+function renderWake(message) {
+  const s = loadSettings();
+  const taught = wakeWord.trained;
+  $('opt-wakeword').checked = !!s.wakeWord;
+  $('wake-teach').textContent = taught ? 'Teach him again' : 'Teach him (say it 3 times)';
+  $('wake-forget').hidden = !taught;
+  const seg = $('wake-sensitivity');
+  seg.innerHTML = '';
+  const level = loadWake().sensitivity;
+  for (const [value, label] of [['low', 'Picky'], ['normal', 'Normal'], ['high', 'Easy']]) {
+    const b = el('button', '', label);
+    b.type = 'button';
+    b.dataset.value = value;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(level === value));
+    b.addEventListener('click', () => { setSensitivity(value); renderWake(); });
+    seg.append(b);
+  }
+  let text = message;
+  if (!text) {
+    if (!taught) text = 'Not taught yet.';
+    else if (!s.wakeWord) text = 'Taught, but turned off.';
+    else if (s.quietMode) text = "Quiet mode is on, so he isn't listening.";
+    else text = wakeWord.listening ? 'Listening for "Hey Fletcher" while he sleeps.' : 'Ready. He listens while he sleeps.';
+  }
+  $('wake-status').textContent = text;
+}
+
+$('opt-wakeword').addEventListener('change', (e) => {
+  updateSettings({ wakeWord: e.target.checked });
+  if (!e.target.checked) stopListening();
+  else if (!wakeWord.trained) {
+    renderWake('Now teach him: tap "Teach him" and say "Hey Fletcher" 3 times.');
+    return;
+  } else {
+    session.audioContext().resume().catch(() => {}); // inside this tap
+    maybeListen();
+  }
+  renderWake();
+});
+
+$('wake-teach').addEventListener('click', async () => {
+  const btn = $('wake-teach');
+  btn.disabled = true;
+  stopListening();
+  const ctx = session.audioContext();
+  ctx.resume().catch(() => {}); // inside this tap
+  try {
+    const clips = [];
+    for (let i = 1; i <= 3; i++) {
+      renderWake(`Say "Hey Fletcher" now (${i} of 3)...`);
+      clips.push(await wakeRecorder(ctx, i));
+      renderWake(i < 3 ? 'Got it. Again...' : 'Learning...');
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    const result = learnWake(clips);
+    if (result.ok) updateSettings({ wakeWord: true });
+    btn.disabled = false;
+    renderWake(result.message);
+  } catch (err) {
+    btn.disabled = false;
+    renderWake(err.name === 'NotAllowedError' ? 'Fletcher needs the microphone for this.' : `Couldn't record: ${err.message}`);
+  }
+  maybeListen();
+});
+
+$('wake-forget').addEventListener('click', () => {
+  stopListening();
+  forgetWake();
+  updateSettings({ wakeWord: false });
+  renderWake('Forgotten.');
+});
+
 // ---------- free limits (quota.js): heads-ups only ----------
 
 onQuota(({ kind, what, text }) => {
@@ -1070,6 +1207,7 @@ function openSettings() {
   $('opt-location').checked = !!s.location;
   renderPush();
   renderQuota();
+  renderWake();
   renderVoices();
   renderLook();
   $('gh-token').value = s.githubToken;
@@ -1167,6 +1305,7 @@ registerWorker(); // shows notifications sent while he's closed (sw.js)
 timers.addEventListener('change', () => syncLetters(() => timers.list()));
 addEventListener('online', () => syncLetters(() => timers.list()));
 syncLetters(() => timers.list());
+maybeListen(); // "Hey Fletcher", if it's on (asks for one tap first)
 renderTimers();
 setInterval(renderTimers, 1000);
 timers.start();

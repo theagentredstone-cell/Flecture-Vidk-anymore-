@@ -235,6 +235,10 @@ Staying in character
 export const WAKE_GREETING =
   '(Fletcher just woke up because his person tapped the wake button. Say hi in one short, upbeat sentence.)';
 
+// Sent when they woke him by saying "Hey Fletcher" (wakeword.js).
+export const WAKE_WORD_GREETING =
+  '(They just said "Hey Fletcher" to wake you up. Answer right away with one or two words, like "Yeah?" or "What\'s up?", then listen.)';
+
 // Sent instead when he wakes up again soon after the last talk.
 export const WAKE_AGAIN_GREETING =
   "(Fletcher just woke up again, a few minutes after your last talk. Say a quick welcome back in one short sentence. Don't recap the last talk.)";

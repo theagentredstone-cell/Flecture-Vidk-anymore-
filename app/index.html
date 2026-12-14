@@ -547,6 +547,18 @@
         <button type="button" class="btn danger" id="talks-clear">Forget all talks</button>
       </section>
 
+      <section id="wake-section">
+        <label>Hey Fletcher</label>
+        <label class="toggle"><input type="checkbox" id="opt-wakeword"> Wake him by saying "Hey Fletcher"</label>
+        <div class="row wrap">
+          <button type="button" class="btn" id="wake-teach">Teach him (say it 3 times)</button>
+          <button type="button" class="btn" id="wake-forget">Forget</button>
+        </div>
+        <div class="style-row"><span>Sensitivity</span><div class="seg" id="wake-sensitivity" role="radiogroup" aria-label="Sensitivity"></div></div>
+        <p class="hint" id="wake-status"></p>
+        <p class="hint">Say "Hey Fletcher", wait for the chime, then talk. Picky means fewer accidental wake-ups; Easy means he wakes more easily. He only listens while the app is open, and the screen stays on while he does (a charger helps). It all happens on this phone: nothing is sent anywhere until he wakes. Works best for the voice that taught him.</p>
+      </section>
+
       <section>
         <label>Location</label>
         <label class="toggle"><input type="checkbox" id="opt-location"> Fletcher can check where I am when I ask</label>

@@ -1337,6 +1337,45 @@ try {
   check('"Forget all talks" empties the archive too', !!(await waitFor(async () => (await archived()).length === 0)));
   await page.click('#settings .sheet-head button');
 
+  // ---------- "Hey Fletcher" (the algorithm itself is in dev/test-wake.mjs) ----------
+  // Recorded speech stands in for "Hey Fletcher": a phrase from a LibriSpeech clip.
+  await S(async () => {
+    const b = await (await fetch('/__fixtures/voices/2035_0.i16')).arrayBuffer();
+    const all = new Int16Array(b);
+    const phrase = all.slice(0.25 * 16000, 1.45 * 16000);
+    const quiet = (n) => Int16Array.from({ length: n }, () => Math.round((Math.random() - 0.5) * 60));
+    const join = (...xs) => { const y = new Int16Array(xs.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of xs) { y.set(x, o); o += x.length; } return y; };
+    window.__phrase = join(quiet(16000), phrase, quiet(16000));
+    window.__fletcher.wake.recorder = async () => join(quiet(12000), phrase.map((v) => v * (0.7 + Math.random() * 0.3)), quiet(12000));
+  });
+  await page.click('#settings-btn');
+  check('Settings has Hey Fletcher, off and not taught', (await page.isVisible('#wake-section')) && !(await page.isChecked('#opt-wakeword')) && (await page.textContent('#wake-status')) === 'Not taught yet.');
+  await page.check('#opt-wakeword');
+  check('turning it on first asks to teach him', /Now teach him/.test(await page.textContent('#wake-status')));
+  await page.click('#wake-teach');
+  check('teaching takes three tries and learns the phrase', !!(await waitFor(async () => /^Got it!/.test(await page.textContent('#wake-status')), 8000)), await page.textContent('#wake-status'));
+  check('...and only keeps numbers, not recordings', await S(() => { const w = JSON.parse(localStorage.getItem('fletcher.wake.v1')); return w.templates.length === 3 && typeof w.templates[0][0][0] === 'number'; }));
+  check('...then he listens while asleep', !!(await waitFor(() => S(() => window.__fletcher.wake.word.listening))));
+  await page.click('#settings .sheet-head button');
+  check('the screen says to say "Hey Fletcher"', (await page.textContent('#message')) === 'Say "Hey Fletcher" or tap Wake.');
+  // Swap the test mic's beeping for the recorded phrase.
+  await S(() => {
+    const w = window.__fletcher.wake.word;
+    w.mic?.stop();
+    for (let i = 0; i + 800 <= window.__phrase.length; i += 800) w.feed(window.__phrase.subarray(i, i + 800));
+  });
+  check('saying it wakes him', !!(await waitFor(async () => ['listening', 'speaking'].includes(await st()))), await st());
+  const cW = mock.latest();
+  check('...and he answers with a quick "Yeah?"', !!(await waitFor(() => /^\(They just said "Hey Fletcher" to wake you up\. Answer right away with one or two words/.test(cW.texts[0] || ''))), cW.texts[0]);
+  check("...and he stops listening for his name while he's awake", !(await S(() => window.__fletcher.wake.word.listening)));
+  await page.click('#wake-btn');
+  check('after End he listens again', !!(await waitFor(() => S(() => window.__fletcher.wake.word.listening))));
+  await page.click('#settings-btn');
+  await page.click('#wake-forget');
+  check('Forget clears it and stops listening', !(await S(() => window.__fletcher.wake.word.listening)) && !(await page.isChecked('#opt-wakeword'))
+    && (await S(() => localStorage.getItem('fletcher.wake.v1'))) === null);
+  await page.click('#settings .sheet-head button');
+
   // ---------- Look: themes and styles ----------
   const rootVar = (n) => S((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), n);
   check('starts with the Courier theme', (await S(() => document.documentElement.dataset.theme)) === 'courier' && (await rootVar('--bg')) === '#f6f1ea');

@@ -129,6 +129,18 @@ has the user-facing overview and the step-by-step roadmap.
   today's use, reads Google's 429/quota errors (`readQuotaError`: per day or
   per minute, the limit, retry time), says which limit ran out and when it
   resets (midnight Pacific), and warns at 80% of a limit Google reported.
+- "Hey Fletcher" (`wakeword.js`): on-phone only, no model download. Teaching
+  keeps three templates of cepstral features (DCT of `fbank`, no c0) in
+  localStorage, never audio. While asleep (and not in quiet mode), it listens
+  on the session's AudioContext (`session.audioContext()`; iPhones need a tap
+  to start it, so the screen asks for one), finds speech by loudness over the
+  room's noise, and matches the last 2.2 s against the templates with
+  subsequence DTW (`matchCost`, slopes 1/2 to 2). Two of three under the
+  threshold (spread of the takes times a factor, clamped; `SENSITIVITY`)
+  wakes him with `session.wake({ byVoice: true })` and a short "Yeah?".
+  `dev/test-wake.mjs` checks it with LibriSpeech clips: taught phrase found
+  faster, slower, quieter, in noise and mid-speech; other speech never.
+  Real-device accuracy still needs the owner's ears.
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

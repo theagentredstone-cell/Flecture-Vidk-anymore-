@@ -20,6 +20,7 @@ export const DEFAULTS = {
   rememberTalks: true, // keep a journal of recent talks (journal.js) so he remembers them
   textModels: {}, // per job ('summary', 'web', 'math'): the Google text model that worked last
   location: false, // Fletcher may check where you are when you ask (Settings > Location)
+  wakeWord: false, // wake him by saying "Hey Fletcher" (wakeword.js)
   theme: 'courier', // Settings > Look (see js/look.js)
   lookVersion: 2, // 2 = Courier became the default look
   corners: 'round',

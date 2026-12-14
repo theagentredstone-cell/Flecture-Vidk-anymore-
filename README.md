@@ -81,6 +81,13 @@ Tips:
   near a limit Google has told him about, and says clearly when one runs out
   and when it resets (midnight Pacific). It's only a warning: nothing else
   changes.
+- **Hey Fletcher** (Settings): tap **Teach him** and say "Hey Fletcher"
+  three times. After that, while he's asleep with the app open, say "Hey
+  Fletcher", wait for the chime, and talk. It all happens on your phone
+  (only numbers describing the sound are kept, never recordings), so it uses
+  none of the free limits. It works best for the voice that taught him. The
+  screen stays on while he listens, so a charger helps. If he wakes by
+  accident, set Sensitivity to Picky; if he misses you, try Easy.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -277,6 +284,7 @@ app/                     the web app (this is what gets hosted)
   js/journal.js          recent talks: captions, summaries, what he's told next time
   js/archive.js          a year of talks (IndexedDB) and searching them
   js/quota.js            free-limit heads-ups: today's use, limits Google reported
+  js/wakeword.js         "Hey Fletcher": learns the phrase, listens while he sleeps
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper
@@ -296,7 +304,8 @@ dev/
   serve.mjs              local web server (npm run dev)
   mock-live-server.mjs   fake Gemini Live server (npm run mock)
   test-e2e.mjs           end-to-end test in headless Chromium (npm test)
-  test-push.mjs          tests for the mail helper (npm test runs both)
+  test-push.mjs          tests for the mail helper
+  test-wake.mjs          tests for "Hey Fletcher" with recorded speech (npm test runs all three)
   make-icons.mjs         renders the app icons from app/icons/icon.svg
   stamp-version.mjs      tags every file with the version when publishing
 ```
