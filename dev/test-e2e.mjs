@@ -23,6 +23,7 @@ import { parseWhen, timeLeft, icsFor } from '../app/js/timers.js';
 import { handle as mailroom } from '../push/mailroom.js';
 import { sunTimes } from '../app/js/clock.js';
 import { words as searchWords, scoreTalk } from '../app/js/archive.js';
+import { readQuotaError, nextPacificMidnight } from '../app/js/quota.js';
 import { FakeStorage } from './fake-storage.mjs';
 import { cleanUrl } from '../app/js/tools.js';
 
@@ -98,6 +99,16 @@ check('old-talk search finds word roots', JSON.stringify(searchWords("What did I
   && JSON.stringify(searchWords('treehouses painting')) === '["treehouse","paint"]');
 check('...and scores talks that mention them', scoreTalk({ summary: '- Planning the treehouse.', lines: [{ who: 'user', text: 'We painted the treehouse red' }] }, searchWords('treehouse paint')) >= 1
   && scoreTalk({ summary: '- Math homework.', lines: [] }, searchWords('treehouse paint')) === 0);
+{
+  const daily = readQuotaError({ message: 'You exceeded your current quota... limit: 20, model: gemini-2.5-flash\nPlease retry in 37.6s.', details: [
+    { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests', quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '20' }] },
+    { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '37s' }] });
+  check("free limits: reads Google's daily-limit error", daily.scope === 'day' && daily.limit === 20 && daily.retryMs === 37000, JSON.stringify(daily));
+  const minute = readQuotaError({ message: 'Quota exceeded for metric: x, limit: 5 ... Please retry in 12s.', details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier', quotaValue: '5' }] }] });
+  check('...and the per-minute one', minute.scope === 'minute' && minute.limit === 5 && minute.retryMs === 12000);
+  const reset = new Date(nextPacificMidnight(new Date(2026, 11, 14, 17, 30).getTime()));
+  check('...daily limits reset at midnight Pacific (2 AM in Chicago)', reset.getHours() === 2 && reset.getMinutes() === 0 && reset.getDate() === 15, reset.toString());
+}
 check('persona explains searching old talks', /\nOld talks\n/.test(prompt) && /never make up what was said/.test(prompt));
 check('persona knows about places, web pages and math', /\nPlaces\n/.test(prompt) && /read_web_page opens a link/.test(prompt) && /calculate runs a small program/.test(prompt));
 check("persona: location off says where to turn it on", /it's off right now/.test(prompt) && /\(it is on\)/.test(buildSystemInstruction(CAPABILITIES, {}, { location: true })));
@@ -374,6 +385,11 @@ await context.route('https://generativelanguage.googleapis.com/**', async (route
       const hit = /about: "[^"]*(sister|celebrat)/.test(prompt) && prompt.split('\n').find((l) => /^\d+\. .*birthday/.test(l));
       return reply(200, { candidates: [{ content: { parts: [{ text: hit ? hit.match(/^\d+/)[0] : 'none' }] } }] });
     }
+    if (sent.tools?.some((t) => t.codeExecution) && google.outOfMath) {
+      return reply(429, { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota. limit: 20\nPlease retry in 40s.', details: [
+        { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '20' }] },
+        { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '40s' }] } });
+    }
     if (sent.tools?.some((t) => t.codeExecution)) {
       google.math.push({ prompt });
       return reply(200, { candidates: [{ content: { parts: [
@@ -427,7 +443,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => {
   if (m.type() !== 'error') return;
   // The fake GitHub answers 401/404 on purpose (wrong token, no workflows folder).
-  if (/^Failed to load resource: .*\((Unauthorized|Forbidden|Not Found)\)$/.test(m.text()) && /^https:\/\/(api\.github\.com|generativelanguage\.googleapis\.com)\//.test(m.location().url)) return;
+  if (/^Failed to load resource: .*\((Unauthorized|Forbidden|Not Found|Too Many Requests)\)$/.test(m.text()) && /^https:\/\/(api\.github\.com|generativelanguage\.googleapis\.com)\//.test(m.location().url)) return;
   errors.push(m.text());
 });
 const untagged = [];
@@ -1116,6 +1132,27 @@ try {
     const m = JSON.parse(localStorage.getItem('fletcher.settings.v1')).textModels || {};
     return m.web === 'gemini-9-flash-lite' && m.math === 'gemini-9-flash-lite';
   }));
+  // Free limits: a heads-up near a limit Google told us about, and a clear note when one runs out.
+  await S(() => {
+    const q = JSON.parse(localStorage.getItem('fletcher.quota.v1'));
+    q.limits.math = { value: 5, scope: 'day', model: 'gemini-9-flash-lite' };
+    q.used.math = 3;
+    localStorage.setItem('fletcher.quota.v1', JSON.stringify(q));
+  });
+  await mock.callTool('calculate', { problem: '2 + 2' });
+  const notices = () => page.$$eval('#captions li.notice', (els) => els.map((e) => e.textContent));
+  check('near a known limit, a heads-up shows', !!(await waitFor(async () => (await notices()).some((t) => /^Heads up: you've used 4 of about 5 free math checks today\. Google's free limit resets at 2:00 AM tomorrow your time \(midnight Pacific\)\.$/.test(t)))),
+    JSON.stringify((await notices()).slice(-3)));
+  check('...and Fletcher is told to mention it', !!(await waitFor(() => cA.texts.some((t) => /^\(Heads up for them: you've used 4 of about 5 free math checks today\./.test(t)))), JSON.stringify(cA.texts.slice(-2)));
+  google.outOfMath = true;
+  r = await mock.callTool('calculate', { problem: '3 + 3' });
+  check('when a free limit runs out, he gets a clear reason', /free daily limit for math checks is used up \(20 a day\)\. It resets at 2:00 AM tomorrow/.test(r?.response?.error || ''), r?.response?.error);
+  check('...and so do you', !!(await waitFor(async () => /^Google's free daily limit for math checks is used up/.test(await page.textContent('#captions li.notice >> nth=-1')))));
+  google.outOfMath = false;
+  await page.click('#settings-btn');
+  check('Settings shows free use today', /^Talks: \d+$/.test(await page.textContent('#quota-list li >> nth=0')) && (await page.textContent('#quota-list')).includes('Math checks: 4 of about 20'), await page.textContent('#quota-list'));
+  check('...and the limit that was hit', /Limit hit: math checks, until 2:00 AM tomorrow/.test(await page.textContent('#quota-list')));
+  await page.click('#settings .sheet-head button');
   await shot(page, '16-abilities');
   await page.click('#wake-btn');
 
@@ -1390,6 +1427,14 @@ try {
   check('a timer that went off while closed shows when he opens', !!(await waitFor(() => page.isVisible('#alarm-card'))));
   check('...marked as missed, with how long ago', /^Missed timer \(3 min ago\)$/.test(await page.textContent('#alarm-title')) && (await page.textContent('#alarm-label')) === 'laundry', await page.textContent('#alarm-title'));
   await page.click('#alarm-dismiss');
+
+  // The voice model's free limit is used up: a clear message, nothing else changes.
+  mock.config.quotaModels.add('gemini-2.5-flash-native-audio-latest');
+  await page.click('#wake-btn');
+  check('when the voice limit is used up, he says so and when it resets', !!(await waitFor(async () => (await st()) === 'error'))
+    && /^Google's free limit for talks was hit\. If it's the per-minute limit, wait a minute; if it's the daily one, it resets at 2:00 AM/.test(await page.textContent('#message')), await page.textContent('#message'));
+  mock.config.quotaModels.clear();
+  await S(() => localStorage.removeItem('fletcher.quota.v1'));
 
   // Bad key.
   await page.click('#settings-btn');

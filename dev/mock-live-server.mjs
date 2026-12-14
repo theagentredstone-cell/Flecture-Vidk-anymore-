@@ -15,7 +15,7 @@ export function startMock({ port = 8787 } = {}) {
   const wss = new WebSocketServer({ port });
   const conns = [];
   // proactive: 'ok' | 'alpha-only' (only the v1alpha API takes it) | 'never'
-  const config = { rejectModels: new Set(), badKeys: new Set(), rejectSearch: false, proactive: 'ok', replyEveryChunks: 40 };
+  const config = { rejectModels: new Set(), quotaModels: new Set(), badKeys: new Set(), rejectSearch: false, proactive: 'ok', replyEveryChunks: 40 };
   let callCounter = 0;
   let handleCounter = 0;
 
@@ -61,6 +61,11 @@ export function startMock({ port = 8787 } = {}) {
           return;
         }
         const model = String(msg.setup.model || '').replace(/^models\//, '');
+        if (config.quotaModels.has(model)) {
+          // What Google sends when the free limit is used up (the reason is cut to 123 bytes).
+          ws.close(1011, 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head');
+          return;
+        }
         if (config.rejectModels.has(model)) {
           ws.close(1008, `models/${model} is not found for API version v1beta, or is not supported for bidiGenerateContent.`);
           return;

@@ -7,6 +7,7 @@ import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './s
 import { discoverLiveModels } from './brain/models.js';
 import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as preparePush, turnOn as pushTurnOn, turnOff as pushTurnOff, sendTest as pushSendTest, syncLetters, registerWorker, cleanHelper } from './push.js';
 import { whereAmI } from './places.js';
+import { onQuota, usageToday, LABELS as QUOTA_LABELS, resetText } from './quota.js';
 import { forgetRoughPlace } from './clock.js';
 import { catchUp as journalCatchUp, listTalks, forgetTalk, forgetAllTalks, onJournalChange, describeWhen, archivedCount } from './journal.js';
 import { log, logText, onLog } from './log.js';
@@ -725,6 +726,35 @@ $('talks-clear').addEventListener('click', () => {
   if (confirm('Forget all your talks, recent and old? Fletcher will start fresh.')) forgetAllTalks();
 });
 
+// ---------- free limits (quota.js): heads-ups only ----------
+
+onQuota(({ kind, what, text }) => {
+  log(`free limit ${kind}: ${text}`);
+  // A voice limit already shows as his error message; everything else gets a line on screen.
+  if (!(kind === 'hit' && what === 'talk')) addCaptionLine('notice', (li) => { li.textContent = text; });
+  if (kind === 'close') session.tell(`(Heads up for them: ${text.replace(/^Heads up: /, '')} Mention it in one short sentence.)`);
+  if (dialog.open) renderQuota();
+});
+
+function renderQuota() {
+  const list = $('quota-list');
+  const { used, limits, hits } = usageToday();
+  list.innerHTML = '';
+  const add = (text, cls = '') => {
+    const li = document.createElement('li');
+    if (cls) li.className = cls;
+    li.textContent = text;
+    list.append(li);
+  };
+  const counts = Object.keys(QUOTA_LABELS).filter((k) => used[k])
+    .map((k) => `${QUOTA_LABELS[k][0].toUpperCase()}${QUOTA_LABELS[k].slice(1)}: ${used[k]}${limits[k]?.scope === 'day' ? ` of about ${limits[k].value}` : ''}`);
+  if (!counts.length) add('Nothing yet today.', 'empty');
+  for (const c of counts) add(c);
+  for (const [k, h] of Object.entries(hits)) {
+    add(`Limit hit: ${QUOTA_LABELS[k] || k}${h.scope === 'minute' ? ', for a minute' : `, until ${resetText(h.until).replace(/^at /, '')}`}`, 'warn');
+  }
+}
+
 // ---------- location ----------
 
 $('opt-location').addEventListener('change', async (e) => {
@@ -1039,6 +1069,7 @@ function openSettings() {
   renderTalks();
   $('opt-location').checked = !!s.location;
   renderPush();
+  renderQuota();
   renderVoices();
   renderLook();
   $('gh-token').value = s.githubToken;

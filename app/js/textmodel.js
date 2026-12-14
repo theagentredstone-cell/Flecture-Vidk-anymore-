@@ -9,6 +9,7 @@
 
 import { discoverTextModels, FALLBACK_TEXT_MODELS } from './brain/models.js';
 import { loadSettings, updateSettings } from './settings.js';
+import { countUse, noteLimit, readQuotaError } from './quota.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_TRIES = 5;
@@ -41,9 +42,12 @@ export async function generate({ apiKey, job, prompt, tools, maxTokens = 2048, t
     try {
       const out = await call(model, { apiKey, prompt, tools, maxTokens, temperature });
       if (remembered !== model) updateSettings({ textModels: { ...(loadSettings().textModels || {}), [job]: model } });
+      countUse(job); // for the free-limit heads-up (quota.js)
       return { ...out, model };
     } catch (e) {
       lastErr = e;
+      // Out of free uses: say so clearly, with when it resets.
+      if (e.status === 429) throw Object.assign(new Error(noteLimit(job, model, readQuotaError(e.google || {}))), { stop: true, status: 429 });
       if (e.stop) throw e;
     }
   }
@@ -61,10 +65,12 @@ async function call(model, { apiKey, prompt, tools, maxTokens, temperature }) {
     }),
   });
   if (!res.ok) {
-    let detail = '';
-    try { detail = (await res.json())?.error?.message || ''; } catch { /* not JSON */ }
+    let google = {};
+    try { google = (await res.json())?.error || {}; } catch { /* not JSON */ }
+    const detail = google.message || '';
     const err = new Error(`${model}: ${detail || `HTTP ${res.status}`}`);
     err.status = res.status;
+    err.google = google; // message and details (quota errors say which limit)
     // 404 or 400 usually means this model can't do the job (or doesn't
     // exist any more): try the next one. A bad key or no quota left won't
     // get better by trying other models.
