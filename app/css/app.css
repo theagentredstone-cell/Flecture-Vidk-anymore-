@@ -189,7 +189,10 @@ body {
 
 button { font: inherit; color: inherit; }
 
-/* Backgrounds (Settings > Look): plain (default), map grid, stars. Flat, no glow. */
+/* Backgrounds (Settings > Look): glow (default), plain, map grid, stars. */
+:root[data-bg="glow"] body {
+  background: radial-gradient(120% 60% at 50% 30%, var(--glow) 0%, transparent 60%), var(--bg);
+}
 :root[data-bg="plain"] body { background: var(--bg); }
 :root[data-bg="map"] body {
   background:
@@ -373,7 +376,7 @@ body[data-state="error"] .ring { opacity: 0.25; }
 /* Outfits (Settings > Look > Outfit): plain medieval courier clothes.
    Courier unless another is picked. */
 .fx-outfit { display: none; }
-:root:not([data-outfit]) .fx-outfit-courier,
+:root:not([data-outfit]) .fx-outfit-tunic,
 :root[data-outfit="courier"] .fx-outfit-courier,
 :root[data-outfit="tunic"] .fx-outfit-tunic,
 :root[data-outfit="raincloak"] .fx-outfit-raincloak { display: inline; }
@@ -989,6 +992,108 @@ body[data-captions="off"] .captions { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .alarm-card, .alarm-icon { animation: none; }
+}
+
+/* ---------- layouts (Settings > Look > Layout) ----------
+   The rules above are the Banner layout. The others adjust it:
+   classic (default): the original look, Fletcher floating on the background,
+     with the glowing ring and buttons;
+   chat: a small Fletcher at the top and the conversation filling the screen;
+   stage: a big Fletcher with his words as subtitles under him;
+   split: on wide screens, Fletcher on the left and the chat on the right
+     (on a phone it looks like Classic). */
+
+:root[data-layout="classic"] .hero,
+:root[data-layout="stage"] .hero,
+:root[data-layout="split"] .hero { background: transparent; color: var(--text); }
+:root[data-layout="classic"] .hero .icon-btn,
+:root[data-layout="stage"] .hero .icon-btn,
+:root[data-layout="split"] .hero .icon-btn { color: var(--muted); }
+:root[data-layout="classic"] .hero .icon-btn.cc[aria-pressed="true"],
+:root[data-layout="stage"] .hero .icon-btn.cc[aria-pressed="true"],
+:root[data-layout="split"] .hero .icon-btn.cc[aria-pressed="true"] { color: var(--text); }
+:root[data-layout="classic"] .hero .message,
+:root[data-layout="stage"] .hero .message,
+:root[data-layout="split"] .hero .message { color: var(--muted); }
+:root[data-layout="classic"] .status,
+:root[data-layout="stage"] .status,
+:root[data-layout="split"] .status { background: var(--bg-2); border: 1px solid var(--line); }
+
+/* Classic: the glow is part of the original look. */
+:root[data-layout="classic"] .emblem-wrap,
+:root[data-layout="split"] .emblem-wrap { width: min(62vw, 250px, 34dvh); margin-top: 3vh; }
+:root[data-layout="classic"] .ring,
+:root[data-layout="split"] .ring {
+  opacity: calc(0.35 + var(--level) * 0.65);
+  transform: scale(calc(1 + var(--level) * 0.12));
+  box-shadow: 0 0 calc(10px + var(--level) * 50px) color-mix(in srgb, var(--state-color) 55%, transparent);
+}
+:root[data-layout="classic"] .round.big,
+:root[data-layout="split"] .round.big { box-shadow: 0 6px 24px var(--accent-shadow); }
+:root[data-layout="classic"] .round.big.end,
+:root[data-layout="split"] .round.big.end { box-shadow: 0 6px 24px rgba(229, 83, 75, 0.35); }
+
+/* Chat: Fletcher small in the corner, conversation first. */
+:root[data-layout="chat"] .hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "top top" "emblem status" "emblem message" "chips chips" "viewer viewer";
+  column-gap: 14px;
+  justify-items: start;
+  align-items: center;
+  padding: 0 16px 10px;
+}
+:root[data-layout="chat"] .hero .top { grid-area: top; justify-self: stretch; margin: 0 -16px; }
+:root[data-layout="chat"] .emblem-wrap,
+:root[data-layout="chat"] body[data-vision="on"] .emblem-wrap { grid-area: emblem; width: 86px; margin: 0; }
+:root[data-layout="chat"] .status { grid-area: status; align-self: end; margin: 0; }
+:root[data-layout="chat"] .message { grid-area: message; align-self: start; margin: 4px 0 0; text-align: left; font-size: 14px; max-width: none; }
+:root[data-layout="chat"] .timer-chips { grid-area: chips; justify-content: flex-start; margin-top: 8px; }
+:root[data-layout="chat"] .viewer { grid-area: viewer; justify-self: stretch; max-width: none; height: 30dvh; margin-top: 10px; }
+:root[data-layout="chat"] .captions { max-width: 680px; }
+
+/* Stage: a big Fletcher, his words as subtitles. */
+:root[data-layout="stage"] .emblem-wrap { width: min(84vw, 420px, 46dvh); margin-top: 1vh; }
+:root[data-layout="stage"] .message { font-size: 14px; margin: 6px 0 2px; }
+:root[data-layout="stage"] .captions {
+  -webkit-mask-image: none;
+  mask-image: none;
+  max-width: 600px;
+  gap: 4px;
+  text-align: center;
+}
+:root[data-layout="stage"] .captions li {
+  align-self: center;
+  max-width: 100%;
+  background: none;
+  box-shadow: none;
+  padding: 2px 8px;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--text);
+}
+:root[data-layout="stage"] .captions li.user { font-size: 16px; font-weight: 500; color: var(--muted); }
+:root[data-layout="stage"] .captions li.notice { background: var(--notice-bg); font-size: 13px; font-weight: 500; color: var(--notice-text); }
+:root[data-layout="stage"] .captions li:not(:nth-last-child(-n + 3)) { display: none; }
+
+/* Split: side by side on wide screens (a computer or tablet). */
+@media (min-width: 760px) {
+  :root[data-layout="split"] body {
+    display: grid;
+    grid-template-columns: minmax(320px, 44%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-areas: "hero main" "hero type" "hero controls";
+    height: 100dvh;
+  }
+  :root[data-layout="split"] .hero { grid-area: hero; height: 100dvh; overflow-y: auto; background: var(--hero-bg); color: var(--hero-ink); }
+  :root[data-layout="split"] .hero .icon-btn { color: var(--hero-muted); }
+  :root[data-layout="split"] .hero .message { color: var(--hero-muted); }
+  :root[data-layout="split"] .status { background: var(--hero-chip); border: 0; }
+  :root[data-layout="split"] .emblem-wrap { width: min(34vw, 380px, 52dvh); margin-top: auto; }
+  :root[data-layout="split"] .timer-chips { margin-bottom: auto; }
+  :root[data-layout="split"] .stage { grid-area: main; padding-top: 20px; }
+  :root[data-layout="split"] .typebar { grid-area: type; }
+  :root[data-layout="split"] .controls { grid-area: controls; }
 }
 
 /* ---------- typing (quiet mode, or any time he's awake) ---------- */

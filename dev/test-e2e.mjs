@@ -932,14 +932,29 @@ try {
   // ---------- Look: themes and styles ----------
   const rootVar = (n) => S((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), n);
   check('starts with the Courier theme', (await S(() => document.documentElement.dataset.theme)) === 'courier' && (await rootVar('--bg')) === '#f6f1ea');
-  check('Courier paints the top section teal', (await S(() => getComputedStyle(document.querySelector('.hero')).backgroundColor)) === 'rgb(35, 79, 85)');
-  check('no glowing ring around Fletcher', (await S(() => getComputedStyle(document.querySelector('.ring')).boxShadow)) === 'none');
-  check('no glowing background', !/radial-gradient/.test(await S(() => getComputedStyle(document.body).backgroundImage)));
+  const heroBg = () => S(() => getComputedStyle(document.querySelector('.hero')).backgroundColor);
+  const emblemWidth = () => S(() => document.getElementById('emblem').getBoundingClientRect().width);
+  check('starts in the Classic layout (the original look)', (await S(() => document.documentElement.dataset.layout)) === 'classic'
+    && (await heroBg()) === 'rgba(0, 0, 0, 0)');
+  check('Classic keeps the glowing ring', (await S(() => getComputedStyle(document.querySelector('.ring')).boxShadow)) !== 'none');
+  const classicWidth = await emblemWidth();
   await page.click('#settings-btn');
+  check('Look offers 5 layouts', (await page.locator('#look-layout button').count()) === 5);
+  await page.click('#look-layout button[data-value="chat"]');
+  check('Chat layout: a small Fletcher at the top', (await emblemWidth()) <= 90, String(await emblemWidth()));
+  await page.click('#look-layout button[data-value="stage"]');
+  check('Stage layout: a bigger Fletcher', (await emblemWidth()) > classicWidth, `${await emblemWidth()} vs ${classicWidth}`);
+  check('...with his words as subtitles (last 3 lines)', (await S(() => [...document.querySelectorAll('#captions li')].filter((li) => getComputedStyle(li).display !== 'none').length)) <= 3);
+  await page.click('#look-layout button[data-value="split"]');
+  check('Split on a phone looks like Classic', (await heroBg()) === 'rgba(0, 0, 0, 0)' && Math.abs((await emblemWidth()) - classicWidth) < 2);
+  await page.click('#look-layout button[data-value="banner"]');
+  check('Banner layout: a flat top section and no glow', (await heroBg()) === 'rgb(35, 79, 85)'
+    && (await S(() => getComputedStyle(document.querySelector('.ring')).boxShadow)) === 'none');
+  check('no layout scrolls sideways', (await S(() => document.documentElement.scrollWidth <= innerWidth)));
   check('Look shows all 8 themes', (await page.locator('.theme-swatch').count()) === 8);
   await page.click('.theme-swatch[data-theme="foxfire"]');
   check('tapping a theme changes the colors right away', (await S(() => document.documentElement.dataset.theme)) === 'foxfire' && (await rootVar('--bg')) === '#170d07');
-  check('every theme gets a flat top section, not just Courier', (await S(() => getComputedStyle(document.querySelector('.hero')).backgroundColor)) === 'rgb(43, 23, 12)');
+  check('in Banner, every theme gets its own flat top section', (await heroBg()) === 'rgb(43, 23, 12)');
   check('...marks it as chosen', (await page.getAttribute('.theme-swatch[data-theme="foxfire"]', 'aria-checked')) === 'true');
   check("...and matches the phone's status bar", (await page.getAttribute('meta[name="theme-color"]', 'content')) === '#170d07');
   await page.click('#look-corners button[data-value="sharp"]');
@@ -956,24 +971,27 @@ try {
   await page.click('#settings .sheet-head button');
   await page.reload();
   check('the look is remembered after reloading', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'foxfire,sharp,storybook,map');
-  check('...including no eyebrows', (await S(() => document.documentElement.dataset.brows)) === 'off');
-  check('he wears the courier outfit by default', (await S(() => document.documentElement.dataset.outfit)) === 'courier'
-    && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-courier')).display)) !== 'none'
+  check('...including no eyebrows and the Banner layout', (await S(() => document.documentElement.dataset.brows)) === 'off'
+    && (await S(() => document.documentElement.dataset.layout)) === 'banner');
+  check('he wears the tunic by default', (await S(() => document.documentElement.dataset.outfit)) === 'tunic'
+    && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-tunic')).display)) !== 'none'
     && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-raincloak')).display)) === 'none');
   await page.click('#settings-btn');
-  await page.click('#look-outfit button[data-value="tunic"]');
-  check('picking an outfit changes his clothes', (await S(() => getComputedStyle(document.querySelector('.fx-outfit-tunic')).display)) !== 'none'
-    && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-courier')).display)) === 'none');
+  await page.click('#look-outfit button[data-value="courier"]');
+  check('picking an outfit changes his clothes', (await S(() => getComputedStyle(document.querySelector('.fx-outfit-courier')).display)) !== 'none'
+    && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-tunic')).display)) === 'none');
   check('...and only one outfit shows at a time', (await S(() => [...document.querySelectorAll('.fx-outfit')].filter((g) => getComputedStyle(g).display !== 'none').length)) === 1);
   await page.click('#look-surprise');
   check('Surprise me picks a different theme', (await S(() => document.documentElement.dataset.theme)) !== 'foxfire');
-  check("Surprise me doesn't touch the eyebrows", (await S(() => document.documentElement.dataset.brows)) === 'off');
+  check("Surprise me doesn't touch the eyebrows or the layout", (await S(() => document.documentElement.dataset.brows)) === 'off'
+    && (await S(() => document.documentElement.dataset.layout)) === 'banner');
   await page.click('.theme-swatch[data-theme="autumn"]');
   check('the light theme switches to light controls', (await S(() => getComputedStyle(document.documentElement).colorScheme)) === 'light');
   await page.click('.theme-swatch[data-theme="crush"]');
   check('Orange Crush gives Fletcher a dark top section to stand out on', (await S(() => getComputedStyle(document.querySelector('.hero')).backgroundColor)) === 'rgb(42, 22, 8)');
   await page.click('#look-reset');
-  check('Back to normal restores the original look', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'courier,round,system,plain');
+  check('Back to normal restores the original look', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'courier,round,system,glow');
+  check('...including the Classic layout', (await S(() => document.documentElement.dataset.layout)) === 'classic');
   check('...and brings the eyebrows back', (await S(() => document.documentElement.dataset.brows)) === 'on');
   await page.click('#settings .sheet-head button');
 

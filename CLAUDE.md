@@ -90,10 +90,10 @@ has the user-facing overview and the step-by-step roadmap.
   volume at 0. The player measures his voice *before* the volume, so his
   mouth still moves when he's silent.
 - Look: all colors and corner sizes are CSS variables in `:root` (Night
-  Courier values). The default theme is **Courier** (flat teal `.hero` top,
-  warm paper below, no glows or colored shadows). Every theme has its own
-  flat `--hero-*` colors for the top section. Keep it flat in all themes: the
-  owner found glows and gradients looked AI-made. Fletcher's outfits are
+  Courier values). Layouts are `:root[data-layout=...]`: **Classic** is the
+  default (the original look with glows, which the owner preferred over the
+  flat redesign), plus Banner (flat `--hero-*` top section), Chat, Stage and
+  Split. Don't change the owner's look for them: add options instead. Fletcher's outfits are
   plain medieval courier clothes in his own palette (teal #2f5f66, red
   #c8463a, leather #8a5426). The owner doesn't want brown or green clothes,
   and gold trims, brooches or stiff collars read as a general or soldier. Keep
