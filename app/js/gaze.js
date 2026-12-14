@@ -26,6 +26,8 @@ export class Gaze extends EventTarget {
     this.borrowed = null; // { video } from the main camera, when it faces them
     this.image = null; // the tests' picture
     this.timer = null;
+    this.on = false; // started (or starting) and not stopped
+    this.turn = 0; // goes up on every stop, so a start still opening the camera knows to give up
     this.busy = false;
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.canvas.height = SIZE;
@@ -41,7 +43,7 @@ export class Gaze extends EventTarget {
   }
 
   get running() {
-    return !!this.timer;
+    return this.on;
   }
 
   #call(msg, transfer = []) {
@@ -95,18 +97,41 @@ export class Gaze extends EventTarget {
   // borrow: { video } to use the main camera's picture (front camera), or null to
   // open the front camera ourselves.
   async start({ borrow = null } = {}) {
-    await this.load();
+    // Marked as on right away, so a second start while the camera is still
+    // opening doesn't open another camera.
+    this.on = true;
     this.borrowed = borrow;
-    if (!borrow && !this.image && !this.stream) {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 10, max: 15 } },
-        audio: false,
-      });
-      this.video = document.createElement('video');
-      this.video.muted = true;
-      this.video.playsInline = true;
-      this.video.srcObject = this.stream;
-      await this.video.play().catch(() => {});
+    const turn = this.turn;
+    try {
+      await this.load();
+      if (turn !== this.turn) return; // stopped while loading
+      if (!borrow && !this.image && !this.stream) {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 10, max: 15 } },
+          audio: false,
+        });
+        if (turn !== this.turn) {
+          // Stopped while the camera was opening: turn it straight off.
+          for (const t of stream.getTracks()) t.stop();
+          return;
+        }
+        this.stream = stream;
+        // iPhones only keep a video's pictures coming if it's on the page, so
+        // it sits there, tiny and invisible.
+        const video = document.createElement('video');
+        video.setAttribute('playsinline', '');
+        video.setAttribute('muted', '');
+        video.muted = true;
+        video.className = 'gaze-video';
+        document.body.append(video);
+        video.srcObject = stream;
+        this.video = video;
+        await video.play().catch((e) => this.log(`face camera: ${e.message}`));
+        if (turn !== this.turn) return;
+      }
+    } catch (e) {
+      if (turn === this.turn) this.stop(); // so the next try starts fresh
+      throw e;
     }
     if (!this.timer) {
       this.timer = setInterval(() => this.#tick(), EVERY_MS);
@@ -115,11 +140,15 @@ export class Gaze extends EventTarget {
   }
 
   stop() {
+    this.turn++;
+    this.on = false;
     clearInterval(this.timer);
     this.timer = null;
     for (const t of this.stream?.getTracks() || []) t.stop();
     this.stream = null;
+    this.video?.remove();
     this.video = null;
+    this.found = false;
     this.borrowed = null;
     this.present = false;
     this.look = { x: 0, y: 0 };
@@ -153,6 +182,10 @@ export class Gaze extends EventTarget {
 
   #update(face, now) {
     const seen = !!face && face.score >= FACE;
+    if (seen && !this.found) {
+      this.found = true;
+      this.log(`found your face (sure: ${Math.round(face.score * 100)}%)`);
+    }
     if (seen) {
       const awayMs = this.awaySince ? now - this.awaySince : 0;
       if (this.awaySince && awayMs >= this.timing.worthSaying && now - this.lastBack >= this.timing.cooldown) {
@@ -162,8 +195,9 @@ export class Gaze extends EventTarget {
       this.awaySince = 0;
       this.lastSeen = now;
       // Ease toward the face, so his eyes glide instead of jumping.
-      const x = Math.max(-1, Math.min(1, (face.x - 0.5) * 2.2));
-      const y = Math.max(-1, Math.min(1, (face.y - 0.42) * 2.2));
+      // Small moves in front of the phone are enough to make him look.
+      const x = Math.max(-1, Math.min(1, (face.x - 0.5) * 3.2));
+      const y = Math.max(-1, Math.min(1, (face.y - 0.45) * 3));
       this.look = { x: this.look.x * 0.5 + x * 0.5, y: this.look.y * 0.5 + y * 0.5 };
     } else if (this.lastSeen && !this.awaySince && now - this.lastSeen > this.timing.gone) {
       this.awaySince = this.lastSeen; // gone since we last saw them

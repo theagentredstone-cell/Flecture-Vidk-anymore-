@@ -558,7 +558,9 @@ body[data-state="error"] .ring { opacity: 0.25; }
 .fx-head { transform-origin: 50% 90%; transition: transform 0.25s, rotate 0.35s, translate 0.3s; }
 .fx-eye { transform-origin: center; transition: opacity 0.12s, scale 0.2s, translate 0.25s; }
 /* "He looks at you" (gaze.js): his eyes follow their face. */
-#emblem.gazing .fx-eye { translate: calc(var(--gaze-x, 0) * 5px) calc(var(--gaze-y, 0) * 3.5px); }
+#emblem.gazing .fx-eye { translate: calc(var(--gaze-x, 0) * 7px) calc(var(--gaze-y, 0) * 4px); }
+#emblem.gazing .fx-head { rotate: calc(var(--gaze-x, 0) * 5deg); }
+.gaze-video { position: fixed; left: 0; bottom: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; z-index: -2; }
 .fx-wink { opacity: 0; transition: opacity 0.12s; }
 .fx-eyes { transform-origin: center; animation: blink 5s infinite; transition: translate 0.3s, scale 0.2s, opacity 0.15s; }
 .fx-eyes-happy { opacity: 0; transition: opacity 0.15s; }
@@ -615,7 +617,7 @@ body[data-state="speaking"] #emblem[data-viseme="rest"] .fx-mouth-closed { opaci
 body[data-state="speaking"] .fx-body { animation: talk-sway 2.8s ease-in-out infinite; }
 @keyframes talk-sway { 0%, 100% { rotate: -1.2deg; } 50% { rotate: 1.2deg; } }
 .mood-beat .fx-head { translate: 0 2.5px; }
-.fx-head { transition: translate 0.12s ease-out; }
+.fx-head { transition: translate 0.12s ease-out, rotate 0.3s ease-out; }
 body[data-state="listening"] .fx-head { translate: 0 1.5px; }
 body[data-state="listening"] .fx-ear { scale: 1.04; }
 

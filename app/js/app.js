@@ -1224,7 +1224,9 @@ $('wake-forget').addEventListener('click', () => {
 
 // ---------- watch mode (watch.js) ----------
 
+watch.addEventListener('camera', () => updateGaze());
 watch.addEventListener('state', (e) => {
+  updateGaze(); // "He looks at you" gives the camera to watch mode, and gets it back
   $('watch-bar').hidden = !e.detail.watching;
   $('watch-what').textContent = e.detail.what;
   $('watch-status').textContent = 'Looking for changes...';
@@ -1266,13 +1268,23 @@ async function updateGaze() {
     if (gaze.running) gaze.stop();
     return;
   }
+  // iPhones run one camera at a time: if his camera (or watch mode's) is on,
+  // share its picture when it faces them, or else just look ahead.
   const { source, facing } = gazeVision;
-  if (source === 'screen' || (source === 'camera' && facing !== 'user')) {
+  let borrow = null;
+  if (watch.usingCamera) {
+    if (!watch.watching || watch.facing !== 'user') {
+      if (gaze.running) gaze.stop();
+      return;
+    }
+    borrow = { video: $('watch-video') };
+  } else if (source === 'screen' || (source === 'camera' && facing !== 'user')) {
     if (gaze.running) gaze.stop(); // the camera faces away from them: just look ahead
     return;
+  } else if (source === 'camera') {
+    borrow = { video: $('viewer-video') };
   }
-  const borrow = source === 'camera' ? { video: $('viewer-video') } : null;
-  if (gaze.running && !!gaze.borrowed === !!borrow) return;
+  if (gaze.running && gaze.borrowed?.video === borrow?.video) return;
   if (gaze.running) gaze.stop();
   try {
     await gaze.start({ borrow });

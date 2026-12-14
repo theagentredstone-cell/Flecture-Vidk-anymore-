@@ -564,11 +564,15 @@ async function watchFor(ctx, args) {
   }
   const minutes = Math.max(1, Math.min(120, Number(args.minutes) || 30));
   // Watch mode takes over the camera, so it can keep going after the talk.
-  if (camera) await ctx.cameraOff?.();
+  // Claimed first, so "He looks at you" doesn't grab it while it changes hands.
+  ctx.watch.claim?.(true);
   try {
+    if (camera) await ctx.cameraOff?.();
     await ctx.watch.start({ what, minutes, facing: camera?.facing || 'environment', video: document.getElementById('watch-video') });
   } catch (e) {
     return { response: { error: `Couldn't start watching: ${e.message}` } };
+  } finally {
+    ctx.watch.claim?.(false);
   }
   return {
     response: {

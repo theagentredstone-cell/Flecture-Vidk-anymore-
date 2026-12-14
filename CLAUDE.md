@@ -179,8 +179,15 @@ has the user-facing overview and the step-by-step roadmap.
   tflite) on the vendored ONNX Runtime, 5 times a second on a mirrored
   128x128 center square; anchors are decoded in the worker. Own front-camera
   stream unless the main camera faces them (then it borrows that video);
-  never runs while asleep. Sets `--gaze-x/--gaze-y` and `.gazing` on
-  #emblem (eyes only; look-* fidgets pause), and a 'back' note after 30 s
+  never runs while asleep. Its own video must be in the page (`.gaze-video`,
+  2 px, nearly invisible), or iPhones stop sending its pictures. iPhones run
+  one camera at a time, so it steps aside while his back camera or watch
+  mode has the camera (`watch.usingCamera`; `watchFor` claims the camera
+  before it changes hands) and borrows watch mode's video if that's the
+  front camera. `start()` marks itself on at once and a `turn` counter lets
+  a `stop()` cancel a camera that's still opening, so two cameras never run.
+  Sets `--gaze-x/--gaze-y` and `.gazing` on #emblem (eyes and a slight
+  head tilt; look-* fidgets pause), and a 'back' note after 30 s
   away, at most every 2 min. Camera pictures never leave the phone. The
   e2e test feeds it the astronaut fixture (NASA, public domain).
 - Watch mode (`watch.js`): owns its own camera stream (it takes over from
