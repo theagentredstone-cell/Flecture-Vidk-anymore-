@@ -90,6 +90,18 @@ export class GitHub {
     return data?.workflow_runs || [];
   }
 
+  // Whether the repo has a secret with this name: 'set' | 'missing' |
+  // 'unknown' (the token isn't allowed to look at secrets; values are never readable).
+  async secretStatus(repo, name) {
+    try {
+      await this.request('GET', `/repos/${repo}/actions/secrets/${name}`);
+      return 'set';
+    } catch (e) {
+      if (e.status === 404) return 'missing';
+      return 'unknown';
+    }
+  }
+
   // File names in .github/workflows ([] if there are none).
   async workflowFiles(repo) {
     try {

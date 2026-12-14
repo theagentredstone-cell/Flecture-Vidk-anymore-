@@ -30,6 +30,15 @@
   --pressed-line: #4a5f70;
   --overlay: rgba(10, 16, 22, 0.88);
   --log-bg: #0b1117;
+  --hero-bg: transparent;      /* the top section (Courier paints it teal) */
+  --hero-ink: var(--text);
+  --hero-muted: var(--muted);
+  --hero-chip: var(--bg-2);
+  --bubble-user-ink: var(--text);
+  --bubble-fox-ink: var(--text);
+  --bubble-fox-line: transparent;
+  --ok-ink: var(--listen);
+  --warn-ink: var(--warn);
   color-scheme: dark;
 
   /* Corners (Settings > Look > Corners) */
@@ -48,6 +57,26 @@
 }
 
 /* ---------- color themes (Settings > Look) ---------- */
+
+/* Courier (the default): Fletcher's own colors. A flat teal top (his jacket)
+   so his orange stands out, warm paper below for the conversation, fox orange
+   for main buttons, scarf red to stop. No glows. */
+:root[data-theme="courier"] {
+  --bg: #f6f1ea; --bg-2: #ece5db; --card: #ffffff; --line: #e2d9cc;
+  --text: #1d1915; --muted: #6e655b; --fox: #e2681c;
+  --listen: #4cc995; --talk: #f39a4b; --warn: #e8b04a; --stop: #c63c30;
+  --glow: transparent; --pattern: rgba(29, 25, 21, 0.06); --accent-shadow: transparent;
+  --on-accent: #ffffff;
+  --bubble-user: #234f55; --bubble-user-ink: #f7f1e8;
+  --bubble-fox: #ffffff; --bubble-fox-ink: #1d1915; --bubble-fox-line: #e2d9cc;
+  --notice-bg: #fff4e4; --notice-line: #f0d6b0; --notice-text: #7a4510;
+  --danger-text: #b42318; --danger-line: #f1b7ae;
+  --chip-ok: #dcf1e5; --chip-warn: #f8ebcf; --chip-bad: #fbe0dc;
+  --ok-ink: #17784e; --warn-ink: #8a5a0c;
+  --pressed-line: #b9ad9d; --overlay: rgba(246, 241, 234, 0.95); --log-bg: #efe8de;
+  --hero-bg: #234f55; --hero-ink: #f7f1e8; --hero-muted: #b8cfcd; --hero-chip: rgba(255, 255, 255, 0.1);
+  color-scheme: light;
+}
 
 :root[data-theme="foxfire"] {
   --bg: #170d07; --bg-2: #24140b; --card: #2b170c; --line: #4a2a15;
@@ -174,6 +203,22 @@ button { font: inherit; color: inherit; }
     var(--bg);
 }
 
+/* ---------- the top section: header, status and Fletcher ---------- */
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 20px 14px;
+  background: var(--hero-bg);
+  color: var(--hero-ink);
+}
+
+.hero .top { align-self: stretch; margin: 0 -20px; }
+.hero .icon-btn { color: var(--hero-muted); }
+.hero .icon-btn.cc[aria-pressed="true"] { color: var(--hero-ink); }
+.hero .message { color: var(--hero-muted); }
+
 /* ---------- header and status ---------- */
 
 .top {
@@ -220,8 +265,8 @@ button { font: inherit; color: inherit; }
   margin-top: 4px;
   padding: 6px 14px;
   border-radius: var(--r-pill);
-  background: var(--bg-2);
-  border: 1px solid var(--line);
+  background: var(--hero-chip);
+  border: 0;
   font-size: 14px;
   font-weight: 600;
   color: var(--state-color);
@@ -261,9 +306,9 @@ body[data-state="reconnecting"] .status .dot { animation: pulse 0.8s ease-in-out
 
 .emblem-wrap {
   position: relative;
-  width: min(62vw, 250px);
+  width: min(58vw, 240px, 32dvh);
   aspect-ratio: 1;
-  margin-top: 3vh;
+  margin-top: 2vh;
 }
 
 /* A solid circle behind the fox, for themes where he'd blend in (Orange Crush). */
@@ -288,15 +333,14 @@ body[data-state="reconnecting"] .status .dot { animation: pulse 0.8s ease-in-out
   inset: 4%;
   border-radius: 50%;
   border: 3px solid var(--state-color);
-  opacity: calc(0.35 + var(--level) * 0.65);
-  transform: scale(calc(1 + var(--level) * 0.12));
-  box-shadow: 0 0 calc(10px + var(--level) * 50px) color-mix(in srgb, var(--state-color) 55%, transparent);
+  opacity: calc(0.55 + var(--level) * 0.45);
+  transform: scale(calc(1 + var(--level) * 0.08));
   transition: border-color 0.3s;
 }
 
 body[data-state="asleep"] .emblem { filter: saturate(0.55) brightness(0.85); }
 body[data-state="asleep"] .ring,
-body[data-state="error"] .ring { opacity: 0.25; box-shadow: none; }
+body[data-state="error"] .ring { opacity: 0.25; }
 
 /* ---------- Fletcher's face and body ----------
    States come from body[data-state]; short moods (happy, thinking, surprised,
@@ -307,7 +351,9 @@ body[data-state="error"] .ring { opacity: 0.25; box-shadow: none; }
 .fx-ear { transition: transform 0.3s, rotate 0.15s; }
 .fx-ear-l { transform-origin: 80% 100%; }
 .fx-ear-r { transform-origin: 20% 100%; }
-.fx-head { transform-origin: 50% 90%; transition: transform 0.25s; }
+.fx-head { transform-origin: 50% 90%; transition: transform 0.25s, rotate 0.35s, translate 0.3s; }
+.fx-eye { transform-origin: center; transition: opacity 0.12s, scale 0.2s; }
+.fx-wink { opacity: 0; transition: opacity 0.12s; }
 .fx-eyes { transform-origin: center; animation: blink 5s infinite; transition: translate 0.3s, scale 0.2s, opacity 0.15s; }
 .fx-eyes-happy { opacity: 0; transition: opacity 0.15s; }
 .fx-brow { transition: transform 0.25s; }
@@ -379,6 +425,90 @@ body[data-state="waking"] .fx-think circle, body[data-state="reconnecting"] .fx-
 .mood-alert .fx-ear-l { transform: rotate(10deg); }
 .mood-alert .fx-ear-r { transform: rotate(-10deg); }
 .mood-alert .fx-brow { transform: translateY(-4px); }
+
+/* ---------- expressions he chooses (express tool) or that his words trigger ---------- */
+
+/* wink: one eye closed */
+.mood-wink .fx-eye-r { opacity: 0; }
+.mood-wink .fx-wink { opacity: 1; }
+.mood-wink .fx-brow-r { transform: translateY(2px); }
+.mood-wink .fx-brow-l { transform: translateY(-3px); }
+
+/* laugh: happy eyes, rosy cheeks, head shaking with laughter */
+.mood-laugh .fx-eyes { opacity: 0; }
+.mood-laugh .fx-eyes-happy { opacity: 1; }
+.mood-laugh .fx-blush { opacity: 0.65; }
+.mood-laugh .fx-head { animation: laugh 0.22s ease-in-out 6 alternate; }
+.mood-laugh .fx-tail { animation: wag 0.3s ease-in-out 6 alternate; }
+
+/* sad: droopy ears, worried brows, eyes down */
+.mood-sad .fx-ear-l { transform: rotate(-22deg); }
+.mood-sad .fx-ear-r { transform: rotate(22deg); }
+.mood-sad .fx-brow-l { transform: rotate(16deg) translateY(-1px); }
+.mood-sad .fx-brow-r { transform: rotate(-16deg) translateY(-1px); }
+.mood-sad .fx-eyes { translate: 0 2px; }
+.mood-sad .fx-head { translate: 0 3px; }
+
+/* embarrassed: big blush, looks away, ears back */
+.mood-embarrassed .fx-blush { opacity: 0.85; }
+.mood-embarrassed .fx-eyes { translate: 4px 2px; }
+.mood-embarrassed .fx-ear-l { transform: rotate(-12deg); }
+.mood-embarrassed .fx-ear-r { transform: rotate(12deg); }
+.mood-embarrassed .fx-head { rotate: 4deg; }
+
+/* excited: bouncing, tail going */
+.mood-excited .fx-head { animation: bounce 0.38s ease-in-out 4; }
+.mood-excited .fx-tail { animation: wag 0.26s ease-in-out 8 alternate; }
+.mood-excited .fx-eyes { scale: 1.1; }
+.mood-excited .fx-brow { transform: translateY(-4px); }
+
+/* proud: chin up, smug half-closed eyes */
+.mood-proud .fx-head { rotate: -4deg; translate: 0 -3px; }
+.mood-proud .fx-eyes { scale: 1 0.55; }
+.mood-proud .fx-brow { transform: translateY(-2px); }
+
+/* confused: head tilt, one eyebrow up, eyes up */
+.mood-confused .fx-head { rotate: 9deg; }
+.mood-confused .fx-brow-r { transform: translateY(-6px) rotate(-6deg); }
+.mood-confused .fx-brow-l { transform: translateY(1px); }
+.mood-confused .fx-eyes { translate: -3px -3px; }
+
+/* mischief: narrowed eyes, one brow down, sly tilt */
+.mood-mischief .fx-eyes { scale: 1 0.6; }
+.mood-mischief .fx-brow-l { transform: rotate(10deg) translateY(2px); }
+.mood-mischief .fx-brow-r { transform: translateY(-4px); }
+.mood-mischief .fx-head { rotate: -5deg; }
+
+/* yes and no */
+.mood-nod .fx-head { animation: nod 0.5s ease-in-out 2; }
+.mood-shake .fx-head { animation: shake 0.32s ease-in-out 3; }
+
+/* eyebrows up on the loud parts while he talks */
+.mood-brow-up .fx-brow { transform: translateY(-4px); }
+
+/* ---------- fidgets: little idle movements (see avatar.js) ---------- */
+
+.idle-look-l .fx-eyes { translate: -4px 0; }
+.idle-look-l .fx-head { rotate: -3deg; }
+.idle-look-r .fx-eyes { translate: 4px 0; }
+.idle-look-r .fx-head { rotate: 3deg; }
+.idle-look-up .fx-eyes { translate: 1px -4px; }
+.idle-ear-l .fx-ear-l { animation: flick-l 0.5s ease-in-out; }
+.idle-ear-r .fx-ear-r { animation: flick-r 0.5s ease-in-out; }
+.idle-tail .fx-tail { animation: swish 1.4s ease-in-out; }
+.idle-tilt .fx-head { rotate: -7deg; }
+.idle-blink2 .fx-eyes { animation: blink2 0.6s ease-in-out; }
+.idle-nod .fx-head { animation: nod 0.5s ease-in-out; }
+.idle-brow .fx-brow-r { transform: translateY(-4px); }
+
+@keyframes laugh { from { rotate: -3deg; translate: 0 0; } to { rotate: 3deg; translate: 0 -2px; } }
+@keyframes bounce { 0%, 100% { translate: 0 0; } 45% { translate: 0 -7px; } }
+@keyframes nod { 0%, 100% { translate: 0 0; } 40% { translate: 0 5px; } 70% { translate: 0 -1px; } }
+@keyframes shake { 0%, 100% { rotate: 0deg; } 25% { rotate: -7deg; } 75% { rotate: 7deg; } }
+@keyframes flick-l { 0%, 100% { rotate: 0deg; } 40% { rotate: -16deg; } 70% { rotate: 6deg; } }
+@keyframes flick-r { 0%, 100% { rotate: 0deg; } 40% { rotate: 16deg; } 70% { rotate: -6deg; } }
+@keyframes swish { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-12deg); } 65% { transform: rotate(8deg); } }
+@keyframes blink2 { 0%, 100% { scale: 1 1; } 20%, 60% { scale: 1 0.1; } 40% { scale: 1 1; } }
 
 @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
 @keyframes perk-l { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(7deg); } }
@@ -512,12 +642,15 @@ body[data-captions="off"] .captions { visibility: hidden; }
 .captions li.user {
   align-self: flex-end;
   background: var(--bubble-user);
+  color: var(--bubble-user-ink);
   border-bottom-right-radius: 4px;
 }
 
 .captions li.fletcher {
   align-self: flex-start;
   background: var(--bubble-fox);
+  color: var(--bubble-fox-ink);
+  box-shadow: inset 0 0 0 1px var(--bubble-fox-line);
   border-bottom-left-radius: 4px;
 }
 
@@ -651,8 +784,8 @@ body[data-captions="off"] .captions { visibility: hidden; }
   color: var(--muted);
 }
 
-.chip.working { background: var(--chip-warn); color: var(--warn); }
-.chip.done { background: var(--chip-ok); color: var(--listen); }
+.chip.working { background: var(--chip-warn); color: var(--warn-ink); }
+.chip.done { background: var(--chip-ok); color: var(--ok-ink); }
 .chip.failed, .chip.stuck { background: var(--chip-bad); color: var(--danger-text); }
 
 .updates li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
@@ -667,12 +800,24 @@ body[data-captions="off"] .captions { visibility: hidden; }
   font-size: 15px;
 }
 
-.repo-list .ready { color: var(--listen); font-size: 13px; font-weight: 600; }
+.repo-list .ready { color: var(--ok-ink); font-size: 13px; font-weight: 600; }
+.repo-list li.repo { display: block; }
+.repo-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.repo-note { margin: 8px 0 2px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--bg-2); font-size: 14px; }
+.repo-note.error { color: var(--danger-text); }
+.repo-note .step { margin: 4px 0; }
+.repo-note .step.done { color: var(--muted); }
+.repo-note .tick { display: inline-block; width: 1.4em; font-weight: 800; color: var(--fox); }
+.repo-note .step.done .tick { color: var(--listen); }
+.repo-note a { color: var(--fox); font-weight: 600; }
+.hint-inline { color: var(--muted); }
+.repo-right { display: flex; align-items: center; gap: 12px; }
+.linkish { border: 0; background: none; padding: 6px 0; color: var(--fox); font-weight: 600; font-size: 14px; }
 .sheet label.sub-label { margin-top: 14px; }
 .cards .card-kind { font-size: 11px; font-weight: 800; letter-spacing: 0.6px; color: var(--fox); text-transform: uppercase; }
 .cards .card-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.chip.passed { background: var(--chip-ok); color: var(--listen); }
-.chip.running, .chip.waiting-tests { background: var(--chip-warn); color: var(--warn); }
+.chip.passed { background: var(--chip-ok); color: var(--ok-ink); }
+.chip.running, .chip.waiting-tests { background: var(--chip-warn); color: var(--warn-ink); }
 .confirm-card textarea[readonly] { color: var(--muted); }
 .repo-list .btn { padding: 6px 10px; font-size: 13px; }
 
@@ -706,13 +851,11 @@ body[data-captions="off"] .captions { visibility: hidden; }
   border: 2px solid rgba(128, 128, 128, 0.35);
 }
 
-.style-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
-.style-row > span { color: var(--muted); font-size: 14px; flex-shrink: 0; }
+.style-row { margin-top: 14px; }
+.style-row > span { display: block; color: var(--muted); font-size: 14px; margin-bottom: 6px; }
 
 .seg {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 4px;
   padding: 3px;
   border-radius: var(--r-pill);
@@ -721,6 +864,9 @@ body[data-captions="off"] .captions { visibility: hidden; }
 }
 
 .seg button {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
   border: 0;
   background: none;
   padding: 6px 10px;
@@ -827,13 +973,11 @@ body[data-captions="off"] .captions { visibility: hidden; }
   background: var(--fox);
   border-color: transparent;
   color: var(--on-accent);
-  box-shadow: 0 6px 24px var(--accent-shadow);
 }
 
 .round.big.end {
   background: var(--stop);
   color: #fff;
-  box-shadow: 0 6px 24px rgba(229, 83, 75, 0.35);
 }
 
 .round:active { transform: scale(0.96); }

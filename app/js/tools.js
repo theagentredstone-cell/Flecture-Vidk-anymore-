@@ -113,6 +113,24 @@ const GITHUB_TOOLS = [
   },
 ];
 
+const FACE_TOOLS = [
+  {
+    name: 'express',
+    description:
+      "Show a feeling on your face on their screen: happy, laugh, wink, surprised, thinking, sad, embarrassed, excited, proud, confused, mischief, nod, shake. Use it now and then when it fits what you're saying, at most once or twice per reply. Never mention that you're doing it.",
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        expression: {
+          type: 'STRING',
+          enum: ['happy', 'laugh', 'wink', 'surprised', 'thinking', 'sad', 'embarrassed', 'excited', 'proud', 'confused', 'mischief', 'nod', 'shake'],
+        },
+      },
+      required: ['expression'],
+    },
+  },
+];
+
 const VOICE_TOOLS = [
   {
     name: 'who_is_talking',
@@ -123,7 +141,7 @@ const VOICE_TOOLS = [
 
 // The `tools` list for the voice brain's setup.
 export function buildTools({ search, github = true, voices = true }) {
-  const declarations = [...SATCHEL_TOOLS, ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : [])];
+  const declarations = [...SATCHEL_TOOLS, ...FACE_TOOLS, ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : [])];
   const tools = [{ functionDeclarations: declarations }];
   if (search) tools.push({ googleSearch: {} });
   return tools;
@@ -141,6 +159,10 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'upgrade_myself': return withGitHub(ctx, () => upgradeMyself(ctx, args));
     case 'install_upgrade': return withGitHub(ctx, () => installUpgrade(ctx, args));
     case 'who_is_talking': return whoIsTalking(ctx);
+    case 'express':
+      return ctx.express?.(args.expression)
+        ? { response: { result: 'shown' } }
+        : { response: { error: `Unknown expression "${args.expression}".` } };
     default: return { response: { error: `There's no tool called ${name}.` } };
   }
 }

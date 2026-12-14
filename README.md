@@ -26,7 +26,10 @@ free tier.
 
 **Bonus: Fletcher comes alive.** His mouth moves when he talks, his ears perk
 up when you talk, and he has faces: happy, thinking, surprised, worried and
-sleepy (with Z's). His tail wags on good news, his satchel opens when he saves
+sleepy (with Z's). He fidgets on his own (glances around, flicks an ear,
+tilts his head), his face reacts to his own words ("haha" makes him laugh),
+and he can pick expressions himself: wink, laugh, sad, embarrassed, excited,
+proud, confused, mischief, nod and shake. His tail wags on good news, his satchel opens when he saves
 a memory, and a letter pops out for deliveries.
 
 Later: MiniCPM-o running on your own PC instead of Gemini, and a real iPhone
@@ -66,8 +69,9 @@ Tips:
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
   update, fully close Fletcher and open him again.
-- **Look** (Settings, top): pick a color theme (Night Courier, Fox Fire,
-  Orange Crush, Sunset Run, Autumn Day, Forest Path, Neon Arcade), then mix
+- **Look** (Settings, top): pick a color theme (Courier, the default, in
+  Fletcher's own teal, orange and red; Night Courier, Fox Fire, Orange Crush,
+  Sunset Run, Autumn Day, Forest Path, Neon Arcade), then mix
   in corners (round, soft, sharp), a font (normal, bubbly, typewriter,
   storybook), a background (glow, plain, map grid, stars), and whether
   Fletcher has eyebrows. It changes
@@ -109,6 +113,8 @@ Tips:
      upgrades)
    - **Workflows:** Read and write (only needed for "Add Claude")
    - **Actions:** Read-only (so he can see whether an upgrade's tests passed)
+   - **Secrets:** Read-only (optional: lets Fletcher check whether the Claude
+     token secret is set; secret values can never be read)
 5. Tap **Generate token** and copy it.
 6. In Fletcher, open Settings, paste it under **GitHub token**, and tap
    **Connect**.

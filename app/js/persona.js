@@ -109,6 +109,12 @@ Upgrading yourself
 
   const now = context.now ? describeNow(context.now) : '';
 
+  const face = `
+
+Your face
+- They can see you on their screen as an animated fox. Your face moves on its own while you talk and listen.
+- Use the express tool now and then to show a feeling that fits: a wink at a joke, a laugh, proud after a win, embarrassed when teased, confused when something's odd. At most once or twice per reply, and never mention it.`;
+
   const quiet = context.quiet
     ? `
 
@@ -160,7 +166,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${seeing}${searching}${satchel}${errands}${upgrades}${voices}${quiet}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${face}${seeing}${searching}${satchel}${errands}${upgrades}${voices}${quiet}
 
 Other people
 ${otherPeople}

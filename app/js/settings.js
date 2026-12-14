@@ -17,7 +17,8 @@ export const DEFAULTS = {
   selfRepo: '', // Fletcher's own repo (owner/name); empty = work it out from the web address
   groupMode: false, // only talk when someone talks to him
   quietMode: false, // wake with the mic off and his voice silent: type and read instead
-  theme: 'night', // Settings > Look (see js/look.js)
+  theme: 'courier', // Settings > Look (see js/look.js)
+  lookVersion: 2, // 2 = Courier became the default look
   corners: 'round',
   font: 'system',
   background: 'glow',

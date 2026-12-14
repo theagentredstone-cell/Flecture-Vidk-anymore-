@@ -69,9 +69,10 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","express","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","express"]');
+check('persona tells him about his face', /Your face/.test(prompt) && /express tool/.test(prompt));
 const FIX = new URL('./fixtures/voices/', import.meta.url);
 const fixPcm = (n) => { const b = readFileSync(new URL(`${n}.i16`, FIX)); return new Int16Array(b.buffer, b.byteOffset, b.length / 2); };
 {
@@ -219,6 +220,7 @@ await context.route('https://api.github.com/**', async (route) => {
     return files ? reply(200, files.map((name) => ({ name }))) : reply(404, { message: 'Not Found' });
   }
   if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/)) && req.method() === 'PUT') {
+    if (m[1] === 'fox-owner/old-thing') return reply(403, { message: 'Resource not accessible by personal access token' });
     const body = req.postDataJSON();
     gh.puts.push({ repo: m[1], path: m[2], ...body });
     gh.workflows[m[1]] = [...(gh.workflows[m[1]] || []), m[2].split('/').pop()];
@@ -283,7 +285,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => {
   if (m.type() !== 'error') return;
   // The fake GitHub answers 401/404 on purpose (wrong token, no workflows folder).
-  if (/^Failed to load resource: .*\((Unauthorized|Not Found)\)$/.test(m.text()) && m.location().url.startsWith('https://api.github.com/')) return;
+  if (/^Failed to load resource: .*\((Unauthorized|Forbidden|Not Found)\)$/.test(m.text()) && m.location().url.startsWith('https://api.github.com/')) return;
   errors.push(m.text());
 });
 const untagged = [];
@@ -473,6 +475,19 @@ try {
   check('shows "Took out of satchel" on screen', !!(await waitFor(async () => /^Took out of satchel: Science project/.test(await page.locator('#captions li.notice').last().textContent()))));
   r = await mock.callTool('forget', { about: 'pizza' });
   check('forget says when nothing matched, and lists the notes', r?.response?.result === 'nothing matched' && r.response.notes_in_satchel.length === 1);
+  // His face: expressions he chooses, words that show, and idle fidgets.
+  r = await mock.callTool('express', { expression: 'wink' });
+  check('he can choose an expression (wink)', r?.response?.result === 'shown' && (await S(() => document.getElementById('emblem').classList.contains('mood-wink'))));
+  check('...and his eye really closes', !!(await waitFor(async () => (await opacity('.fx-wink')) === '1', 1000)));
+  check("choosing a face doesn't make him look like he's thinking", !(await S(() => document.getElementById('emblem').classList.contains('mood-thinking'))));
+  r = await mock.callTool('express', { expression: 'dance' });
+  check('unknown expressions are refused', /Unknown expression/.test(r?.response?.error || ''));
+  await sleep(1600);
+  mock.speakText('Haha, good one!', 0.4);
+  check('his own words show on his face ("haha" makes him laugh)', !!(await waitFor(async () => (await hist()).includes('laugh'))));
+  await waitFor(async () => (await st()) === 'listening');
+  check('he fidgets on his own while listening', !!(await waitFor(async () => (await hist()).some((m) => m.startsWith('idle-')), 9000)), (await hist()).join(','));
+
   r = await mock.callTool('fly', {});
   check('an unknown tool gets an error answer, not silence', /no tool called fly/.test(r?.response?.error || ''));
   mock.speakWithSources();
@@ -506,7 +521,14 @@ try {
   const put = gh.puts[0];
   check('...the right file with the right contents', put.path === '.github/workflows/claude.yml'
     && Buffer.from(put.content, 'base64').toString('utf8') === CLAUDE_WORKFLOW, put.path);
-  check('...and says what is left to do', !!(await waitFor(async () => /CLAUDE_CODE_OAUTH_TOKEN/.test(await page.textContent('#gh-status')))));
+  check('...and shows the remaining setup steps right there', !!(await waitFor(async () => /CLAUDE_CODE_OAUTH_TOKEN/.test(await page.textContent('#gh-repos li:has-text("my-site") .repo-note')))));
+  check('...with links to install the Claude app and add the secret',
+    (await page.getAttribute('#gh-repos li:has-text("my-site") .repo-note a:has-text("Install")', 'href')) === 'https://github.com/apps/claude/installations/new'
+    && (await page.getAttribute('#gh-repos li:has-text("my-site") .repo-note a:has-text("Add secret")', 'href')) === 'https://github.com/fox-owner/my-site/settings/secrets/actions/new');
+  await page.click('#gh-repos li:has-text("old-thing") button');
+  check('if the token may not add workflows, it says how to fix it, right under the project',
+    !!(await waitFor(async () => /set both Contents and Workflows to "Read and write"/.test((await page.textContent('#gh-repos li:has-text("old-thing") .repo-note.error').catch(() => '')) || ''))));
+  check('...and the button can be tried again', !(await page.isDisabled('#gh-repos li:has-text("old-thing") button')));
   check('...and marks it ready', !!(await waitFor(async () => (await page.textContent('#gh-repos li:has-text("my-site")')).includes('Claude ready'))));
   await shot(page, '09-github-settings');
   await page.click('#settings .sheet-head button');
@@ -865,9 +887,11 @@ try {
 
   // ---------- Look: themes and styles ----------
   const rootVar = (n) => S((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), n);
-  check('starts with the Night Courier theme', (await S(() => document.documentElement.dataset.theme)) === 'night' && (await rootVar('--bg')) === '#101820');
+  check('starts with the Courier theme', (await S(() => document.documentElement.dataset.theme)) === 'courier' && (await rootVar('--bg')) === '#f6f1ea');
+  check('Courier paints the top section teal', (await S(() => getComputedStyle(document.querySelector('.hero')).backgroundColor)) === 'rgb(35, 79, 85)');
+  check('no glowing ring around Fletcher', (await S(() => getComputedStyle(document.querySelector('.ring')).boxShadow)) === 'none');
   await page.click('#settings-btn');
-  check('Look shows all 7 themes', (await page.locator('.theme-swatch').count()) === 7);
+  check('Look shows all 8 themes', (await page.locator('.theme-swatch').count()) === 8);
   await page.click('.theme-swatch[data-theme="foxfire"]');
   check('tapping a theme changes the colors right away', (await S(() => document.documentElement.dataset.theme)) === 'foxfire' && (await rootVar('--bg')) === '#170d07');
   check('...marks it as chosen', (await page.getAttribute('.theme-swatch[data-theme="foxfire"]', 'aria-checked')) === 'true');
@@ -896,7 +920,7 @@ try {
   await page.click('.theme-swatch[data-theme="crush"]');
   check('Orange Crush puts a dark circle behind the fox', (await S(() => getComputedStyle(document.querySelector('.emblem-wrap'), '::before').backgroundColor)) === 'rgb(42, 22, 8)');
   await page.click('#look-reset');
-  check('Back to normal restores the original look', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'night,round,system,glow');
+  check('Back to normal restores the original look', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'courier,round,system,glow');
   check('...and brings the eyebrows back', (await S(() => document.documentElement.dataset.brows)) === 'on');
   await page.click('#settings .sheet-head button');
 

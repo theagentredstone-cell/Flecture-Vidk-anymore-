@@ -135,6 +135,8 @@ export function startMock({ port = 8787 } = {}) {
       c.send({ toolCall: { functionCalls: [{ id, name, args }] } });
       return answer;
     },
+    // Fletcher says something specific (a transcript plus a tone).
+    speakText(text, seconds = 0.4) { const c = latest(); if (c) speak(c, text, seconds); },
     // A reply that used Google Search, with its sources.
     speakWithSources() {
       const c = latest();

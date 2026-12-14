@@ -127,6 +127,10 @@ session.addEventListener('state', (e) => {
 // ---------- his expressions ----------
 
 session.addEventListener('toolstart', () => avatar.hold('thinking'));
+session.addEventListener('express', (e) => avatar.express(e.detail.expression));
+// His own words show on his face too ("haha" -> laugh, "whoa" -> surprised...).
+session.addEventListener('transcript', (e) => { if (e.detail.who === 'fletcher') avatar.fromWords(e.detail.text); });
+avatar.startFidgeting(() => session.state);
 session.addEventListener('toolend', () => avatar.release('thinking'));
 session.addEventListener('notice', (e) => {
   const t = e.detail.text;
@@ -307,6 +311,7 @@ session.addEventListener('vision', (e) => {
 let level = 0;
 let mouth = 0;
 let mouthW = 1;
+let lastPeak = 0;
 let micLevel = 0;
 function animate() {
   const { mic, voice } = session.levels();
@@ -319,6 +324,11 @@ function animate() {
   const shape = talking ? 0.78 + 0.4 * (0.5 + 0.5 * Math.sin(performance.now() / 95 + voice * 6)) : 1;
   mouthW = mouthW * 0.6 + shape * 0.4;
   micLevel = micLevel * 0.7 + (session.state === 'listening' ? mic : 0) * 0.3;
+  // Eyebrows go up on the loud parts while he talks.
+  if (session.state === 'speaking' && voice > 0.5 && performance.now() - lastPeak > 1400) {
+    lastPeak = performance.now();
+    avatar.react('brow-up', 380);
+  }
   body.style.setProperty('--level', level.toFixed(3));
   body.style.setProperty('--mouth', mouth.toFixed(3));
   body.style.setProperty('--mouth-w', mouthW.toFixed(3));
@@ -587,32 +597,78 @@ $('satchel-clear').addEventListener('click', () => {
   if (confirm('Take everything out of Fletcher\'s satchel? He will forget all of it.')) clearNotes();
 });
 
+// Per-repo messages under each project (kept when the list redraws).
+const repoNotes = new Map(); // full_name -> { error } | { steps: true }
+
 function renderRepos() {
   const list = $('gh-repos');
   list.innerHTML = '';
   for (const r of github.repos) {
-    const li = el('li');
-    li.append(link(`https://github.com/${r.full_name}`, r.name));
+    const li = el('li', 'repo');
+    const row = el('div', 'repo-row');
+    row.append(link(`https://github.com/${r.full_name}`, r.name));
     if (r.claudeReady) {
-      li.append(el('span', 'ready', 'Claude ready'));
+      const right = el('span', 'repo-right');
+      const steps = el('button', 'linkish', repoNotes.get(r.full_name)?.steps ? 'Hide' : 'Setup steps');
+      steps.type = 'button';
+      steps.addEventListener('click', () => {
+        repoNotes.set(r.full_name, repoNotes.get(r.full_name)?.steps ? {} : { steps: true });
+        renderRepos();
+      });
+      right.append(el('span', 'ready', 'Claude ready'), steps);
+      row.append(right);
     } else {
       const add = el('button', 'btn', 'Add Claude');
       add.type = 'button';
-      add.addEventListener('click', async () => {
-        if (!confirm(`Add the Claude Code workflow to ${r.name}? This commits .github/workflows/claude.yml to its main branch.`)) return;
-        add.disabled = true;
-        try {
-          await github.addClaudeWorkflow(r.full_name, CLAUDE_WORKFLOW);
-          $('gh-status').textContent = `Added to ${r.name}. Last step: add the CLAUDE_CODE_OAUTH_TOKEN secret to that repo (see the README).`;
-        } catch (e) {
-          add.disabled = false;
-          $('gh-status').textContent = `Couldn't add it: ${e.message}`;
-        }
-      });
-      li.append(add);
+      add.addEventListener('click', () => addClaude(r, add));
+      row.append(add);
     }
+    li.append(row);
+    const note = repoNotes.get(r.full_name);
+    if (note?.error) li.append(el('p', 'repo-note error', note.error));
+    if (note?.steps) li.append(setupSteps(r));
     list.append(li);
   }
+}
+
+async function addClaude(r, button) {
+  if (!confirm(`Add the Claude Code workflow to ${r.name}? This adds .github/workflows/claude.yml to its main branch.`)) return;
+  button.disabled = true;
+  button.textContent = 'Adding...';
+  try {
+    await github.addClaudeWorkflow(r.full_name, CLAUDE_WORKFLOW);
+    repoNotes.set(r.full_name, { steps: true });
+    log(`added the Claude workflow to ${r.full_name}`);
+  } catch (e) {
+    log(`Add Claude failed for ${r.full_name}: ${e.status || ''} ${e.message}`);
+    repoNotes.set(r.full_name, {
+      error: e.status === 403 || e.status === 404
+        ? 'Your GitHub token isn\'t allowed to add workflow files. On GitHub, edit the token (Settings > Developer settings > Fine-grained tokens) and set both Contents and Workflows to "Read and write", then try again.'
+        : `Couldn't add it: ${e.message}`,
+    });
+  }
+  renderRepos();
+}
+
+// The one-time steps that make Claude errands work in a repo, with links.
+function setupSteps(r) {
+  const box = el('div', 'repo-note');
+  const item = (done, text, href, label) => {
+    const p = el('p', `step ${done === true ? 'done' : ''}`);
+    p.append(el('span', 'tick', done === true ? '\u2713' : '\u25CB'), text);
+    if (href && done !== true) p.append(' ', link(href, label));
+    return p;
+  };
+  box.append(item(true, 'Claude workflow added.'));
+  box.append(item(null, 'Install the Claude app on this repo.', 'https://github.com/apps/claude/installations/new', 'Install'));
+  const secret = item(null, 'Add the CLAUDE_CODE_OAUTH_TOKEN secret (made with "claude setup-token" on a computer).',
+    `https://github.com/${r.full_name}/settings/secrets/actions/new`, 'Add secret');
+  box.append(secret);
+  github.client().secretStatus(r.full_name, 'CLAUDE_CODE_OAUTH_TOKEN').then((status) => {
+    if (status === 'set') secret.replaceWith(item(true, 'Claude token secret added.'));
+    if (status === 'unknown') secret.append(el('span', 'hint-inline', " (Fletcher can't check this one.)"));
+  });
+  return box;
 }
 
 async function connectGitHub() {
@@ -843,6 +899,11 @@ onLog((line) => {
 
 // ---------- start ----------
 
+// One time: Courier replaced Night Courier as the default look.
+{
+  const s = JSON.parse(localStorage.getItem('fletcher.settings.v1') || '{}');
+  if (!s.lookVersion) updateSettings({ lookVersion: 2, theme: !s.theme || s.theme === 'night' ? 'courier' : s.theme });
+}
 applyLook(currentLook());
 fillVoices();
 applyCaptions(loadSettings().captions);

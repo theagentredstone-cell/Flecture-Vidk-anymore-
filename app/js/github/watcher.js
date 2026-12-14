@@ -195,7 +195,13 @@ export class GitHubWatcher extends EventTarget {
   }
 
   async addClaudeWorkflow(repo, yaml) {
-    await this.client().putFile(repo, CLAUDE_WORKFLOW_PATH, yaml, 'Let Claude Code do errands (added by Fletcher)');
+    try {
+      await this.client().putFile(repo, CLAUDE_WORKFLOW_PATH, yaml, 'Let Claude Code do errands (added by Fletcher)');
+    } catch (e) {
+      // 422: a claude.yml is already there, so it's ready anyway.
+      if (e.status !== 422) throw e;
+      this.log(`${repo} already has ${CLAUDE_WORKFLOW_PATH}`);
+    }
     this.repos = this.repos.map((r) => (r.full_name === repo ? { ...r, claudeReady: true } : r));
     this.dispatchEvent(new Event('change'));
   }
