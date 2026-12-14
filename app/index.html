@@ -403,6 +403,15 @@
                 <path d="M93,153 Q100,149 107,153 Q105,159 100,159 Q95,159 93,153 Z" fill="#e0707a"/>
                 <path d="M91.5,146.3 Q100,149.3 108.5,146.3" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
               </g>
+              <!-- Lip sync shapes (lipsync.js): a round "oh" and a wide "ee". -->
+              <g class="fx-mouth-o">
+                <ellipse cx="100" cy="151.5" rx="5.6" ry="6.6" fill="#3b1512"/>
+                <ellipse cx="100" cy="155" rx="3.2" ry="2.4" fill="#e0707a"/>
+              </g>
+              <g class="fx-mouth-e">
+                <path d="M87,145.5 Q100,150 113,145.5 Q112,154 100,155 Q88,154 87,145.5 Z" fill="#3b1512"/>
+                <path d="M89.4,146.4 Q100,150.6 110.6,146.4 L110.2,148.8 Q100,152.6 89.8,148.8 Z" fill="#fff"/>
+              </g>
             </g>
           </g>
         </g>
@@ -475,6 +484,31 @@
       <p class="watch-status" id="watch-status"></p>
     </div>
     <button class="btn" id="watch-stop" type="button">Stop</button>
+  </div>
+
+  <!-- A little Fletcher who runs across the screen with a letter when news
+       arrives (a finished errand, a report). -->
+  <div class="courier-run" id="courier-run" aria-hidden="true">
+    <svg viewBox="0 0 120 80" width="96" height="64">
+      <g class="cr-bob">
+        <g class="cr-tail">
+          <path d="M30,44 C14,38 6,26 10,18 C16,24 24,30 34,36 Z" fill="#e9782c"/>
+          <path d="M10,18 C9,24 12,27 15,29 C13,24 13,21 10,18 Z" fill="#f6e7d0"/>
+        </g>
+        <g class="cr-legs-back"><rect x="40" y="52" width="6" height="18" rx="3" fill="#1d3b40"/><rect x="66" y="52" width="6" height="18" rx="3" fill="#1d3b40"/></g>
+        <ellipse cx="56" cy="44" rx="24" ry="14" fill="#2f5f66"/>
+        <path d="M46,34 L74,52" stroke="#8a5426" stroke-width="4"/>
+        <rect x="40" y="46" width="16" height="11" rx="2" fill="#7a4a22"/>
+        <g class="cr-legs-front"><rect x="46" y="52" width="6" height="18" rx="3" fill="#24494f"/><rect x="72" y="52" width="6" height="18" rx="3" fill="#24494f"/></g>
+        <path d="M74,36 L84,14 L90,30 Z" fill="#f28c38"/>
+        <path d="M86,20 L96,8 L98,26 Z" fill="#e9782c"/>
+        <path d="M72,40 C72,26 84,20 96,24 C104,27 110,34 112,38 C104,42 96,46 86,46 C78,46 72,44 72,40 Z" fill="#f28c38"/>
+        <path d="M96,40 C102,40 108,39 112,38 C108,44 100,47 92,46 Z" fill="#f6e7d0"/>
+        <circle cx="112" cy="37.5" r="2.4" fill="#1d1410"/>
+        <circle cx="94" cy="31" r="2" fill="#1d1410"/>
+        <g class="cr-letter"><rect x="100" y="42" width="16" height="11" rx="1.5" fill="#f6efe3"/><path d="M100,42 L108,48 L116,42" fill="none" stroke="#c9b89b" stroke-width="1.4"/></g>
+      </g>
+    </svg>
   </div>
 
   <div class="alarm-card" id="alarm-card" role="alertdialog" aria-labelledby="alarm-title" hidden>

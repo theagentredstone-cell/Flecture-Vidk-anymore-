@@ -210,6 +210,13 @@ has the user-facing overview and the step-by-step roadmap.
   helper verifies (push/mailroom.js `gitHubHook`); only "Fletcher errand
   update:" comments ping, once each. Turning notifications or pings off
   deletes the webhooks.
+- Lip sync (`lipsync.js`): `player.bands()` sums real energy (from the
+  analyser's decibels) in low/mid/high bands; `visemeFrom` picks O (low),
+  E (high), A, or rest, held 70 ms; app.js sets `#emblem[data-viseme]` and
+  CSS shows `.fx-mouth-o` / `.fx-mouth-e` / `.fx-mouth-open` /
+  `.fx-mouth-closed`. The mock server's voice cycles 330/1250/3600 Hz so
+  tests see all shapes. `.courier-run` is the little runner for news
+  (`runDelivery`, at most every 4 s, off with Reduce Motion).
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

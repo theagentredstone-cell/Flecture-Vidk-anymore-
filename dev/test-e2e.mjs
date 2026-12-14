@@ -25,6 +25,7 @@ import { sunTimes, isNight } from '../app/js/clock.js';
 import { condition, describeWeather, looksLike } from '../app/js/weather.js';
 import { words as searchWords, scoreTalk } from '../app/js/archive.js';
 import { readQuotaError, nextPacificMidnight } from '../app/js/quota.js';
+import { visemeFrom } from '../app/js/lipsync.js';
 import { FakeStorage } from './fake-storage.mjs';
 import { cleanUrl } from '../app/js/tools.js';
 
@@ -110,6 +111,8 @@ check('...and scores talks that mention them', scoreTalk({ summary: '- Planning 
   const reset = new Date(nextPacificMidnight(new Date(2026, 11, 14, 17, 30).getTime()));
   check('...daily limits reset at midnight Pacific (2 AM in Chicago)', reset.getHours() === 2 && reset.getMinutes() === 0 && reset.getDate() === 15, reset.toString());
 }
+check('lip sync shapes: low "oh", high "ee", open "ah", quiet closed', visemeFrom({ low: 0.8, mid: 0.2, high: 0.05 }, 0.4) === 'O' && visemeFrom({ low: 0.2, mid: 0.3, high: 0.5 }, 0.4) === 'E'
+  && visemeFrom({ low: 0.4, mid: 0.5, high: 0.1 }, 0.4) === 'A' && visemeFrom({ low: 0.8, mid: 0.2, high: 0.05 }, 0.02) === 'rest');
 check('persona explains searching old talks', /\nOld talks\n/.test(prompt) && /never make up what was said/.test(prompt));
 {
   const w = { at: Date.now(), unit: 'F', wind: 'mph', temp: 34, feels: 27, code: 71, windSpeed: 12, high: 38, low: 25, rainChance: 60 };
@@ -595,7 +598,7 @@ try {
   mock.speakLong(5);
   check('talks when the server sends audio', !!(await waitFor(async () => (await st()) === 'speaking')));
   check('his mouth moves with his voice', !!(await waitFor(async () => (await cssVar('--mouth')) > 0.05)), String(await cssVar('--mouth')));
-  check('his open mouth shows while talking', (await opacity('.fx-mouth-open')) === '1');
+  check('a mouth shape shows while talking', !!(await waitFor(async () => ['.fx-mouth-open', '.fx-mouth-o', '.fx-mouth-e'].some((q) => q) && (await opacity('.fx-mouth-open')) === '1' || (await opacity('.fx-mouth-o')) === '1' || (await opacity('.fx-mouth-e')) === '1')));
   {
     const widths = [];
     for (let i = 0; i < 6; i++) { widths.push(await cssVar('--mouth-w')); await sleep(80); }
@@ -609,6 +612,19 @@ try {
   check('looks surprised when you cut him off', (await hist()).includes('surprised'));
   await shot(page, '03-talking');
 
+  {
+    // Lip sync: the fake voice moves between low, middle and high pitches.
+    await waitFor(async () => (await st()) === 'listening');
+    mock.speakLong(3);
+    const seen = new Set();
+    const t0 = Date.now();
+    while (Date.now() - t0 < 2200) {
+      seen.add(await S(() => document.getElementById('emblem').dataset.viseme));
+      await sleep(40);
+    }
+    check('lip sync: round "oh", open "ah" and wide "ee" mouths follow the sound', ['O', 'A', 'E'].every((v) => seen.has(v)), [...seen].join(','));
+    await waitFor(async () => (await st()) === 'listening', 6000);
+  }
   // Google rotating the connection (goAway) -> resume the same conversation.
   const before = mock.conns.length;
   mock.goAway(1);
@@ -735,6 +751,10 @@ try {
   await sleep(1600);
   mock.speakText('Haha, good one!', 0.4);
   check('his own words show on his face ("haha" makes him laugh)', !!(await waitFor(async () => (await hist()).includes('laugh'))));
+  await waitFor(async () => (await st()) === 'listening');
+  await S(() => { window.__fletcher.avatar.history.length = 0; });
+  mock.speakText('Want to hear a joke?', 0.2);
+  check('asking a question, his eyebrows go up', !!(await waitFor(async () => (await hist()).includes('brow-up'))));
   await waitFor(async () => (await st()) === 'listening');
   check('he fidgets on his own while listening', !!(await waitFor(async () => (await hist()).some((m) => m.startsWith('idle-')), 9000)), (await hist()).join(','));
 
@@ -1431,6 +1451,7 @@ try {
   check('...the helper searches the web and reads pages, with a full Flash model', !!(await waitFor(() => google.jobs.length === 1)) && google.jobs[0].tools.join() === 'googleSearch,urlContext'
     && google.jobs[0].model === 'gemini-9-flash' && /Find the best budget microphone under \$50/.test(google.jobs[0].prompt), JSON.stringify(google.jobs[0]));
   check('when the report is ready, he is told the main answer', !!(await waitFor(() => cJb.texts.some((t) => /^\(Your job is done: "Best budget mics under \$50"\. In short: The Fifine K669 is the best pick for voice under \$50\./.test(t)))), JSON.stringify(cJb.texts.slice(-1)));
+  check('a little Fletcher runs across the screen with the news', !!(await waitFor(() => S(() => document.getElementById('courier-run').classList.contains('go')))));
   check('...and a "Report ready" line with an Open button shows', !!(await waitFor(async () => /^Report ready: Best budget mics under \$50Open$/.test(await page.textContent('#captions li.notice >> nth=-1')))));
   await page.click('#captions li.notice >> nth=-1 >> button');
   check('Open shows the report, nicely laid out', (await page.isVisible('#report')) && (await page.textContent('#report-title')) === 'Best budget mics under $50'
