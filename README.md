@@ -113,6 +113,12 @@ Tips:
   dresses for it: a warm scarf when it's cold, his rain cloak when it's wet.
   Late at night he's sleepy and yawns now and then. Settings > Look >
   Weather turns the weather effects and outfits off.
+- **He looks at you** (Settings, off until you turn it on): while he's
+  awake, his eyes follow your face using the front camera, and if you walk
+  away for a while he notices when you're back. It all happens on your
+  phone (Google's small BlazeFace model): the camera pictures never leave
+  it. If his camera is on and facing you, he uses that; facing away, he just
+  looks ahead.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -314,6 +320,7 @@ app/                     the web app (this is what gets hosted)
   js/attach.js           sharing pictures, screenshots and files (the + button)
   js/jobs.js             bigger jobs done in the background, and their reports
   js/weather.js          real weather (Open-Meteo): what he knows, shows and wears
+  js/gaze.js, js/face/   "He looks at you": front camera + BlazeFace, on the phone
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper

@@ -8,6 +8,7 @@ import { discoverLiveModels } from './brain/models.js';
 import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as preparePush, turnOn as pushTurnOn, turnOff as pushTurnOff, sendTest as pushSendTest, syncLetters, registerWorker, cleanHelper } from './push.js';
 import { whereAmI } from './places.js';
 import { prepareFile, ACCEPT as ATTACH_ACCEPT } from './attach.js';
+import { Gaze } from './gaze.js';
 import { loadJobs, onJobs, onJobFinished, resumeJobs, summaryOf, forgetJob } from './jobs.js';
 import { makeBackup, describeBackup, restoreBackup, backupFile, readBackupFile, backupToGitHub, readFromGitHub, backupIfDue, backupState, setBackupRepo } from './backup.js';
 import { WakeWord, learn as learnWake, loadWake, forgetWake, setSensitivity, recordClip, blip } from './wakeword.js';
@@ -52,6 +53,8 @@ const wakeWord = new WakeWord({ log }); // "Hey Fletcher" (wakeword.js)
 let wakeRecorder = (ctx) => recordClip(ctx, 2.5); // the tests swap in recorded speech
 let wakeNeedsTap = false; // iPhones only start audio from a tap
 window.__fletcher = { session, github, voices, avatar, timers, wake: { word: wakeWord, set recorder(fn) { wakeRecorder = fn; } }, weather: { refresh: (force) => refreshWeather(force) } }; // handy for tests and debugging
+const gaze = new Gaze({ log }); // "He looks at you" (gaze.js)
+window.__fletcher.gaze = gaze;
 
 const STATUS = {
   asleep: 'Asleep',
@@ -1122,6 +1125,61 @@ $('wake-forget').addEventListener('click', () => {
   renderWake('Forgotten.');
 });
 
+// ---------- "He looks at you" (gaze.js) ----------
+
+let gazeVision = { source: null, facing: 'environment' };
+
+function gazeWanted() {
+  return loadSettings().gaze && ['listening', 'speaking'].includes(session.state) && document.visibilityState === 'visible';
+}
+
+// Starts or stops following their face, sharing the camera when it's on.
+async function updateGaze() {
+  if (!gazeWanted()) {
+    if (gaze.running) gaze.stop();
+    return;
+  }
+  const { source, facing } = gazeVision;
+  if (source === 'screen' || (source === 'camera' && facing !== 'user')) {
+    if (gaze.running) gaze.stop(); // the camera faces away from them: just look ahead
+    return;
+  }
+  const borrow = source === 'camera' ? { video: $('viewer-video') } : null;
+  if (gaze.running && !!gaze.borrowed === !!borrow) return;
+  if (gaze.running) gaze.stop();
+  try {
+    await gaze.start({ borrow });
+  } catch (e) {
+    log(`looking at you: ${e.message}`);
+    if (e.name === 'NotAllowedError') flash('To look at you, Fletcher needs the camera. Allow it, or turn "He looks at you" off in Settings.');
+  }
+}
+
+gaze.addEventListener('look', (e) => {
+  const { x, y, present } = e.detail;
+  const emblem = $('emblem');
+  emblem.classList.toggle('gazing', present);
+  emblem.style.setProperty('--gaze-x', x.toFixed(3));
+  emblem.style.setProperty('--gaze-y', y.toFixed(3));
+  avatar.lookingAtYou = present;
+});
+gaze.addEventListener('back', (e) => {
+  if (session.state !== 'listening') return;
+  const mins = Math.max(1, Math.round(e.detail.awayMs / 60000));
+  session.tell(`(They just came back in front of the screen after about ${mins} minute${mins === 1 ? '' : 's'} away. A quick, natural "welcome back" is enough; don't make a big deal of it.)`);
+});
+session.addEventListener('state', () => updateGaze());
+session.addEventListener('vision', (e) => {
+  gazeVision = { source: e.detail.source, facing: e.detail.facing };
+  updateGaze();
+});
+document.addEventListener('visibilitychange', () => updateGaze());
+
+$('opt-gaze').addEventListener('change', (e) => {
+  updateSettings({ gaze: e.target.checked });
+  updateGaze(); // inside this tap, so the camera can ask for permission
+});
+
 // ---------- the real world: weather and night (weather.js, clock.js) ----------
 
 function applyWeather(w) {
@@ -1495,6 +1553,7 @@ function openSettings() {
   $('opt-greet').checked = s.greet;
   $('opt-group').checked = s.groupMode;
   $('opt-quiet').checked = s.quietMode;
+  $('opt-gaze').checked = !!s.gaze;
   fillModels(s);
   $('log').textContent = logText();
   renderSatchel();
