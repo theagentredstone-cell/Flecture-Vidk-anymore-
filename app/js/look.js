@@ -19,10 +19,10 @@ export const STYLES = {
   font: [['system', 'Normal'], ['rounded', 'Bubbly'], ['typewriter', 'Typewriter'], ['storybook', 'Storybook']],
   background: [['plain', 'Plain'], ['map', 'Map grid'], ['stars', 'Stars']],
   brows: [['on', 'On'], ['off', 'Off']],
-  outfit: [['cloak', 'Cloak'], ['tabard', 'Tabard'], ['gambeson', 'Gambeson']],
+  outfit: [['courier', 'Courier'], ['tunic', 'Tunic'], ['raincloak', 'Rain cloak']],
 };
 
-export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'plain', brows: 'on', outfit: 'cloak' };
+export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'plain', brows: 'on', outfit: 'courier' };
 
 export function applyLook(look) {
   const l = { ...DEFAULT_LOOK, ...look };

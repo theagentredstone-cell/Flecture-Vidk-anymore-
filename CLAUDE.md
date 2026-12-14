@@ -94,8 +94,12 @@ has the user-facing overview and the step-by-step roadmap.
   warm paper below, no glows or colored shadows). Every theme has its own
   flat `--hero-*` colors for the top section. Keep it flat in all themes: the
   owner found glows and gradients looked AI-made. Fletcher's outfits are
-  medieval and use his own palette (teal #2f5f66, red #c8463a, gold #e2b04a,
-  leather #8a5426). The owner doesn't want brown or green clothes. Themes override them in `:root[data-theme=...]`, and styles
+  plain medieval courier clothes in his own palette (teal #2f5f66, red
+  #c8463a, leather #8a5426). The owner doesn't want brown or green clothes,
+  and gold trims, brooches or stiff collars read as a general or soldier. Keep
+  him a humble messenger; gear like the sealed scroll says "courier".
+- Only animated `.fx-*` parts get `transform-box: fill-box`. Never apply it to
+  every SVG element: it shifts parts drawn with `transform="rotate()/scale()"`. Themes override them in `:root[data-theme=...]`, and styles
   use `data-corners`, `data-font` and `data-bg`. Use variables, not
   hard-coded colors, so every theme keeps working. A new theme needs an entry
   in `look.js` too. An inline script in `index.html` applies the saved look

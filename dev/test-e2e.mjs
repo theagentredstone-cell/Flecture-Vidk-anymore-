@@ -957,13 +957,13 @@ try {
   await page.reload();
   check('the look is remembered after reloading', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'foxfire,sharp,storybook,map');
   check('...including no eyebrows', (await S(() => document.documentElement.dataset.brows)) === 'off');
-  check('he wears the cloak by default', (await S(() => document.documentElement.dataset.outfit)) === 'cloak'
-    && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-cloak')).display)) !== 'none'
-    && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-gambeson')).display)) === 'none');
+  check('he wears the courier outfit by default', (await S(() => document.documentElement.dataset.outfit)) === 'courier'
+    && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-courier')).display)) !== 'none'
+    && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-raincloak')).display)) === 'none');
   await page.click('#settings-btn');
-  await page.click('#look-outfit button[data-value="tabard"]');
-  check('picking an outfit changes his clothes', (await S(() => getComputedStyle(document.querySelector('.fx-outfit-tabard')).display)) !== 'none'
-    && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-cloak')).display)) === 'none');
+  await page.click('#look-outfit button[data-value="tunic"]');
+  check('picking an outfit changes his clothes', (await S(() => getComputedStyle(document.querySelector('.fx-outfit-tunic')).display)) !== 'none'
+    && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-courier')).display)) === 'none');
   check('...and only one outfit shows at a time', (await S(() => [...document.querySelectorAll('.fx-outfit')].filter((g) => getComputedStyle(g).display !== 'none').length)) === 1);
   await page.click('#look-surprise');
   check('Surprise me picks a different theme', (await S(() => document.documentElement.dataset.theme)) !== 'foxfire');

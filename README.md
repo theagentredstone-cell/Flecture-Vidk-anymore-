@@ -73,9 +73,10 @@ Tips:
   Fletcher's own teal, orange and red; Night Courier, Fox Fire, Orange Crush,
   Sunset Run, Autumn Day, Forest Path, Neon Arcade), then mix
   in corners (round, soft, sharp), a font (normal, bubbly, typewriter,
-  storybook), a background (plain, map grid, stars), Fletcher's outfit (all
-  medieval, in his teal, red and gold: a traveler's cloak, a messenger's
-  tabard, or a quilted gambeson), and whether he has eyebrows. It changes
+  storybook), a background (plain, map grid, stars), Fletcher's outfit (plain
+  medieval courier clothes in his teal and red: Courier with a hooded mantle,
+  a simple Tunic, or a Rain cloak; a sealed scroll always pokes out of his
+  satchel), and whether he has eyebrows. It changes
   right away. **Surprise me** picks a random combo, and **Back to normal**
   undoes it all.
 - **Timers and reminders:** "set a timer for 20 minutes for the pasta", or

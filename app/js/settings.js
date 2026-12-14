@@ -23,7 +23,7 @@ export const DEFAULTS = {
   font: 'system',
   background: 'plain',
   brows: 'on', // Fletcher's eyebrows: 'on' | 'off'
-  outfit: 'cloak', // Fletcher's clothes, all medieval: 'cloak' | 'tabard' | 'gambeson'
+  outfit: 'courier', // Fletcher's clothes, plain medieval: 'courier' | 'tunic' | 'raincloak'
   proactiveVia: {}, // per model: 'v1beta' | 'v1alpha' | 'none' (how group mode worked last time)
 };
 

@@ -75,6 +75,7 @@
   --ok-ink: #17784e; --warn-ink: #8a5a0c;
   --pressed-line: #b9ad9d; --overlay: rgba(246, 241, 234, 0.95); --log-bg: #efe8de;
   --hero-bg: #234f55; --hero-ink: #f7f1e8; --hero-muted: #b8cfcd; --hero-chip: rgba(255, 255, 255, 0.1);
+  --emblem-bg: #d9c39b; /* an old-parchment circle behind him, like a portrait on a letter */
   color-scheme: light;
 }
 
@@ -348,7 +349,11 @@ body[data-state="error"] .ring { opacity: 0.25; }
    satchel, delivery, alert) are classes on #emblem set by js/avatar.js.
    --level: whoever is talking; --mouth: his voice; --mic: your voice. */
 
-.emblem * { transform-box: fill-box; }
+/* Only the parts that animate measure transforms from their own box. Applying
+   this to every part shifted things drawn with rotate()/scale() in the SVG. */
+.fx-ear, .fx-head, .fx-eyes, .fx-eye, .fx-eyes-happy, .fx-wink, .fx-brow,
+.fx-mouth-open, .fx-mouth-closed, .fx-tail, .fx-body, .fx-flap, .fx-letter,
+.fx-think, .fx-zzz, .fx-z, .fx-blush { transform-box: fill-box; }
 .fx-ear { transition: transform 0.3s, rotate 0.15s; }
 .fx-ear-l { transform-origin: 80% 100%; }
 .fx-ear-r { transform-origin: 20% 100%; }
@@ -365,12 +370,13 @@ body[data-state="error"] .ring { opacity: 0.25; }
 .fx-blush { opacity: 0; transition: opacity 0.3s; }
 .mood-happy .fx-blush { opacity: 0.55; }
 :root[data-brows="off"] .fx-brow { display: none; }
-/* Outfits (Settings > Look > Outfit), all medieval. Cloak unless another is picked. */
+/* Outfits (Settings > Look > Outfit): plain medieval courier clothes.
+   Courier unless another is picked. */
 .fx-outfit { display: none; }
-:root:not([data-outfit]) .fx-outfit-cloak,
-:root[data-outfit="cloak"] .fx-outfit-cloak,
-:root[data-outfit="tabard"] .fx-outfit-tabard,
-:root[data-outfit="gambeson"] .fx-outfit-gambeson { display: inline; }
+:root:not([data-outfit]) .fx-outfit-courier,
+:root[data-outfit="courier"] .fx-outfit-courier,
+:root[data-outfit="tunic"] .fx-outfit-tunic,
+:root[data-outfit="raincloak"] .fx-outfit-raincloak { display: inline; }
 .fx-mouth-closed { transition: opacity 0.1s; }
 .fx-tail { transform-origin: 15% 100%; }
 .fx-body { transform-origin: 50% 100%; }
