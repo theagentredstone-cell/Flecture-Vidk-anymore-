@@ -1390,6 +1390,7 @@ body[data-captions="off"] .captions { visibility: hidden; }
 .sheet input[type="password"],
 .sheet input[type="text"],
 .sheet input[type="url"],
+.sheet textarea#shortcut-names,
 .sheet select {
   width: 100%;
   min-width: 0;

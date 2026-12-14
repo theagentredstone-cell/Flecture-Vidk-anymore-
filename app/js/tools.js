@@ -312,6 +312,22 @@ const WATCH_TOOLS = [
   },
 ];
 
+const SHORTCUT_TOOLS = [
+  {
+    name: 'run_shortcut',
+    description:
+      "Run one of their iPhone Shortcuts (the ones listed in your instructions), like setting a real alarm, sending a text, playing music or turning lights off. A Run card appears and nothing happens until they tap Run; then the Shortcuts app opens for a moment.",
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        name: { type: 'STRING', description: 'The shortcut, as listed.' },
+        input: { type: 'STRING', description: 'Text to hand the shortcut, if it takes some, like "7:00 AM" or the message to send.' },
+      },
+      required: ['name'],
+    },
+  },
+];
+
 const MEMORY_TOOLS = [
   {
     name: 'search_old_talks',
@@ -331,7 +347,7 @@ const MEMORY_TOOLS = [
 // The `tools` list for the voice brain's setup.
 export function buildTools({ search, github = true, voices = true }) {
   const declarations = [
-    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...JOB_TOOLS, ...WATCH_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
+    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...JOB_TOOLS, ...WATCH_TOOLS, ...SHORTCUT_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
     ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : []),
   ];
   const tools = [{ functionDeclarations: declarations }];
@@ -360,6 +376,7 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'look_closer': return lookCloser(ctx, args);
     case 'start_job': return startJobTool(ctx, args);
     case 'watch_for': return watchFor(ctx, args);
+    case 'run_shortcut': return runShortcut(ctx, args);
     case 'stop_watching': return stopWatching(ctx);
     case 'check_jobs': return checkJobs();
     case 'read_report': return readReport(args);
@@ -497,6 +514,42 @@ Answer in plain spoken English, under 120 words, no formatting. Quote any text e
   } catch (e) {
     return { response: { error: `Couldn't look closer: ${e.message}` } };
   }
+}
+
+// ---------- iPhone Shortcuts ----------
+
+// The link that runs a shortcut in Apple's Shortcuts app.
+export function shortcutUrl(name, input = '') {
+  let url = `shortcuts://run-shortcut?name=${encodeURIComponent(name)}`;
+  if (input) url += `&input=text&text=${encodeURIComponent(input)}`;
+  return url;
+}
+
+function runShortcut(ctx, args) {
+  const known = loadSettings().shortcuts || [];
+  const asked = String(args.name || '').trim();
+  if (!asked) return { response: { error: 'Which shortcut?' } };
+  const name = known.find((k) => k.toLowerCase() === asked.toLowerCase()) || (known.length ? null : asked);
+  if (!name) {
+    return { response: { error: `There's no shortcut called "${asked}" in their list.`, their_shortcuts: known, note: 'If they made it, they can add its exact name in Settings, under iPhone Shortcuts.' } };
+  }
+  const input = String(args.input || '').trim();
+  // Nothing runs without their tap: a shortcut can send texts and change things.
+  ctx.confirm({
+    kind: 'shortcut',
+    title: `Run your "${name}" shortcut?`,
+    subtitle: input ? 'It gets this (you can change it):' : 'It opens the Shortcuts app for a moment.',
+    text: input,
+    allowEmpty: true,
+    action: 'Run',
+    // Opening the Shortcuts app has to happen right in the tap.
+    onSend: (text) => ctx.openUrl?.(shortcutUrl(name, text)),
+  }).then((sent) => {
+    ctx.note(sent === null
+      ? `(They didn't run the "${name}" shortcut.)`
+      : `(They tapped Run: the Shortcuts app is running "${name}". When they're back, check it did what they wanted.)`);
+  });
+  return { response: { status: 'waiting for them to tap Run', note: 'A Run card is on their screen.' } };
 }
 
 // ---------- watch mode (watch.js) ----------

@@ -639,7 +639,7 @@ function showConfirm() {
     return;
   }
   $('confirm-title').textContent = card.title;
-  $('confirm-repo').textContent = `Project: ${card.repo}`;
+  $('confirm-repo').textContent = card.subtitle || `Project: ${card.repo}`;
   $('confirm-text').value = card.text;
   $('confirm-text').readOnly = !!card.readOnly;
   // If voices are saved, show whose voice asked for this.
@@ -654,13 +654,30 @@ function answerConfirm(send) {
   const card = confirmQueue.shift();
   if (!card) return;
   const text = $('confirm-text').value.trim();
-  card.resolve(send && text ? text : null);
-  log(`errand card: ${send && text ? 'sent' : 'cancelled'}`);
+  const ok = send && (text || card.allowEmpty);
+  if (ok) card.onSend?.(text); // right in the tap (e.g. opening the Shortcuts app)
+  card.resolve(ok ? text : null);
+  log(`${card.kind || 'errand'} card: ${ok ? 'sent' : 'cancelled'}`);
   showConfirm();
 }
 
 $('confirm-send').addEventListener('click', () => answerConfirm(true));
 $('confirm-cancel').addEventListener('click', () => answerConfirm(false));
+
+// ---------- iPhone Shortcuts ----------
+
+// Opens another app's link (the Shortcuts app). Tests swap this out.
+window.__fletcher.openUrl = (url) => { location.href = url; };
+session.addEventListener('openurl', (e) => {
+  log('opening the Shortcuts app');
+  window.__fletcher.openUrl(e.detail.url);
+});
+
+$('shortcut-names').addEventListener('change', (e) => {
+  const names = [...new Set(e.target.value.split('\n').map((n) => n.trim()).filter(Boolean))].slice(0, 30);
+  updateSettings({ shortcuts: names });
+  e.target.value = names.join('\n');
+});
 
 // ---------- he catches his own bugs (bugs.js) ----------
 
@@ -1636,6 +1653,8 @@ function openSettings() {
   $('opt-quiet').checked = s.quietMode;
   $('opt-gaze').checked = !!s.gaze;
   $('opt-tone').checked = s.hearTone !== false;
+  $('shortcut-names').value = (s.shortcuts || []).join('\n');
+  $('shortcuts-guide').href = `https://github.com/${s.selfRepo || selfRepoFromLocation(location) || 'theagentredstone-cell/Flecture-Vidk-anymore-'}#iphone-shortcuts`;
   fillModels(s);
   $('log').textContent = logText();
   renderSatchel();

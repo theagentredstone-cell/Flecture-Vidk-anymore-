@@ -81,9 +81,9 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","watch_for","stop_watching","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","report_bug","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","watch_for","stop_watching","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","report_bug","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","watch_for","stop_watching","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","watch_for","stop_watching","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
 check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
   && cleanUrl('not a link') === null && cleanUrl('javascript:alert(1)') === null);
 {
@@ -1470,6 +1470,35 @@ try {
   await page.click('#watch-stop');
   check('...until Stop turns the camera off', !(await S(() => !!window.__fletcher.watch.stream)));
   mock.config.replyEveryChunks = 40;
+
+  // ---------- iPhone Shortcuts ----------
+  await S(() => { window.__opened = []; window.__fletcher.openUrl = (u) => window.__opened.push(u); });
+  await page.click('#settings-btn');
+  await page.fill('#shortcut-names', 'Set alarm\n  Lights off \nSet alarm\n');
+  await page.dispatchEvent('#shortcut-names', 'change');
+  check('Settings keeps the shortcut names, tidied', (await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).shortcuts.join('|'))) === 'Set alarm|Lights off');
+  check('...with a guide to making good ones', /#iphone-shortcuts$/.test(await page.getAttribute('#shortcuts-guide', 'href')));
+  await page.click('#settings .sheet-head button');
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  const cSc = mock.latest();
+  check('he knows which shortcuts he can run', /run_shortcut: "Set alarm", "Lights off"/.test(cSc.setup.systemInstruction.parts[0].text));
+  r = await mock.callTool('run_shortcut', { name: 'set alarm', input: '7:00 AM' });
+  check('run_shortcut shows a Run card first', r?.response?.status === 'waiting for them to tap Run' && !!(await waitFor(() => page.isVisible('#confirm-card')))
+    && (await page.textContent('#confirm-title')) === 'Run your "Set alarm" shortcut?' && (await page.textContent('#confirm-send')) === 'Run' && (await page.inputValue('#confirm-text')) === '7:00 AM');
+  check('...and nothing runs before the tap', (await S(() => window.__opened.length)) === 0);
+  await page.fill('#confirm-text', '7:15 AM');
+  await page.click('#confirm-send');
+  check('tapping Run opens the Shortcuts app with what they wanted', (await S(() => window.__opened[0])) === 'shortcuts://run-shortcut?name=Set%20alarm&input=text&text=7%3A15%20AM');
+  check('...and he knows to check it worked', !!(await waitFor(() => cSc.texts.some((t) => /^\(They tapped Run: the Shortcuts app is running "Set alarm"\./.test(t)))));
+  await mock.callTool('run_shortcut', { name: 'Lights off' });
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check('a shortcut with nothing to pass can still run', (await page.inputValue('#confirm-text')) === '');
+  await page.click('#confirm-cancel');
+  check('...and Cancel runs nothing', (await S(() => window.__opened.length)) === 1 && !!(await waitFor(() => cSc.texts.some((t) => /didn't run the "Lights off" shortcut/.test(t)))));
+  r = await mock.callTool('run_shortcut', { name: 'Order pizza' });
+  check("one that isn't in their list isn't run", /no shortcut called "Order pizza"/.test(r?.response?.error || '') && r.response.their_shortcuts.join() === 'Set alarm,Lights off');
+  await page.click('#wake-btn');
 
   // ---------- he catches his own bugs and offers a fix ----------
   const bugIssues0 = gh.issues.length;

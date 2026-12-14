@@ -195,6 +195,12 @@ has the user-facing overview and the step-by-step roadmap.
   card, tap required) or `report_bug`. **Fletcher's repo is public**:
   `safeLog` strips tool answers, quoted text, emails and key-like strings,
   and reports never include conversations, notes or names. Keep it that way.
+- iPhone Shortcuts: `run_shortcut` only for names in `settings.shortcuts`
+  (if any are listed), always behind the Run card (`kind: 'shortcut'`,
+  editable input). The card's `onSend` opens `shortcuts://run-shortcut?...`
+  synchronously inside the tap (via the session's 'openurl' event and
+  `window.__fletcher.openUrl`, which tests replace). There's no way to get a
+  shortcut's result back into a web app, so he asks if it worked.
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

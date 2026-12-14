@@ -312,6 +312,7 @@ export class FletcherSession extends EventTarget {
           group,
           quiet: this.quiet,
           tone: affective,
+          shortcuts: settings.shortcuts || [],
           location: !!settings.location,
           push: pushOn(),
           voices: (this.voices?.profiles() || []).map((p) => ({ name: p.name, owner: p.owner })),
@@ -641,6 +642,7 @@ export class FletcherSession extends EventTarget {
       voices: this.voices,
       timers: this.timers,
       watch: this.watch, // watch mode (watch.js)
+      openUrl: (url) => this.#emit('openurl', { url }), // the app opens it (Shortcuts)
       camera: () => (this.vision?.source === 'camera' ? { facing: this.vision.facing } : null),
       cameraOff: () => this.setVision(null),
       shared: () => this.lastShared || null, // the last picture or file from the + button

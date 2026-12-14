@@ -50,6 +50,7 @@ const NOT_YET = {
 // context.voices: [{ name, owner }] people he can recognize by voice.
 // context.quiet: they're typing and reading his replies as captions.
 // context.tone: he can hear their tone of voice (affective dialog is on).
+// context.shortcuts: names of iPhone Shortcuts he may run.
 // context.location: Location is turned on in Settings.
 // context.push: timers and reminders also pop up when the app is closed.
 // context.memory: his journal of recent talks, from journal.recall():
@@ -218,6 +219,14 @@ How they sound
 - Don't announce it ("you sound sad") unless it's kind and natural to ask, like "Rough day?". Never guess out loud about how other people in the room feel.`
     : '';
 
+  const shortcuts = context.shortcuts
+    ? `
+
+iPhone Shortcuts
+- ${context.shortcuts.length ? `You can run these Shortcuts on their iPhone with run_shortcut: ${context.shortcuts.map((n) => `"${n}"`).join(', ')}. Use them when they ask for something one of them does (real alarms, texts, music, lights...). A Run card appears and they tap Run; the Shortcuts app opens for a moment.` : "They haven't listed any iPhone Shortcuts yet. If they want you to set real alarms, send texts or control things, tell them they can make a shortcut for it and add its name in Settings, under iPhone Shortcuts."}
+- Only run one when your person asks for it out loud. If it'll send something to someone, say what first.`
+    : '';
+
   const quiet = context.quiet
     ? `
 
@@ -269,7 +278,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${jobs}${watching}${files}${places}${lookups}${satchel}${memory}${oldTalks}${errands}${upgrades}${voices}${tone}${quiet}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${jobs}${watching}${files}${places}${lookups}${satchel}${memory}${oldTalks}${errands}${upgrades}${voices}${tone}${shortcuts}${quiet}
 
 Other people
 ${otherPeople}
