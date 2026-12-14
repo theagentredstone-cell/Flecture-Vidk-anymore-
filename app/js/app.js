@@ -8,7 +8,7 @@ import { discoverLiveModels } from './brain/models.js';
 import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as preparePush, turnOn as pushTurnOn, turnOff as pushTurnOff, sendTest as pushSendTest, syncLetters, registerWorker, cleanHelper } from './push.js';
 import { whereAmI } from './places.js';
 import { forgetRoughPlace } from './clock.js';
-import { catchUp as journalCatchUp, listTalks, forgetTalk, forgetAllTalks, onJournalChange, describeWhen } from './journal.js';
+import { catchUp as journalCatchUp, listTalks, forgetTalk, forgetAllTalks, onJournalChange, describeWhen, archivedCount } from './journal.js';
 import { log, logText, onLog } from './log.js';
 import { VERSION } from './version.js';
 import { loadNotes, removeNote, clearNotes, onSatchelChange } from './satchel.js';
@@ -681,6 +681,10 @@ onSatchelChange(() => { if (dialog.open) renderSatchel(); });
 function renderTalks() {
   const list = $('talk-list');
   const talks = listTalks();
+  archivedCount().then((n) => {
+    $('talks-archive').textContent = n ? `${n} talk${n === 1 ? '' : 's'} saved in all. Ask Fletcher about any of them.` : '';
+    $('talks-clear').hidden = !n && !listTalks().length;
+  });
   list.innerHTML = '';
   $('talks-count').textContent = talks.length ? `(${talks.length})` : '';
   $('talks-clear').hidden = !talks.length;
@@ -718,7 +722,7 @@ $('opt-talks').addEventListener('change', (e) => {
 });
 
 $('talks-clear').addEventListener('click', () => {
-  if (confirm('Forget all your recent talks? Fletcher will start fresh next time.')) forgetAllTalks();
+  if (confirm('Forget all your talks, recent and old? Fletcher will start fresh.')) forgetAllTalks();
 });
 
 // ---------- location ----------

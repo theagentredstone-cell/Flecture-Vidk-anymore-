@@ -92,6 +92,10 @@ has the user-facing overview and the step-by-step roadmap.
   word, and the talk so far when a reconnect can't resume. It's background:
   the persona tells him not to recap it or bring it up out of the blue. Talks
   left open when the app closed are filed on the next start (`catchUp`).
+  Every filed talk is also kept for a year in `archive.js` (IndexedDB), which
+  `search_old_talks` searches: word roots first, then, only if nothing
+  matches, a text model picks talks from their summaries (never the full
+  lines). Forgetting a talk, or all talks, removes it from both.
   Tests fake Google with `context.route('https://generativelanguage.googleapis.com/**')`.
 - Google's text models (`textmodel.js`, `generateContent`): the live voice
   models can't run code or read URLs themselves (Google's Live API tool

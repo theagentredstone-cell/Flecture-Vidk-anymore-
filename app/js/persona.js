@@ -15,6 +15,7 @@ export const CAPABILITIES = {
   claudeErrands: true, // stage 4 (needs a GitHub token in Settings)
   selfEditing: true, // stage 5 (upgrades go through Claude, tests, and a tap)
   voiceId: true, // stage 6 (needs voices saved in Settings)
+  oldTalks: true, // search_old_talks (up to a year of talks, archive.js)
   location: true, // where_am_i and open_map (location needs turning on in Settings)
   webPages: true, // read_web_page (Google's text model with URL context)
   math: true, // calculate (Google's text model runs code)
@@ -27,6 +28,7 @@ const NOT_YET = {
   memory: 'remember things between conversations',
   claudeErrands: 'send Claude Code off on errands or check on their projects',
   selfEditing: 'upgrade your own code',
+  oldTalks: 'look through your older talks with them',
   location: 'check where they are',
   webPages: 'open and read web pages',
   math: 'run code to work out exact math',
@@ -57,6 +59,7 @@ export function buildSystemInstruction(capabilities = CAPABILITIES, device = { s
   if (capabilities.memory) has.push('keep notes in your satchel between conversations');
   if (capabilities.claudeErrands) has.push('check on their GitHub projects and send errands to Claude Code');
   if (capabilities.selfEditing) has.push('get Claude Code to upgrade your own app');
+  if (capabilities.oldTalks) has.push('look through up to a year of your past talks with them');
   if (capabilities.location) has.push('check where they are (when they allow it) and put Apple Maps directions on their screen');
   if (capabilities.webPages) has.push('open and read a web page they give you');
   if (capabilities.math) has.push('work out exact math by running code');
@@ -92,6 +95,14 @@ ${notes.length ? notes.map((n) => `  - ${n.text}`).join('\n') : '  - Nothing yet
     : '';
 
   const memory = context.memory ? describeMemory(context.memory) : '';
+
+  const oldTalks = capabilities.oldTalks
+    ? `
+
+Old talks
+- search_old_talks looks through up to a year of your talks with them. Use it when they ask about something from a past conversation that you don't already remember, like "what did I tell you about the treehouse?" or "what did we talk about last Tuesday?". For a day or a week, give from and to as YYYY-MM-DD, worked out from today's date.
+- Don't search unless they ask or clearly refer back to an earlier talk. Say what you found in a sentence or two, with when it was. If it's not there, say you can't find it; never make up what was said.`
+    : '';
 
   const places = capabilities.location
     ? `
@@ -211,7 +222,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${places}${lookups}${satchel}${memory}${errands}${upgrades}${voices}${quiet}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${places}${lookups}${satchel}${memory}${oldTalks}${errands}${upgrades}${voices}${quiet}
 
 Other people
 ${otherPeople}

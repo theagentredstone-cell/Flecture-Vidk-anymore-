@@ -22,6 +22,7 @@ import { fbank as jsFbank, int16ToFloat } from '../app/js/voices/fbank.js';
 import { parseWhen, timeLeft, icsFor } from '../app/js/timers.js';
 import { handle as mailroom } from '../push/mailroom.js';
 import { sunTimes } from '../app/js/clock.js';
+import { words as searchWords, scoreTalk } from '../app/js/archive.js';
 import { FakeStorage } from './fake-storage.mjs';
 import { cleanUrl } from '../app/js/tools.js';
 
@@ -78,9 +79,9 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","search_old_talks","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
 check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
   && cleanUrl('not a link') === null && cleanUrl('javascript:alert(1)') === null);
 {
@@ -93,6 +94,11 @@ check('links: "example.com/page" gets https://', cleanUrl('example.com/page') ==
   const hm = (ms) => { const d = new Date(ms); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
   check('sun times are right (Chicago, Dec 14: up 13:11 UTC, down 22:21 UTC)', Math.abs(hm(t.sunrise) - (13 * 60 + 11)) <= 3 && Math.abs(hm(t.sunset) - (22 * 60 + 21)) <= 3, `${new Date(t.sunrise).toISOString()} ${new Date(t.sunset).toISOString()}`);
 }
+check('old-talk search finds word roots', JSON.stringify(searchWords("What did I say about my sister\u2019s birthday parties?")) === '["sister","birthday","party"]'
+  && JSON.stringify(searchWords('treehouses painting')) === '["treehouse","paint"]');
+check('...and scores talks that mention them', scoreTalk({ summary: '- Planning the treehouse.', lines: [{ who: 'user', text: 'We painted the treehouse red' }] }, searchWords('treehouse paint')) >= 1
+  && scoreTalk({ summary: '- Math homework.', lines: [] }, searchWords('treehouse paint')) === 0);
+check('persona explains searching old talks', /\nOld talks\n/.test(prompt) && /never make up what was said/.test(prompt));
 check('persona knows about places, web pages and math', /\nPlaces\n/.test(prompt) && /read_web_page opens a link/.test(prompt) && /calculate runs a small program/.test(prompt));
 check("persona: location off says where to turn it on", /it's off right now/.test(prompt) && /\(it is on\)/.test(buildSystemInstruction(CAPABILITIES, {}, { location: true })));
 check('persona: with notifications on, no calendar nagging', /Notifications are set up/.test(buildSystemInstruction(CAPABILITIES, {}, { push: true })) && /Add to Calendar/.test(prompt));
@@ -334,7 +340,7 @@ await context.route('https://api.github.com/**', async (route) => {
 });
 // A fake Google text model, for summing up talks (journal.js). Tests must
 // never reach the real Google.
-const google = { summaries: [], lists: 0, web: [], math: [] };
+const google = { summaries: [], lists: 0, web: [], math: [], search: [] };
 await context.route('https://generativelanguage.googleapis.com/**', async (route) => {
   const req = route.request();
   const u = new URL(req.url());
@@ -361,6 +367,12 @@ await context.route('https://generativelanguage.googleapis.com/**', async (route
         content: { parts: [{ text: ok ? '**Red foxes** can run about 30 miles per hour.' : '' }] },
         urlContextMetadata: { urlMetadata: [{ retrievedUrl: 'x', urlRetrievalStatus: ok ? 'URL_RETRIEVAL_STATUS_SUCCESS' : 'URL_RETRIEVAL_STATUS_ERROR' }] },
       }] });
+    }
+    if (/Reply with only the numbers of the conversations/.test(prompt)) {
+      google.search.push({ prompt });
+      // Only a question about a sister's celebration is "about" the birthday talk.
+      const hit = /about: "[^"]*(sister|celebrat)/.test(prompt) && prompt.split('\n').find((l) => /^\d+\. .*birthday/.test(l));
+      return reply(200, { candidates: [{ content: { parts: [{ text: hit ? hit.match(/^\d+/)[0] : 'none' }] } }] });
     }
     if (sent.tools?.some((t) => t.codeExecution)) {
       google.math.push({ prompt });
@@ -1189,6 +1201,8 @@ try {
   check('...picking a text model from Google\'s list', google.summaries[sums0].model === 'gemini-9-flash-lite' && (await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).textModels.summary)) === 'gemini-9-flash-lite');
   check('...and the summary is saved, tidied up', !!(await waitFor(async () => (await journalNow()).talks[0]?.summary === '- They are building a treehouse with their dad this weekend.\n- I offered to help draw plans.')),
     (await journalNow()).talks[0]?.summary);
+  const archived = () => S(async () => (await import('/js/archive.js?v=test123')).allTalks());
+  check('the talk is also kept in the archive, with its summary', !!(await waitFor(async () => (await archived()).some((t) => /treehouse/.test(t.summary || '') && t.lines.length === 5))));
   await page.click('#wake-btn');
   await awake();
   const cJ2 = mock.latest();
@@ -1244,6 +1258,47 @@ try {
   await S(() => localStorage.removeItem('fletcher.journal.v1'));
   await page.reload();
   mock.config.replyEveryChunks = 40;
+
+  // ---------- old talks: he can look through up to a year of them ----------
+  const day = (msAgo) => { const d = new Date(Date.now() - msAgo); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  await S(async () => {
+    const a = await import('/js/archive.js?v=test123');
+    await a.clearArchive();
+    const D = 86400e3;
+    const talk = (id, daysAgo, summary, lines) => a.saveTalk({ id, start: Date.now() - daysAgo * D - 600e3, end: Date.now() - daysAgo * D, summary, lines });
+    await talk('old1', 90, "- They planned a surprise party for Mia's 12th birthday.\n- I suggested a scavenger hunt.", [
+      { who: 'user', text: 'Mia turns twelve next week and we want a surprise' }, { who: 'fletcher', text: 'A scavenger hunt would be awesome!' }]);
+    await talk('old2', 40, '- They are building a baking soda volcano for the science fair.', [
+      { who: 'user', text: 'My science fair project is a volcano' }, { who: 'fletcher', text: 'Add dish soap for extra foam!' },
+      { who: 'user', text: 'It is due on the twentieth' }, { who: 'fletcher', text: 'Got it, plenty of time.' }]);
+    await talk('old3', 20, '- We talked about their favorite video games.', [{ who: 'user', text: 'I like racing games' }, { who: 'fletcher', text: 'Nice!' }]);
+    await talk('old4', 400, '- Something from over a year ago.', [{ who: 'user', text: 'volcano long ago' }, { who: 'fletcher', text: 'ok' }]);
+  });
+  check('the archive keeps talks for a year, not longer', (await archived()).map((t) => t.id).join() === 'old1,old2,old3', (await archived()).map((t) => t.id).join());
+  await page.click('#settings-btn');
+  check('Settings says how many talks are kept', !!(await waitFor(async () => /^3 talks saved in all\./.test(await page.textContent('#talks-archive')))), await page.textContent('#talks-archive'));
+  await page.click('#settings .sheet-head button');
+  await page.click('#wake-btn');
+  await awake();
+  check('he knows he can look through old talks', /search_old_talks looks through up to a year/.test(sysText(mock.latest())));
+  r = await mock.callTool('search_old_talks', { query: 'science fair volcano' });
+  check('searching old talks finds the right one by its words', r?.response?.found === 1 && /baking soda volcano/.test(r.response.talks[0].summary), JSON.stringify(r?.response).slice(0, 300));
+  check('...with when it was', /\(40 days ago\)/.test(r?.response?.talks?.[0]?.when || ''), r?.response?.talks?.[0]?.when);
+  check('...and what was said about it', JSON.stringify(r?.response?.talks?.[0]?.what_was_said) === JSON.stringify(['Them: My science fair project is a volcano', 'You: Add dish soap for extra foam!']));
+  check('...without asking Google', google.search.length === 0);
+  r = await mock.callTool('search_old_talks', { query: 'celebration for my sister' });
+  check("when the words don't match, Google matches the meaning from the summaries", r?.response?.found === 1 && /Mia's 12th birthday/.test(r.response.talks[0].summary)
+    && google.search.length === 1 && /about: "celebration for my sister"/.test(google.search[0].prompt), JSON.stringify(r?.response).slice(0, 300));
+  check('...sending only the short summaries', !/scavenger hunt would be awesome/.test(google.search[0].prompt) && /surprise party for Mia/.test(google.search[0].prompt));
+  r = await mock.callTool('search_old_talks', { from: day(21 * 86400e3), to: day(19 * 86400e3) });
+  check('asking about a date range lists the talks from then', r?.response?.found === 1 && /video games/.test(r.response.talks[0].summary), JSON.stringify(r?.response).slice(0, 300));
+  r = await mock.callTool('search_old_talks', { query: 'dinosaurs' });
+  check("nothing found says so (and not to guess)", r?.response?.found === 0 && /don't guess/.test(r.response.note), JSON.stringify(r?.response));
+  await page.click('#wake-btn');
+  await page.click('#settings-btn');
+  await page.click('#talks-clear');
+  check('"Forget all talks" empties the archive too', !!(await waitFor(async () => (await archived()).length === 0)));
+  await page.click('#settings .sheet-head button');
 
   // ---------- Look: themes and styles ----------
   const rootVar = (n) => S((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), n);

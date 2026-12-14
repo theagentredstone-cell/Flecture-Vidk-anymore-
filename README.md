@@ -70,8 +70,12 @@ Tips:
   text model sums it up in a few lines (with your key), and next time he gets
   those plus the last few lines of your last talk, as background he won't
   bring up out of nowhere. Settings, under Recent talks, shows what he
-  remembers: tap x to delete one, or turn it off. Saved only on your phone
-  (the last 12 talks from the past 3 weeks).
+  remembers: tap x to delete one, or turn it off. Saved only on your phone.
+- **Old talks:** he keeps a year of talks and looks through them when you
+  ask, like "what did I tell you about the treehouse?" or "what did we talk
+  about last Tuesday?". He searches for the words first. If that finds
+  nothing, Google's text model reads the short summaries to find the talk you
+  mean. **Forget all talks** in Settings clears everything.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -209,8 +213,10 @@ it, wait a minute, and reload Fletcher.
   anywhere for them.
 - Your GitHub token is saved only on your phone and sent only to GitHub. The
   errands list is saved on your phone too.
-- Recent talks: the captions of your last few talks are saved on your phone,
-  and each talk goes to Google (with your key) to be summed up.
+- Talks: the captions of your talks are saved on your phone for a year. Each
+  talk goes to Google (with your key) to be summed up, and when a search
+  can't find your words, the short summaries go to Google to find the right
+  talk.
 - Location is off until you turn it on, and he only checks when you ask.
   Your rounded position (about 100 m) goes to OpenStreetMap for the place
   name. Only a rough position (about 10 km) is kept on your phone, so he
@@ -264,6 +270,7 @@ app/                     the web app (this is what gets hosted)
                          web pages, math, GitHub, voices
   js/satchel.js          satchel notes (localStorage)
   js/journal.js          recent talks: captions, summaries, what he's told next time
+  js/archive.js          a year of talks (IndexedDB) and searching them
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper
