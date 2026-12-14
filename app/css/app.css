@@ -1146,6 +1146,8 @@ body[data-captions="off"] .captions { visibility: hidden; }
 }
 
 .typebar .btn { border-radius: var(--r-pill); }
+.captions li.shared img { display: block; max-width: 180px; max-height: 180px; border-radius: var(--r-sm); }
+.captions li.shared:has(img) { padding: 4px; }
 #sound-btn .slash { display: none; }
 #sound-btn[aria-pressed="false"] { color: var(--stop); }
 #sound-btn[aria-pressed="false"] .slash { display: inline; }

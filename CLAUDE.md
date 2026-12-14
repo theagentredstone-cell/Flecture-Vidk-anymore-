@@ -149,6 +149,12 @@ has the user-facing overview and the step-by-step roadmap.
   usage. Restoring keeps this phone's key and token, merges the archive, and
   reloads. If you add a new localStorage key that's part of his memory, add
   it to `KEYS` in backup.js.
+- Shared files (`attach.js`, the + button): pictures go to him as one
+  `realtimeInput.video` frame (1024 px) plus a note, and camera frames pause
+  for 4 s so they don't replace it. `look_closer` sends the full-size copy
+  (2048 px) or the PDF to a text model (`generate({ files })`). PDFs and long
+  text files get a gist from the text model first; short text goes in the
+  note. Only the last shared file is kept, in memory (`session.lastShared`).
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

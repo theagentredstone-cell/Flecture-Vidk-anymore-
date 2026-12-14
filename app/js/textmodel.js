@@ -16,8 +16,9 @@ const MAX_TRIES = 5;
 
 // job: a name to remember the working model under ('summary', 'web', 'math').
 // tools: e.g. [{ urlContext: {} }] or [{ codeExecution: {} }].
+// files: [{ mime, data (base64) }] sent along, like a picture or a PDF.
 // Returns { text, parts, candidate, model }.
-export async function generate({ apiKey, job, prompt, tools, maxTokens = 2048, temperature = 0.3 }) {
+export async function generate({ apiKey, job, prompt, tools, files, maxTokens = 2048, temperature = 0.3 }) {
   if (!apiKey) throw Object.assign(new Error('No Gemini API key.'), { stop: true });
   const s = loadSettings();
   const remembered = (s.textModels || {})[job] || (job === 'summary' ? s.textModel : '') || '';
@@ -40,7 +41,7 @@ export async function generate({ apiKey, job, prompt, tools, maxTokens = 2048, t
     if (tried.has(model)) continue;
     tried.add(model);
     try {
-      const out = await call(model, { apiKey, prompt, tools, maxTokens, temperature });
+      const out = await call(model, { apiKey, prompt, tools, files, maxTokens, temperature });
       if (remembered !== model) updateSettings({ textModels: { ...(loadSettings().textModels || {}), [job]: model } });
       countUse(job); // for the free-limit heads-up (quota.js)
       return { ...out, model };
@@ -54,12 +55,12 @@ export async function generate({ apiKey, job, prompt, tools, maxTokens = 2048, t
   throw lastErr || new Error('No Google text model worked.');
 }
 
-async function call(model, { apiKey, prompt, tools, maxTokens, temperature }) {
+async function call(model, { apiKey, prompt, tools, files, maxTokens, temperature }) {
   const res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      contents: [{ role: 'user', parts: [...(files || []).map((f) => ({ inlineData: { mimeType: f.mime, data: f.data } })), { text: prompt }] }],
       ...(tools ? { tools } : {}),
       generationConfig: { temperature, maxOutputTokens: maxTokens },
     }),

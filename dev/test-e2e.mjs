@@ -80,9 +80,9 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","search_old_talks","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
 check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
   && cleanUrl('not a link') === null && cleanUrl('javascript:alert(1)') === null);
 {
@@ -372,7 +372,7 @@ await context.route('https://api.github.com/**', async (route) => {
 });
 // A fake Google text model, for summing up talks (journal.js). Tests must
 // never reach the real Google.
-const google = { summaries: [], lists: 0, web: [], math: [], search: [] };
+const google = { summaries: [], lists: 0, web: [], math: [], search: [], files: [] };
 await context.route('https://generativelanguage.googleapis.com/**', async (route) => {
   const req = route.request();
   const u = new URL(req.url());
@@ -399,6 +399,14 @@ await context.route('https://generativelanguage.googleapis.com/**', async (route
         content: { parts: [{ text: ok ? '**Red foxes** can run about 30 miles per hour.' : '' }] },
         urlContextMetadata: { urlMetadata: [{ retrievedUrl: 'x', urlRetrievalStatus: ok ? 'URL_RETRIEVAL_STATUS_SUCCESS' : 'URL_RETRIEVAL_STATUS_ERROR' }] },
       }] });
+    }
+    const file = sent.contents[0].parts.find((x) => x.inlineData)?.inlineData;
+    if (file) {
+      google.files.push({ mime: file.mimeType, size: file.data.length, prompt: sent.contents[0].parts.at(-1).text, key: req.headers()['x-goog-api-key'] });
+      const text = file.mimeType === 'application/pdf'
+        ? 'A math worksheet about fractions with 10 problems. Problem 3 asks for 3/4 + 1/8. It is due Friday.'
+        : 'The small text says "Meet at **5:30** by the library."';
+      return reply(200, { candidates: [{ content: { parts: [{ text }] } }] });
     }
     if (/Reply with only the numbers of the conversations/.test(prompt)) {
       google.search.push({ prompt });
@@ -1220,6 +1228,54 @@ try {
   await page.uncheck('#opt-location');
   await page.click('#settings .sheet-head button');
 
+  // ---------- sharing pictures, screenshots and files (the + button) ----------
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  const cF = mock.latest();
+  check('the + button shows next to the typing box', await page.isVisible('#attach-btn'));
+  check('he knows how to see their phone screen: a shared screenshot', /how you can see their phone's screen: they take a screenshot and share it/.test(cF.setup.systemInstruction.parts[0].text));
+  // A big "screenshot" with small text.
+  const shotPng = Buffer.from(await S(() => {
+    const c = document.createElement('canvas');
+    c.width = 1170;
+    c.height = 2532;
+    const g = c.getContext('2d');
+    g.fillStyle = '#eef';
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#222';
+    g.font = '28px sans-serif';
+    g.fillText('Meet at 5:30 by the library', 60, 2400);
+    return c.toDataURL('image/png').split(',')[1];
+  }), 'base64');
+  const videoBefore = cF.counts.video;
+  await page.setInputFiles('#attach-input', { name: 'screenshot.png', mimeType: 'image/png', buffer: shotPng });
+  check('sharing a picture sends it to him right away', !!(await waitFor(() => cF.counts.video === videoBefore + 1)) && /^\/9j\//.test(cF.lastVideo || ''), `${cF.counts.video - videoBefore}`);
+  check('...shrunk to a sensible size', (cF.lastVideo || '').length < 400000, String((cF.lastVideo || '').length));
+  check('...with a note saying what it is', !!(await waitFor(() => cF.texts.some((t) => /^\(They shared a picture from their phone: "screenshot\.png"\./.test(t)))));
+  check('...and it shows in the conversation', !!(await waitFor(() => page.isVisible('#captions li.shared img'))));
+  r = await mock.callTool('look_closer', { question: 'What does the small text at the bottom say?' });
+  check('look_closer reads the full-size picture with Google', r?.response?.answer === 'The small text says "Meet at 5:30 by the library."'
+    && google.files.at(-1)?.mime === 'image/jpeg' && /What does the small text at the bottom say\?/.test(google.files.at(-1).prompt) && google.files.at(-1).key === 'test-key-123', JSON.stringify(r?.response));
+  check('...at more detail than what he saw at first', google.files.at(-1).size > (cF.lastVideo || '').length);
+  // A PDF.
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+  await page.setInputFiles('#attach-input', { name: 'homework.pdf', mimeType: 'application/pdf', buffer: pdf });
+  check("a PDF is read by Google's text model and he gets the gist", !!(await waitFor(() => cF.texts.some((t) => /^\(They shared a document, "homework\.pdf"\. In short, it says: A math worksheet about fractions/.test(t))))
+    && google.files.some((f) => f.mime === 'application/pdf'), JSON.stringify(cF.texts.slice(-1)).slice(0, 200));
+  r = await mock.callTool('look_closer', { question: 'What is problem 3?' });
+  check('...and look_closer checks details in it', google.files.at(-1)?.mime === 'application/pdf' && /What is problem 3\?/.test(google.files.at(-1).prompt));
+  // A short text file goes to him as it is.
+  const filesBefore = google.files.length;
+  await page.setInputFiles('#attach-input', { name: 'groceries.txt', mimeType: 'text/plain', buffer: Buffer.from('eggs\nmilk\nfox treats') });
+  check('a short text file goes to him as it is', !!(await waitFor(() => cF.texts.some((t) => /^\(They shared a text file, "groceries\.txt"\. It says:\neggs\nmilk\nfox treats\n/.test(t)))) && google.files.length === filesBefore);
+  // Something he can't open.
+  const textsBefore = cF.texts.length;
+  await page.setInputFiles('#attach-input', { name: 'essay.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from('PK') });
+  check("a file he can't open says so, and nothing is sent", !!(await waitFor(async () => /can't open that kind of file yet/.test(await page.textContent('#message')))) && cF.texts.length === textsBefore, await page.textContent('#message'));
+  await shot(page, '17-shared');
+  await page.click('#wake-btn');
+  r = await mock.callTool('look_closer', { question: 'x' });
+
   // ---------- recent talks: he remembers them after End ----------
   const journalNow = () => S(() => JSON.parse(localStorage.getItem('fletcher.journal.v1') || '{"talks":[]}'));
   const sysText = (c) => c.setup.systemInstruction.parts[0].text;
@@ -1256,7 +1312,8 @@ try {
     JSON.stringify(jr.talks[0].lines));
   check('Google sums it up, with your key', !!(await waitFor(() => google.summaries.length === sums0 + 1)) && google.summaries[sums0].key === 'test-key-123'
     && /Them: I am building a treehouse/.test(google.summaries[sums0].prompt) && /Fletcher: Ooh, a treehouse!/.test(google.summaries[sums0].prompt));
-  check('...picking a text model from Google\'s list', google.summaries[sums0].model === 'gemini-9-flash-lite' && (await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).textModels.summary)) === 'gemini-9-flash-lite');
+  check('...picking a text model from Google\'s list', google.summaries[sums0].model === 'gemini-9-flash-lite' && !!(await waitFor(async () => (await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).textModels.summary)) === 'gemini-9-flash-lite')),
+    `${google.summaries[sums0].model} ${JSON.stringify(await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).textModels))}`);
   check('...and the summary is saved, tidied up', !!(await waitFor(async () => (await journalNow()).talks[0]?.summary === '- They are building a treehouse with their dad this weekend.\n- I offered to help draw plans.')),
     (await journalNow()).talks[0]?.summary);
   const archived = () => S(async () => (await import('/js/archive.js?v=test123')).allTalks());
