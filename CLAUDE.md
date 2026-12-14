@@ -63,6 +63,11 @@ has the user-facing overview and the step-by-step roadmap.
   watcher finds those workflows by name, so don't rename them. Installing
   needs tests that passed **and** a tap (the Install card or button). Keep
   both gates.
+- Hearing tone: `setup.generationConfig.enableAffectiveDialog` (the path
+  Google's js-genai converter uses), tried on v1alpha first, then v1beta,
+  then off; remembered per model in `settings.affectiveVia`. It's the first
+  extra dropped on an unknown-field error (unless the error names
+  proactivity or search). Persona gets "How they sound" only when it's on.
 - Group mode (step 6) asks Gemini for `proactivity.proactiveAudio`.
   `session.#connectModel` steps down when a model refuses a feature (group
   mode on v1beta, then v1alpha, then off; then search off) and remembers

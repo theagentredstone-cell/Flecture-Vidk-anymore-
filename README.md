@@ -133,6 +133,10 @@ Tips:
   everything personal removed, since Fletcher's repo is public). You see
   the exact text and tap Send, like any upgrade. You can also just tell him
   "something's broken" and he'll get a fix ready.
+- **He hears how you sound** (Settings, on by default): on Google voice
+  models that can, he picks up your tone of voice, so he's calmer when you
+  sound stressed and matches your energy when you're excited. If a model
+  can't, he connects without it and remembers that.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an

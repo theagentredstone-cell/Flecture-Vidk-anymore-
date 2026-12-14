@@ -294,7 +294,7 @@ export class FletcherSession extends EventTarget {
   }
 
   // opts: { search, proactive, apiVersion } (see #connectModel)
-  #makeBrain(settings, { search, proactive = false, apiVersion = 'v1beta' }) {
+  #makeBrain(settings, { search, proactive = false, affective = false, apiVersion = 'v1beta' }) {
     const capabilities = { ...CAPABILITIES, webSearch: CAPABILITIES.webSearch && search };
     let group = 'off';
     if (settings.groupMode) group = proactive ? 'on' : 'limited';
@@ -311,6 +311,7 @@ export class FletcherSession extends EventTarget {
           notes: loadNotes(),
           group,
           quiet: this.quiet,
+          tone: affective,
           location: !!settings.location,
           push: pushOn(),
           voices: (this.voices?.profiles() || []).map((p) => ({ name: p.name, owner: p.owner })),
@@ -321,6 +322,7 @@ export class FletcherSession extends EventTarget {
       ),
       tools: buildTools({ search: capabilities.webSearch, github: true, voices: true }),
       proactive,
+      affective,
       apiVersion,
       endpoint: this.endpoint,
       log,
@@ -333,21 +335,40 @@ export class FletcherSession extends EventTarget {
   // Remembers what worked per model. Returns { brain, opts }.
   async #connectModel(model, settings) {
     const via = (settings.proactiveVia || {})[model];
+    const toneVia = (settings.affectiveVia || {})[model];
     const opts = {
       search: !(settings.noSearch || {})[model],
       proactive: !!settings.groupMode && via !== 'none',
+      // Hearing their tone ("affective dialog") lives in v1alpha for now.
+      affective: settings.hearTone !== false && toneVia !== 'none',
       apiVersion: settings.groupMode && via === 'v1alpha' ? 'v1alpha' : 'v1beta',
     };
-    for (let attempt = 0; attempt < 4; attempt++) {
+    if (opts.affective && !opts.proactive) opts.apiVersion = toneVia === 'v1beta' ? 'v1beta' : 'v1alpha';
+    for (let attempt = 0; attempt < 6; attempt++) {
       const brain = this.#makeBrain(settings, opts);
       try {
         await brain.connect(model);
         if (settings.groupMode) {
           updateSettings({ proactiveVia: { ...(loadSettings().proactiveVia || {}), [model]: opts.proactive ? opts.apiVersion : 'none' } });
         }
+        if (settings.hearTone !== false) {
+          updateSettings({ affectiveVia: { ...(loadSettings().affectiveVia || {}), [model]: opts.affective ? opts.apiVersion : 'none' } });
+        }
         return { brain, opts };
       } catch (e) {
         if (['auth', 'quota', 'network'].includes(e.kind)) throw e;
+        // Hearing their tone is the newest extra, so it's the first to go.
+        if (opts.affective && (/affective/i.test(e.message) || (!/proactiv|search|grounding|tool/i.test(e.message) && /unknown name|cannot find field|invalid json/i.test(e.message)))) {
+          if (opts.apiVersion === 'v1alpha' && !opts.proactive) {
+            log(`${model} refused hearing tone on v1alpha (${e.message}); trying v1beta`);
+            opts.apiVersion = 'v1beta';
+          } else {
+            log(`${model} can't hear tone (${e.message}); going on without it`);
+            opts.affective = false;
+            if (!opts.proactive) opts.apiVersion = 'v1beta';
+          }
+          continue;
+        }
         if (opts.proactive && /proactiv|unknown name|cannot find field|invalid json/i.test(e.message)) {
           if (opts.apiVersion === 'v1beta') {
             log(`${model} refused group mode on v1beta (${e.message}); trying v1alpha`);
@@ -414,7 +435,7 @@ export class FletcherSession extends EventTarget {
         if (['auth', 'quota', 'network'].includes(e.kind)) break;
         continue;
       }
-      log(`connected with ${model}${opts.search ? '' : ' (no search)'}${opts.proactive ? ` (group mode, ${opts.apiVersion})` : ''}`);
+      log(`connected with ${model}${opts.search ? '' : ' (no search)'}${opts.proactive ? ` (group mode, ${opts.apiVersion})` : ''}${opts.affective ? ` (hears tone, ${opts.apiVersion})` : ''}`);
       this.model = model;
       this.connectOpts = opts;
       this.groupActive = opts.proactive;

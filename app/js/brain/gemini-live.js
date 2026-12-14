@@ -26,10 +26,13 @@ export const INPUT_RATE = 16000; // Gemini wants 16 kHz, 16-bit, mono PCM in.
 export class GeminiLiveBrain extends EventTarget {
   // proactive: let the model stay silent when speech isn't meant for it
   // (Gemini's "proactive audio"), used for group mode.
-  constructor({ apiKey, voice, systemInstruction, tools, proactive = false, apiVersion = 'v1beta', endpoint, log }) {
+  // affective: let the model pick up their tone of voice and answer to it
+  // (Gemini's "affective dialog").
+  constructor({ apiKey, voice, systemInstruction, tools, proactive = false, affective = false, apiVersion = 'v1beta', endpoint, log }) {
     super();
     this.tools = tools || [];
     this.proactive = proactive;
+    this.affective = affective;
     this.apiVersion = apiVersion;
     this.apiKey = apiKey;
     this.voice = voice;
@@ -168,6 +171,7 @@ export class GeminiLiveBrain extends EventTarget {
     };
     if (this.tools.length) setup.tools = this.tools;
     if (this.proactive) setup.proactivity = { proactiveAudio: true };
+    if (this.affective) setup.generationConfig.enableAffectiveDialog = true;
     return setup;
   }
 
