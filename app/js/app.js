@@ -836,7 +836,7 @@ $('voice-record').addEventListener('click', async () => {
 
 function currentLook() {
   const s = loadSettings();
-  return { theme: s.theme, corners: s.corners, font: s.font, background: s.background, brows: s.brows, outfit: s.outfit };
+  return { theme: s.theme, corners: s.corners, font: s.font, background: s.background === 'glow' ? 'plain' : s.background, brows: s.brows, outfit: s.outfit };
 }
 
 function setLook(patch) {

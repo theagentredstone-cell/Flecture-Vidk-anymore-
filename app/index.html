@@ -22,9 +22,9 @@
       d.dataset.theme = (!s.lookVersion && s.theme === 'night') ? 'courier' : (s.theme || 'courier');
       d.dataset.corners = s.corners || 'round';
       d.dataset.font = s.font || 'system';
-      d.dataset.bg = s.background || 'glow';
+      d.dataset.bg = !s.background || s.background === 'glow' ? 'plain' : s.background;
       d.dataset.brows = s.brows || 'on';
-      d.dataset.outfit = ['cloak', 'tabard', 'jerkin'].includes(s.outfit) ? s.outfit : 'cloak';
+      d.dataset.outfit = ['cloak', 'tabard', 'gambeson'].includes(s.outfit) ? s.outfit : 'cloak';
     } catch (e) { /* first visit or private mode */ }
   </script>
 </head>
@@ -59,7 +59,13 @@
     <div class="emblem-wrap" id="emblem">
       <div class="ring"></div>
       <svg class="emblem" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Fletcher the fox courier">
-        <defs><clipPath id="fx-clip"><circle cx="100" cy="100" r="100"/></clipPath></defs>
+        <defs>
+          <clipPath id="fx-clip"><circle cx="100" cy="100" r="100"/></clipPath>
+          <!-- diamond quilting for the gambeson -->
+          <pattern id="fx-quilt" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <path d="M0,0 L0,9 M0,0 L9,0" stroke="#24494f" stroke-width="1.3"/>
+          </pattern>
+        </defs>
         <g clip-path="url(#fx-clip)">
           <!-- tail, peeking out behind him; wags on good news -->
           <g class="fx-tail">
@@ -70,46 +76,56 @@
             <!-- neck (the head covers most of it) -->
             <path d="M84,128 L116,128 L118,160 L82,160 Z" fill="#e9782c"/>
 
-            <!-- Outfit: cloak (default). A traveler's green cloak, hood down,
-                 fastened with a gold brooch over a red tunic and linen collar. -->
+            <!-- Outfit: cloak (default). Teal tunic with gold trim, a deep-blue
+                 shoulder cape with a dagged edge, hood down with a red lining,
+                 and a gold brooch. -->
             <g class="fx-outfit fx-outfit-cloak">
-              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#9a3b2e"/>
-              <path d="M88,152 L112,152 L106,178 L94,178 Z" fill="#f0e2c4"/>
-              <path d="M94,158 L106,164 M106,158 L94,164 M95,166 L105,172 M105,166 L95,172" stroke="#6b4a2e" stroke-width="1.4" stroke-linecap="round"/>
-              <path d="M18,206 C22,176 50,156 92,152 L86,206 Z" fill="#2f5a3a"/>
-              <path d="M182,206 C178,176 150,156 108,152 L114,206 Z" fill="#284d31"/>
-              <path d="M54,168 C54,148 76,136 100,136 C124,136 146,148 146,168 C134,158 118,154 100,154 C82,154 66,158 54,168 Z" fill="#264a2f"/>
-              <path d="M57,165 C60,150 78,140 100,140" fill="none" stroke="#3f7050" stroke-width="2.2" stroke-linecap="round"/>
-              <circle cx="100" cy="157" r="6.5" fill="#d8a637" stroke="#9c7419" stroke-width="1.5"/>
-              <circle cx="100" cy="157" r="2.6" fill="#9c7419"/>
-              <path d="M94,153 L106,161" stroke="#f2d27a" stroke-width="1.4" stroke-linecap="round"/>
+              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#2f5f66"/>
+              <path d="M100,154 C150,156 178,176 182,206 L128,206 C130,184 122,166 100,160 Z" fill="#284f55"/>
+              <path d="M88,152 L112,152 L100,182 Z" fill="#f0e2c4"/>
+              <path d="M95,159 L105,164 M105,159 L95,164 M96,167 L104,171 M104,167 L96,171" stroke="#8a5426" stroke-width="1.4" stroke-linecap="round"/>
+              <path d="M86,152 L100,186 L114,152" fill="none" stroke="#e2b04a" stroke-width="2.4" stroke-linejoin="round"/>
+              <path d="M100,186 L100,206" stroke="#e2b04a" stroke-width="1.6" stroke-dasharray="3 3"/>
+              <path d="M88,151 C70,151 46,160 28,184 Q34,190 40,182 Q46,190 52,180 Q58,188 64,177 Q70,184 76,173 Q82,178 86,168 Z" fill="#24494f"/>
+              <path d="M112,151 C130,151 154,160 172,184 Q166,190 160,182 Q154,190 148,180 Q142,188 136,177 Q130,184 124,173 Q118,178 114,168 Z" fill="#1f4045"/>
+              <path d="M28,184 Q34,190 40,182 Q46,190 52,180 Q58,188 64,177 Q70,184 76,173 Q82,178 86,168" fill="none" stroke="#e2b04a" stroke-width="1.3"/>
+              <path d="M172,184 Q166,190 160,182 Q154,190 148,180 Q142,188 136,177 Q130,184 124,173 Q118,178 114,168" fill="none" stroke="#c99a3a" stroke-width="1.3"/>
+              <path d="M54,166 C54,146 76,135 100,135 C124,135 146,146 146,166 C134,157 118,153 100,153 C82,153 66,157 54,166 Z" fill="#24494f"/>
+              <path d="M58,163 C64,150 80,142 100,142 C120,142 136,150 142,163" fill="none" stroke="#c8463a" stroke-width="3.2" stroke-linecap="round"/>
+              <circle cx="100" cy="156" r="6.5" fill="#e2b04a" stroke="#9c7419" stroke-width="1.5"/>
+              <circle cx="100" cy="156" r="2.4" fill="#c8463a"/>
             </g>
 
-            <!-- Outfit: tabard. A royal messenger's red tabard with gold trim
-                 and a gold envelope emblem, over a brown tunic. -->
+            <!-- Outfit: tabard. A teal messenger's tabard with gold trim and a
+                 red wax-seal emblem, over a deep-blue tunic. -->
             <g class="fx-outfit fx-outfit-tabard">
-              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#6b4a2e"/>
-              <path d="M100,154 C150,156 178,176 182,206 L128,206 C130,184 122,166 100,160 Z" fill="#5c3f27"/>
+              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#24494f"/>
+              <path d="M100,154 C150,156 178,176 182,206 L128,206 C130,184 122,166 100,160 Z" fill="#1f4045"/>
               <path d="M84,150 Q100,160 116,150 L116,156 Q100,166 84,156 Z" fill="#f0e2c4"/>
-              <path d="M76,158 Q100,166 124,158 L130,206 L70,206 Z" fill="#9e2f2a" stroke="#d8a637" stroke-width="2.4" stroke-linejoin="round"/>
-              <path d="M100,165 L100,206" stroke="#86271f" stroke-width="1.5"/>
-              <g transform="translate(116 192)">
-                <rect x="-9" y="-6" width="18" height="12" rx="1.5" fill="#d8a637"/>
-                <path d="M-9,-6 L0,1 L9,-6" fill="none" stroke="#9c7419" stroke-width="1.5"/>
+              <path d="M74,158 Q100,167 126,158 L132,206 L68,206 Z" fill="#2f5f66" stroke="#e2b04a" stroke-width="2.6" stroke-linejoin="round"/>
+              <path d="M79,163 Q100,171 121,163" fill="none" stroke="#e2b04a" stroke-width="1.2" stroke-dasharray="2 2.5"/>
+              <path d="M100,168 L100,206" stroke="#284f55" stroke-width="1.5"/>
+              <g transform="translate(116 193)">
+                <path d="M0,-9 C3,-9 4,-7 6,-6 C8,-5 9,-3 9,0 C9,3 8,5 6,6 C4,7 3,9 0,9 C-3,9 -4,7 -6,6 C-8,5 -9,3 -9,0 C-9,-3 -8,-5 -6,-6 C-4,-7 -3,-9 0,-9 Z" fill="#c8463a"/>
+                <circle r="5" fill="none" stroke="#a83a30" stroke-width="1.4"/>
+                <path d="M-3,-1.5 L0,1 L3,-1.5 M-3,-1.5 L-3,2 L3,2 L3,-1.5" fill="none" stroke="#f6d27a" stroke-width="1.1" stroke-linejoin="round"/>
               </g>
             </g>
 
-            <!-- Outfit: jerkin. A leather ranger's jerkin with a fur collar and a
-                 laced neck over a linen shirt. -->
-            <g class="fx-outfit fx-outfit-jerkin">
-              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#7a5233"/>
-              <path d="M100,154 C150,156 178,176 182,206 L128,206 C130,184 122,166 100,160 Z" fill="#69452a"/>
-              <path d="M30,196 C36,178 56,166 80,162 M170,196 C164,178 144,166 120,162" fill="none" stroke="#a37a50" stroke-width="1.4" stroke-dasharray="3 3" stroke-linecap="round"/>
-              <path d="M86,152 L114,152 L100,184 Z" fill="#f0e2c4"/>
-              <path d="M92,160 L108,166 M108,160 L92,166 M94,169 L106,175 M106,169 L94,175" stroke="#4a3220" stroke-width="1.6" stroke-linecap="round"/>
-              <path d="M56,166 C58,154 72,148 84,150 C80,156 84,158 88,156 C86,162 78,166 70,168 C66,170 60,170 56,166 Z" fill="#9b8a70"/>
-              <path d="M144,166 C142,154 128,148 116,150 C120,156 116,158 112,156 C114,162 122,166 130,168 C134,170 140,170 144,166 Z" fill="#8a7a62"/>
-              <path d="M60,163 C64,158 70,156 76,156 M140,163 C136,158 130,156 124,156" fill="none" stroke="#b7a689" stroke-width="1.4" stroke-linecap="round"/>
+            <!-- Outfit: gambeson. A quilted teal travel jacket with a standing
+                 collar, gold toggles and a red neckerchief. -->
+            <g class="fx-outfit fx-outfit-gambeson">
+              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#2f5f66"/>
+              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="url(#fx-quilt)"/>
+              <path d="M100,154 C150,156 178,176 182,206 L128,206 C130,184 122,166 100,160 Z" fill="#284f55" opacity="0.65"/>
+              <path d="M84,148 Q100,156 116,148 L117,158 Q100,166 83,158 Z" fill="#c8463a"/>
+              <path d="M95,160 L105,160 L100,172 Z" fill="#a83a30"/>
+              <path d="M80,146 L84,148 L83,160 L78,170 L72,158 Z" fill="#3a7179"/>
+              <path d="M120,146 L116,148 L117,160 L122,170 L128,158 Z" fill="#2f6168"/>
+              <path d="M100,172 L100,206" stroke="#1f4045" stroke-width="2.5"/>
+              <rect x="96.5" y="178" width="7" height="3" rx="1.5" fill="#e2b04a"/>
+              <rect x="96.5" y="188" width="7" height="3" rx="1.5" fill="#e2b04a"/>
+              <rect x="96.5" y="198" width="7" height="3" rx="1.5" fill="#e2b04a"/>
             </g>
 
             <!-- satchel strap: right shoulder down to the bag -->

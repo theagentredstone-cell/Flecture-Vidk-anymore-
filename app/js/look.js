@@ -17,12 +17,12 @@ export const THEMES = [
 export const STYLES = {
   corners: [['round', 'Round'], ['soft', 'Soft'], ['sharp', 'Sharp']],
   font: [['system', 'Normal'], ['rounded', 'Bubbly'], ['typewriter', 'Typewriter'], ['storybook', 'Storybook']],
-  background: [['glow', 'Glow'], ['plain', 'Plain'], ['map', 'Map grid'], ['stars', 'Stars']],
+  background: [['plain', 'Plain'], ['map', 'Map grid'], ['stars', 'Stars']],
   brows: [['on', 'On'], ['off', 'Off']],
-  outfit: [['cloak', 'Cloak'], ['tabard', 'Tabard'], ['jerkin', 'Jerkin']],
+  outfit: [['cloak', 'Cloak'], ['tabard', 'Tabard'], ['gambeson', 'Gambeson']],
 };
 
-export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'glow', brows: 'on', outfit: 'cloak' };
+export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'plain', brows: 'on', outfit: 'cloak' };
 
 export function applyLook(look) {
   const l = { ...DEFAULT_LOOK, ...look };
@@ -30,7 +30,7 @@ export function applyLook(look) {
   root.dataset.theme = l.theme;
   root.dataset.corners = l.corners;
   root.dataset.font = l.font;
-  root.dataset.bg = l.background;
+  root.dataset.bg = l.background === 'glow' ? 'plain' : l.background; // the glow was retired
   root.dataset.brows = l.brows;
   root.dataset.outfit = l.outfit;
   // The iPhone's status bar and Safari's toolbar match the theme.
