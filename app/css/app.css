@@ -364,6 +364,12 @@ body[data-state="error"] .ring { opacity: 0.25; }
 .fx-blush { opacity: 0; transition: opacity 0.3s; }
 .mood-happy .fx-blush { opacity: 0.55; }
 :root[data-brows="off"] .fx-brow { display: none; }
+/* Outfits (Settings > Look > Outfit), all medieval. Cloak unless another is picked. */
+.fx-outfit { display: none; }
+:root:not([data-outfit]) .fx-outfit-cloak,
+:root[data-outfit="cloak"] .fx-outfit-cloak,
+:root[data-outfit="tabard"] .fx-outfit-tabard,
+:root[data-outfit="jerkin"] .fx-outfit-jerkin { display: inline; }
 .fx-mouth-closed { transition: opacity 0.1s; }
 .fx-tail { transform-origin: 15% 100%; }
 .fx-body { transform-origin: 50% 100%; }

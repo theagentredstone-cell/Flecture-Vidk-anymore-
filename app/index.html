@@ -24,6 +24,7 @@
       d.dataset.font = s.font || 'system';
       d.dataset.bg = s.background || 'glow';
       d.dataset.brows = s.brows || 'on';
+      d.dataset.outfit = ['cloak', 'tabard', 'jerkin'].includes(s.outfit) ? s.outfit : 'cloak';
     } catch (e) { /* first visit or private mode */ }
   </script>
 </head>
@@ -66,22 +67,51 @@
             <path d="M174,118 C182,107 197,109 195,124 C190,130 180,128 174,118 Z" fill="#f6e7d0"/>
           </g>
           <g class="fx-body">
-            <!-- jacket, lit from the upper left -->
-            <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#2f5f66"/>
-            <path d="M100,154 C150,156 178,176 182,206 L128,206 C130,184 122,166 100,160 Z" fill="#284f55"/>
-            <path d="M100,186 L100,206" stroke="#1f4045" stroke-width="2.5"/>
-            <!-- neck and white chest fur -->
+            <!-- neck (the head covers most of it) -->
             <path d="M84,128 L116,128 L118,160 L82,160 Z" fill="#e9782c"/>
-            <path d="M84,152 L116,152 L100,186 Z" fill="#f6e7d0"/>
-            <!-- scarf: tucked under the collar, with a knot and a tail in front -->
-            <path d="M80,149 Q100,158 120,149 L120,157 Q100,167 80,157 Z" fill="#c8463a"/>
-            <path d="M94,161 L106,161 L102,179 L97,176 Z" fill="#a83a30"/>
-            <circle cx="100" cy="161" r="5.5" fill="#c8463a"/>
-            <!-- collar: two folded flaps over the scarf's ends -->
-            <path d="M80,150 L62,160 L76,182 L96,186 L86,158 Z" fill="#3a7179"/>
-            <path d="M120,150 L138,160 L124,182 L104,186 L114,158 Z" fill="#2f6168"/>
-            <path d="M80,150 L86,158 L96,186" fill="none" stroke="#24494f" stroke-width="1.5" stroke-linejoin="round"/>
-            <path d="M120,150 L114,158 L104,186" fill="none" stroke="#1f4045" stroke-width="1.5" stroke-linejoin="round"/>
+
+            <!-- Outfit: cloak (default). A traveler's green cloak, hood down,
+                 fastened with a gold brooch over a red tunic and linen collar. -->
+            <g class="fx-outfit fx-outfit-cloak">
+              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#9a3b2e"/>
+              <path d="M88,152 L112,152 L106,178 L94,178 Z" fill="#f0e2c4"/>
+              <path d="M94,158 L106,164 M106,158 L94,164 M95,166 L105,172 M105,166 L95,172" stroke="#6b4a2e" stroke-width="1.4" stroke-linecap="round"/>
+              <path d="M18,206 C22,176 50,156 92,152 L86,206 Z" fill="#2f5a3a"/>
+              <path d="M182,206 C178,176 150,156 108,152 L114,206 Z" fill="#284d31"/>
+              <path d="M54,168 C54,148 76,136 100,136 C124,136 146,148 146,168 C134,158 118,154 100,154 C82,154 66,158 54,168 Z" fill="#264a2f"/>
+              <path d="M57,165 C60,150 78,140 100,140" fill="none" stroke="#3f7050" stroke-width="2.2" stroke-linecap="round"/>
+              <circle cx="100" cy="157" r="6.5" fill="#d8a637" stroke="#9c7419" stroke-width="1.5"/>
+              <circle cx="100" cy="157" r="2.6" fill="#9c7419"/>
+              <path d="M94,153 L106,161" stroke="#f2d27a" stroke-width="1.4" stroke-linecap="round"/>
+            </g>
+
+            <!-- Outfit: tabard. A royal messenger's red tabard with gold trim
+                 and a gold envelope emblem, over a brown tunic. -->
+            <g class="fx-outfit fx-outfit-tabard">
+              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#6b4a2e"/>
+              <path d="M100,154 C150,156 178,176 182,206 L128,206 C130,184 122,166 100,160 Z" fill="#5c3f27"/>
+              <path d="M84,150 Q100,160 116,150 L116,156 Q100,166 84,156 Z" fill="#f0e2c4"/>
+              <path d="M76,158 Q100,166 124,158 L130,206 L70,206 Z" fill="#9e2f2a" stroke="#d8a637" stroke-width="2.4" stroke-linejoin="round"/>
+              <path d="M100,165 L100,206" stroke="#86271f" stroke-width="1.5"/>
+              <g transform="translate(116 192)">
+                <rect x="-9" y="-6" width="18" height="12" rx="1.5" fill="#d8a637"/>
+                <path d="M-9,-6 L0,1 L9,-6" fill="none" stroke="#9c7419" stroke-width="1.5"/>
+              </g>
+            </g>
+
+            <!-- Outfit: jerkin. A leather ranger's jerkin with a fur collar and a
+                 laced neck over a linen shirt. -->
+            <g class="fx-outfit fx-outfit-jerkin">
+              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#7a5233"/>
+              <path d="M100,154 C150,156 178,176 182,206 L128,206 C130,184 122,166 100,160 Z" fill="#69452a"/>
+              <path d="M30,196 C36,178 56,166 80,162 M170,196 C164,178 144,166 120,162" fill="none" stroke="#a37a50" stroke-width="1.4" stroke-dasharray="3 3" stroke-linecap="round"/>
+              <path d="M86,152 L114,152 L100,184 Z" fill="#f0e2c4"/>
+              <path d="M92,160 L108,166 M108,160 L92,166 M94,169 L106,175 M106,169 L94,175" stroke="#4a3220" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M56,166 C58,154 72,148 84,150 C80,156 84,158 88,156 C86,162 78,166 70,168 C66,170 60,170 56,166 Z" fill="#9b8a70"/>
+              <path d="M144,166 C142,154 128,148 116,150 C120,156 116,158 112,156 C114,162 122,166 130,168 C134,170 140,170 144,166 Z" fill="#8a7a62"/>
+              <path d="M60,163 C64,158 70,156 76,156 M140,163 C136,158 130,156 124,156" fill="none" stroke="#b7a689" stroke-width="1.4" stroke-linecap="round"/>
+            </g>
+
             <!-- satchel strap: right shoulder down to the bag -->
             <path d="M134,157 L148,164 L90,198 L72,192 Z" fill="#8a5426"/>
             <path d="M148,164 L90,198" stroke="#6f421c" stroke-width="2"/>
@@ -264,6 +294,7 @@
         <div class="style-row"><span>Corners</span><div class="seg" id="look-corners" role="radiogroup" aria-label="Corners"></div></div>
         <div class="style-row"><span>Font</span><div class="seg" id="look-font" role="radiogroup" aria-label="Font"></div></div>
         <div class="style-row"><span>Background</span><div class="seg" id="look-background" role="radiogroup" aria-label="Background"></div></div>
+        <div class="style-row"><span>Outfit</span><div class="seg" id="look-outfit" role="radiogroup" aria-label="Outfit"></div></div>
         <div class="style-row"><span>Eyebrows</span><div class="seg" id="look-brows" role="radiogroup" aria-label="Eyebrows"></div></div>
         <div class="row look-actions">
           <button type="button" class="btn" id="look-surprise">Surprise me</button>

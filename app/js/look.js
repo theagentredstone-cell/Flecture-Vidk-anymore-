@@ -19,9 +19,10 @@ export const STYLES = {
   font: [['system', 'Normal'], ['rounded', 'Bubbly'], ['typewriter', 'Typewriter'], ['storybook', 'Storybook']],
   background: [['glow', 'Glow'], ['plain', 'Plain'], ['map', 'Map grid'], ['stars', 'Stars']],
   brows: [['on', 'On'], ['off', 'Off']],
+  outfit: [['cloak', 'Cloak'], ['tabard', 'Tabard'], ['jerkin', 'Jerkin']],
 };
 
-export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'glow', brows: 'on' };
+export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'glow', brows: 'on', outfit: 'cloak' };
 
 export function applyLook(look) {
   const l = { ...DEFAULT_LOOK, ...look };
@@ -31,6 +32,7 @@ export function applyLook(look) {
   root.dataset.font = l.font;
   root.dataset.bg = l.background;
   root.dataset.brows = l.brows;
+  root.dataset.outfit = l.outfit;
   // The iPhone's status bar and Safari's toolbar match the theme.
   const theme = THEMES.find((t) => t.id === l.theme) || THEMES[0];
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.bg);
@@ -46,6 +48,7 @@ export function surpriseLook(current) {
       font: pick(STYLES.font)[0],
       background: pick(STYLES.background)[0],
       brows: current.brows || 'on', // eyebrows are a preference, not part of the surprise
+      outfit: pick(STYLES.outfit)[0],
     };
     if (look.theme !== current.theme) return look;
   }
