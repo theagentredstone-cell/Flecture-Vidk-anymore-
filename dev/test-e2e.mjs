@@ -858,6 +858,36 @@ try {
   check('...and you can still type', await page.isVisible('#typebar'));
   await page.click('#wake-btn');
 
+  // ---------- Look: themes and styles ----------
+  const rootVar = (n) => S((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), n);
+  check('starts with the Night Courier theme', (await S(() => document.documentElement.dataset.theme)) === 'night' && (await rootVar('--bg')) === '#101820');
+  await page.click('#settings-btn');
+  check('Look shows all 7 themes', (await page.locator('.theme-swatch').count()) === 7);
+  await page.click('.theme-swatch[data-theme="foxfire"]');
+  check('tapping a theme changes the colors right away', (await S(() => document.documentElement.dataset.theme)) === 'foxfire' && (await rootVar('--bg')) === '#170d07');
+  check('...marks it as chosen', (await page.getAttribute('.theme-swatch[data-theme="foxfire"]', 'aria-checked')) === 'true');
+  check("...and matches the phone's status bar", (await page.getAttribute('meta[name="theme-color"]', 'content')) === '#170d07');
+  await page.click('#look-corners button[data-value="sharp"]');
+  await page.click('#look-font button[data-value="storybook"]');
+  await page.click('#look-background button[data-value="map"]');
+  check('corner style changes the corners', (await rootVar('--r-md')) === '4px' && (await S(() => getComputedStyle(document.querySelector('.btn')).borderRadius)) === '3px');
+  check('font style changes the font', /Georgia|serif/.test(await S(() => getComputedStyle(document.body).fontFamily)));
+  check('background style draws the map grid', /linear-gradient/.test(await S(() => getComputedStyle(document.body).backgroundImage)));
+  await shot(page, '15-look');
+  await page.click('#settings .sheet-head button');
+  await page.reload();
+  check('the look is remembered after reloading', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'foxfire,sharp,storybook,map');
+  await page.click('#settings-btn');
+  await page.click('#look-surprise');
+  check('Surprise me picks a different theme', (await S(() => document.documentElement.dataset.theme)) !== 'foxfire');
+  await page.click('.theme-swatch[data-theme="autumn"]');
+  check('the light theme switches to light controls', (await S(() => getComputedStyle(document.documentElement).colorScheme)) === 'light');
+  await page.click('.theme-swatch[data-theme="crush"]');
+  check('Orange Crush puts a dark circle behind the fox', (await S(() => getComputedStyle(document.querySelector('.emblem-wrap'), '::before').backgroundColor)) === 'rgb(42, 22, 8)');
+  await page.click('#look-reset');
+  check('Back to normal restores the original look', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'night,round,system,glow');
+  await page.click('#settings .sheet-head button');
+
   // Bad key.
   await page.click('#settings-btn');
   await page.fill('#api-key', 'bad-key');

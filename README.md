@@ -66,6 +66,12 @@ Tips:
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
   update, fully close Fletcher and open him again.
+- **Look** (Settings, top): pick a color theme (Night Courier, Fox Fire,
+  Orange Crush, Sunset Run, Autumn Day, Forest Path, Neon Arcade), then mix
+  in corners (round, soft, sharp), a font (normal, bubbly, typewriter,
+  storybook) and a background (glow, plain, map grid, stars). It changes
+  right away. **Surprise me** picks a random combo, and **Back to normal**
+  undoes it all.
 - **Quiet mode** (Settings): for when you can't talk out loud. He wakes up
   with the mic off and his voice silent; you type in the box and read his
   replies in the captions. The speaker button turns his voice back on, and
@@ -212,6 +218,7 @@ app/                     the web app (this is what gets hosted)
 .github/workflows/       pages.yml publishes the site, test.yml ("Tests") runs
                          npm test on pull requests, claude.yml runs Claude Code
   js/persona.js          Fletcher's personality and what he can do so far
+  js/look.js             color themes and styles (the CSS is in css/app.css)
   js/avatar.js           his short moods (happy, thinking, satchel, delivery...);
                          the poses and animations live in css/app.css
 dev/

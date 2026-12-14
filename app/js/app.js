@@ -12,6 +12,7 @@ import { GitHubWatcher, selfRepoFromLocation } from './github/watcher.js';
 import { CLAUDE_WORKFLOW } from './github/claude-workflow.js';
 import { VoiceID } from './voices/voices.js';
 import { Avatar } from './avatar.js';
+import { THEMES, STYLES, DEFAULT_LOOK, applyLook, surpriseLook } from './look.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -691,6 +692,55 @@ $('voice-record').addEventListener('click', async () => {
   }
 });
 
+// ---------- look: themes and styles ----------
+
+function currentLook() {
+  const s = loadSettings();
+  return { theme: s.theme, corners: s.corners, font: s.font, background: s.background };
+}
+
+function setLook(patch) {
+  const look = { ...currentLook(), ...patch };
+  updateSettings(look);
+  applyLook(look);
+  renderLook();
+  log(`look: ${look.theme}, ${look.corners}, ${look.font}, ${look.background}`);
+}
+
+function renderLook() {
+  const look = currentLook();
+  const themes = $('theme-list');
+  themes.innerHTML = '';
+  for (const t of THEMES) {
+    const b = el('button', 'theme-swatch');
+    b.type = 'button';
+    b.dataset.theme = t.id;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(look.theme === t.id));
+    const dot = el('span', 'dot');
+    dot.style.background = `linear-gradient(135deg, ${t.bg} 0 55%, ${t.accent} 55% 100%)`;
+    b.append(dot, t.name);
+    b.addEventListener('click', () => setLook({ theme: t.id }));
+    themes.append(b);
+  }
+  for (const [key, options] of Object.entries(STYLES)) {
+    const seg = $(`look-${key}`);
+    seg.innerHTML = '';
+    for (const [value, label] of options) {
+      const b = el('button', '', label);
+      b.type = 'button';
+      b.dataset.value = value;
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(look[key] === value));
+      b.addEventListener('click', () => setLook({ [key]: value }));
+      seg.append(b);
+    }
+  }
+}
+
+$('look-surprise').addEventListener('click', () => setLook(surpriseLook(currentLook())));
+$('look-reset').addEventListener('click', () => setLook({ ...DEFAULT_LOOK }));
+
 function openSettings() {
   const s = loadSettings();
   $('api-key').value = s.apiKey;
@@ -705,6 +755,7 @@ function openSettings() {
   $('log').textContent = logText();
   renderSatchel();
   renderVoices();
+  renderLook();
   $('gh-token').value = s.githubToken;
   $('gh-self').value = s.selfRepo || selfRepoFromLocation(location);
   renderRepos();
@@ -786,6 +837,7 @@ onLog((line) => {
 
 // ---------- start ----------
 
+applyLook(currentLook());
 fillVoices();
 applyCaptions(loadSettings().captions);
 $('screen-btn').hidden = !Vision.screenShareSupported(); // computers only
