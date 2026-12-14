@@ -15,14 +15,15 @@ export const THEMES = [
 ];
 
 export const STYLES = {
+  layout: [['classic', 'Classic'], ['banner', 'Banner'], ['chat', 'Chat'], ['stage', 'Stage'], ['split', 'Split']],
   corners: [['round', 'Round'], ['soft', 'Soft'], ['sharp', 'Sharp']],
   font: [['system', 'Normal'], ['rounded', 'Bubbly'], ['typewriter', 'Typewriter'], ['storybook', 'Storybook']],
-  background: [['plain', 'Plain'], ['map', 'Map grid'], ['stars', 'Stars']],
+  background: [['glow', 'Glow'], ['plain', 'Plain'], ['map', 'Map grid'], ['stars', 'Stars']],
   brows: [['on', 'On'], ['off', 'Off']],
   outfit: [['courier', 'Courier'], ['tunic', 'Tunic'], ['raincloak', 'Rain cloak']],
 };
 
-export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'plain', brows: 'on', outfit: 'courier' };
+export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'glow', brows: 'on', outfit: 'tunic', layout: 'classic' };
 
 export function applyLook(look) {
   const l = { ...DEFAULT_LOOK, ...look };
@@ -30,7 +31,8 @@ export function applyLook(look) {
   root.dataset.theme = l.theme;
   root.dataset.corners = l.corners;
   root.dataset.font = l.font;
-  root.dataset.bg = l.background === 'glow' ? 'plain' : l.background; // the glow was retired
+  root.dataset.bg = l.background;
+  root.dataset.layout = l.layout;
   root.dataset.brows = l.brows;
   root.dataset.outfit = l.outfit;
   // The iPhone's status bar and Safari's toolbar match the theme.
@@ -49,6 +51,7 @@ export function surpriseLook(current) {
       background: pick(STYLES.background)[0],
       brows: current.brows || 'on', // eyebrows are a preference, not part of the surprise
       outfit: pick(STYLES.outfit)[0],
+      layout: current.layout || 'classic', // the layout is a preference too
     };
     if (look.theme !== current.theme) return look;
   }

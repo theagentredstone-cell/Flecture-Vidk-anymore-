@@ -836,7 +836,7 @@ $('voice-record').addEventListener('click', async () => {
 
 function currentLook() {
   const s = loadSettings();
-  return { theme: s.theme, corners: s.corners, font: s.font, background: s.background === 'glow' ? 'plain' : s.background, brows: s.brows, outfit: s.outfit };
+  return { theme: s.theme, corners: s.corners, font: s.font, background: s.background, brows: s.brows, outfit: s.outfit, layout: s.layout };
 }
 
 function setLook(patch) {
@@ -844,7 +844,7 @@ function setLook(patch) {
   updateSettings(look);
   applyLook(look);
   renderLook();
-  log(`look: ${look.theme}, ${look.corners}, ${look.font}, ${look.background}, brows ${look.brows}, ${look.outfit}`);
+  log(`look: ${look.theme}, ${look.layout}, ${look.corners}, ${look.font}, ${look.background}, brows ${look.brows}, ${look.outfit}`);
 }
 
 function renderLook() {

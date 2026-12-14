@@ -21,9 +21,10 @@ export const DEFAULTS = {
   lookVersion: 2, // 2 = Courier became the default look
   corners: 'round',
   font: 'system',
-  background: 'plain',
+  background: 'glow',
+  layout: 'classic', // Settings > Look > Layout: classic | banner | chat | stage | split
   brows: 'on', // Fletcher's eyebrows: 'on' | 'off'
-  outfit: 'courier', // Fletcher's clothes, plain medieval: 'courier' | 'tunic' | 'raincloak'
+  outfit: 'tunic', // Fletcher's clothes, plain medieval: 'tunic' | 'courier' | 'raincloak'
   proactiveVia: {}, // per model: 'v1beta' | 'v1alpha' | 'none' (how group mode worked last time)
 };
 
