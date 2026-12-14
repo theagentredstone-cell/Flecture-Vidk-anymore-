@@ -17,7 +17,7 @@ import { candidateModels, discoverLiveModels } from './brain/models.js';
 import { Mic } from './audio/mic.js';
 import { Player } from './audio/player.js';
 import { Vision } from './vision.js';
-import { buildSystemInstruction, CAPABILITIES, WAKE_GREETING, WAKE_AGAIN_GREETING } from './persona.js';
+import { buildSystemInstruction, CAPABILITIES, WAKE_GREETING, WAKE_AGAIN_GREETING, WAKE_WORD_GREETING } from './persona.js';
 import * as journal from './journal.js';
 import { pushOn } from './push.js';
 import { stamp, roughPlace } from './clock.js';
@@ -69,8 +69,16 @@ export class FletcherSession extends EventTarget {
     document.addEventListener('visibilitychange', () => this.#onVisibility());
   }
 
+  // The shared AudioContext (made on first use). The "Hey Fletcher" listener
+  // uses it too, so it has to be started from a tap once.
+  audioContext() {
+    this.#ensureAudio();
+    return this.ctx;
+  }
+
   // Call straight from a tap: iOS only allows audio to start inside one.
-  async wake() {
+  // byVoice: he was woken by "Hey Fletcher" (the AudioContext already runs).
+  async wake({ byVoice = false } = {}) {
     if (!['asleep', 'error'].includes(this.state)) return;
     const settings = loadSettings();
     if (!settings.apiKey) {
@@ -103,7 +111,7 @@ export class FletcherSession extends EventTarget {
     }
 
     try {
-      await this.#connectFresh({ greet: settings.greet });
+      await this.#connectFresh({ greet: byVoice ? 'voice' : settings.greet });
     } catch (e) {
       this.#fail(friendlyError(e, e.model || this.model));
       return;
@@ -382,7 +390,11 @@ export class FletcherSession extends EventTarget {
       updateSettings({ workingModel: model });
       this.#attach(brain);
       const news = this.github?.takeUnread() || [];
-      if (greet && news.length) {
+      if (greet === 'voice') {
+        // "Yeah?", then they talk. Any news waits for a pause.
+        const later = news.length ? ` After they're done, briefly pass on this news from while they were away: ${news.join(' ')}` : '';
+        brain.sendText(withTime(WAKE_WORD_GREETING.replace(/\)$/, `${later})`)));
+      } else if (greet && news.length) {
         brain.sendText(withTime(`(Fletcher just woke up. Say hi in one short sentence, then briefly pass on this news from while they were away: ${news.join(' ')})`));
       } else if (greet) {
         brain.sendText(withTime(journal.minutesSinceLastTalk() < 30 ? WAKE_AGAIN_GREETING : WAKE_GREETING));
