@@ -4,7 +4,7 @@
 // before the page draws, so there's no flash of the wrong colors.
 
 export const THEMES = [
-  { id: 'courier', name: 'Courier', bg: '#234f55', accent: '#e2681c' },
+  { id: 'courier', name: 'Courier', bg: '#f6f1ea', accent: '#e2681c' },
   { id: 'night', name: 'Night Courier', bg: '#101820', accent: '#f28c38' },
   { id: 'foxfire', name: 'Fox Fire', bg: '#170d07', accent: '#ff8a2a' },
   { id: 'crush', name: 'Orange Crush', bg: '#ff8a2b', accent: '#2a1205' },
@@ -15,15 +15,17 @@ export const THEMES = [
 ];
 
 export const STYLES = {
-  layout: [['classic', 'Classic'], ['banner', 'Banner'], ['chat', 'Chat'], ['stage', 'Stage'], ['split', 'Split']],
   corners: [['round', 'Round'], ['soft', 'Soft'], ['sharp', 'Sharp']],
   font: [['system', 'Normal'], ['rounded', 'Bubbly'], ['typewriter', 'Typewriter'], ['storybook', 'Storybook']],
-  background: [['glow', 'Glow'], ['plain', 'Plain'], ['map', 'Map grid'], ['stars', 'Stars']],
+  background: [['glow', 'Glow'], ['sky', 'Sky'], ['hills', 'Hills'], ['oldmap', 'Old map'], ['plain', 'Plain']],
   brows: [['on', 'On'], ['off', 'Off']],
   outfit: [['courier', 'Courier'], ['tunic', 'Tunic'], ['raincloak', 'Rain cloak']],
 };
 
-export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'glow', brows: 'on', outfit: 'tunic', layout: 'classic' };
+export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'glow', brows: 'on', outfit: 'tunic' };
+
+// Backgrounds that were renamed: the map grid became the old map, stars became the sky.
+export const OLD_BACKGROUNDS = { map: 'oldmap', stars: 'sky' };
 
 export function applyLook(look) {
   const l = { ...DEFAULT_LOOK, ...look };
@@ -31,8 +33,7 @@ export function applyLook(look) {
   root.dataset.theme = l.theme;
   root.dataset.corners = l.corners;
   root.dataset.font = l.font;
-  root.dataset.bg = l.background;
-  root.dataset.layout = l.layout;
+  root.dataset.bg = OLD_BACKGROUNDS[l.background] || l.background;
   root.dataset.brows = l.brows;
   root.dataset.outfit = l.outfit;
   // The iPhone's status bar and Safari's toolbar match the theme.
@@ -51,7 +52,6 @@ export function surpriseLook(current) {
       background: pick(STYLES.background)[0],
       brows: current.brows || 'on', // eyebrows are a preference, not part of the surprise
       outfit: pick(STYLES.outfit)[0],
-      layout: current.layout || 'classic', // the layout is a preference too
     };
     if (look.theme !== current.theme) return look;
   }

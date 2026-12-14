@@ -90,20 +90,26 @@ has the user-facing overview and the step-by-step roadmap.
   volume at 0. The player measures his voice *before* the volume, so his
   mouth still moves when he's silent.
 - Look: all colors and corner sizes are CSS variables in `:root` (Night
-  Courier values). Layouts are `:root[data-layout=...]`: **Classic** is the
-  default (the original look with glows, which the owner preferred over the
-  flat redesign), plus Banner (flat `--hero-*` top section), Chat, Stage and
-  Split. Don't change the owner's look for them: add options instead. Fletcher's outfits are
-  plain medieval courier clothes in his own palette (teal #2f5f66, red
+  Courier values). There's one layout: Fletcher floating on the background
+  with the glowing ring (the original look; the owner tried a flat redesign
+  and other layouts and didn't want them). Don't change the owner's look:
+  add options instead. Backgrounds (`data-bg`) are the `.scenery` drawings
+  in `index.html` behind everything: glow, sky, hills, oldmap, plain. Their
+  colors come from theme variables (`--hill-*`, `--map-*`, `--moon`, ...),
+  and light themes set `--day: 1` so the sky shows the sun instead of the
+  moon. Old saved names `map`/`stars` are renamed on load. Keep scenery
+  animations cheap (opacity and transform) and stopped under
+  `prefers-reduced-motion`. Themes override the variables in
+  `:root[data-theme=...]`, and styles use `data-corners`, `data-font` and
+  `data-bg`. Use variables, not hard-coded colors, so every theme keeps
+  working. A new theme needs an entry in `look.js` too. An inline script in
+  `index.html` applies the saved look before the page draws.
+- Fletcher's outfits are plain medieval courier clothes in his own palette (teal #2f5f66, red
   #c8463a, leather #8a5426). The owner doesn't want brown or green clothes,
   and gold trims, brooches or stiff collars read as a general or soldier. Keep
   him a humble messenger; gear like the sealed scroll says "courier".
 - Only animated `.fx-*` parts get `transform-box: fill-box`. Never apply it to
-  every SVG element: it shifts parts drawn with `transform="rotate()/scale()"`. Themes override them in `:root[data-theme=...]`, and styles
-  use `data-corners`, `data-font` and `data-bg`. Use variables, not
-  hard-coded colors, so every theme keeps working. A new theme needs an entry
-  in `look.js` too. An inline script in `index.html` applies the saved look
-  before the page draws.
+  every SVG element: it shifts parts drawn with `transform="rotate()/scale()"`.
 - Timers (`timers.js`): saved in localStorage and checked every second while
   the page is open. Ones missed while closed fire as "missed" on the next
   open. A web page can't run in the background on iPhone, so reminders offer

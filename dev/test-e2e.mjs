@@ -933,36 +933,44 @@ try {
   const rootVar = (n) => S((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), n);
   check('starts with the Courier theme', (await S(() => document.documentElement.dataset.theme)) === 'courier' && (await rootVar('--bg')) === '#f6f1ea');
   const heroBg = () => S(() => getComputedStyle(document.querySelector('.hero')).backgroundColor);
-  const emblemWidth = () => S(() => document.getElementById('emblem').getBoundingClientRect().width);
-  check('starts in the Classic layout (the original look)', (await S(() => document.documentElement.dataset.layout)) === 'classic'
-    && (await heroBg()) === 'rgba(0, 0, 0, 0)');
-  check('Classic keeps the glowing ring', (await S(() => getComputedStyle(document.querySelector('.ring')).boxShadow)) !== 'none');
-  const classicWidth = await emblemWidth();
+  // Which background pieces are showing right now.
+  const sceneryShown = () => S(() => [...document.querySelectorAll('.scenery > *')]
+    .filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.classList[1]).join());
+  check('one layout: Fletcher floats on the background (no top section)', (await heroBg()) === 'rgba(0, 0, 0, 0)');
+  check('...with the glowing ring', (await S(() => getComputedStyle(document.querySelector('.ring')).boxShadow)) !== 'none');
+  check('the Glow background is on by default', (await S(() => document.documentElement.dataset.bg)) === 'glow'
+    && (await sceneryShown()) === 'glow-top,glow-low', await sceneryShown());
+  check('...and it breathes', (await S(() => getComputedStyle(document.querySelector('.glow-top')).animationName)) === 'glow-breathe');
   await page.click('#settings-btn');
-  check('Look offers 5 layouts', (await page.locator('#look-layout button').count()) === 5);
-  await page.click('#look-layout button[data-value="chat"]');
-  check('Chat layout: a small Fletcher at the top', (await emblemWidth()) <= 90, String(await emblemWidth()));
-  await page.click('#look-layout button[data-value="stage"]');
-  check('Stage layout: a bigger Fletcher', (await emblemWidth()) > classicWidth, `${await emblemWidth()} vs ${classicWidth}`);
-  check('...with his words as subtitles (last 3 lines)', (await S(() => [...document.querySelectorAll('#captions li')].filter((li) => getComputedStyle(li).display !== 'none').length)) <= 3);
-  await page.click('#look-layout button[data-value="split"]');
-  check('Split on a phone looks like Classic', (await heroBg()) === 'rgba(0, 0, 0, 0)' && Math.abs((await emblemWidth()) - classicWidth) < 2);
-  await page.click('#look-layout button[data-value="banner"]');
-  check('Banner layout: a flat top section and no glow', (await heroBg()) === 'rgb(35, 79, 85)'
-    && (await S(() => getComputedStyle(document.querySelector('.ring')).boxShadow)) === 'none');
-  check('no layout scrolls sideways', (await S(() => document.documentElement.scrollWidth <= innerWidth)));
+  check('the Layout option is gone', (await page.locator('#look-layout').count()) === 0);
+  check('Look offers 5 backgrounds', (await page.locator('#look-background button').count()) === 5);
+  const scenes = { glow: 'glow-top,glow-low', sky: 'glow-top,glow-low,scene-sky', hills: 'glow-top,glow-low,scene-hills', oldmap: 'scene-oldmap', plain: '' };
+  for (const [bg, shown] of Object.entries(scenes)) {
+    await page.click(`#look-background button[data-value="${bg}"]`);
+    check(`the ${bg} background shows just its scenery`, (await sceneryShown()) === shown, await sceneryShown());
+    check('...without sideways scrolling', await S(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  const skyPart = (sel) => S((q) => Number(getComputedStyle(document.querySelector(q)).opacity), sel);
+  await page.click('#look-background button[data-value="sky"]');
+  check('on a light theme the sky is daytime (sun and clouds)', (await skyPart('.sky-day')) === 1 && (await skyPart('.sky-night')) === 0);
+  await page.click('.theme-swatch[data-theme="night"]');
+  check('on a dark theme the sky is night (moon and stars)', (await skyPart('.sky-night')) === 1 && (await skyPart('.sky-day')) === 0);
+  check('...and some stars twinkle', (await page.locator('.sky-night .tw').count()) >= 10);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  check('with Reduce Motion on, the backgrounds hold still', (await S(() => getComputedStyle(document.querySelector('.glow-top')).animationName)) === 'none'
+    && (await S(() => getComputedStyle(document.querySelector('.sc-route')).animationName)) === 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   check('Look shows all 8 themes', (await page.locator('.theme-swatch').count()) === 8);
   await page.click('.theme-swatch[data-theme="foxfire"]');
   check('tapping a theme changes the colors right away', (await S(() => document.documentElement.dataset.theme)) === 'foxfire' && (await rootVar('--bg')) === '#170d07');
-  check('in Banner, every theme gets its own flat top section', (await heroBg()) === 'rgb(43, 23, 12)');
   check('...marks it as chosen', (await page.getAttribute('.theme-swatch[data-theme="foxfire"]', 'aria-checked')) === 'true');
   check("...and matches the phone's status bar", (await page.getAttribute('meta[name="theme-color"]', 'content')) === '#170d07');
   await page.click('#look-corners button[data-value="sharp"]');
   await page.click('#look-font button[data-value="storybook"]');
-  await page.click('#look-background button[data-value="map"]');
+  await page.click('#look-background button[data-value="oldmap"]');
   check('corner style changes the corners', (await rootVar('--r-md')) === '4px' && (await S(() => getComputedStyle(document.querySelector('.btn')).borderRadius)) === '3px');
   check('font style changes the font', /Georgia|serif/.test(await S(() => getComputedStyle(document.body).fontFamily)));
-  check('background style draws the map grid', /linear-gradient/.test(await S(() => getComputedStyle(document.body).backgroundImage)));
+  check('the Old map background draws the map and his route', (await sceneryShown()) === 'scene-oldmap' && (await page.locator('.sc-route').count()) === 1);
   check('eyebrows are on by default', (await S(() => getComputedStyle(document.querySelector('.fx-brow-l')).display)) !== 'none');
   await page.click('#look-brows button[data-value="off"]');
   check('the eyebrows switch hides his eyebrows', (await S(() => document.documentElement.dataset.brows)) === 'off'
@@ -970,9 +978,8 @@ try {
   await shot(page, '15-look');
   await page.click('#settings .sheet-head button');
   await page.reload();
-  check('the look is remembered after reloading', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'foxfire,sharp,storybook,map');
-  check('...including no eyebrows and the Banner layout', (await S(() => document.documentElement.dataset.brows)) === 'off'
-    && (await S(() => document.documentElement.dataset.layout)) === 'banner');
+  check('the look is remembered after reloading', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'foxfire,sharp,storybook,oldmap');
+  check('...including no eyebrows', (await S(() => document.documentElement.dataset.brows)) === 'off');
   check('he wears the tunic by default', (await S(() => document.documentElement.dataset.outfit)) === 'tunic'
     && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-tunic')).display)) !== 'none'
     && (await S(() => getComputedStyle(document.querySelector('.fx-outfit-raincloak')).display)) === 'none');
@@ -983,16 +990,27 @@ try {
   check('...and only one outfit shows at a time', (await S(() => [...document.querySelectorAll('.fx-outfit')].filter((g) => getComputedStyle(g).display !== 'none').length)) === 1);
   await page.click('#look-surprise');
   check('Surprise me picks a different theme', (await S(() => document.documentElement.dataset.theme)) !== 'foxfire');
-  check("Surprise me doesn't touch the eyebrows or the layout", (await S(() => document.documentElement.dataset.brows)) === 'off'
-    && (await S(() => document.documentElement.dataset.layout)) === 'banner');
+  check("Surprise me doesn't touch the eyebrows", (await S(() => document.documentElement.dataset.brows)) === 'off');
   await page.click('.theme-swatch[data-theme="autumn"]');
   check('the light theme switches to light controls', (await S(() => getComputedStyle(document.documentElement).colorScheme)) === 'light');
   await page.click('.theme-swatch[data-theme="crush"]');
-  check('Orange Crush gives Fletcher a dark top section to stand out on', (await S(() => getComputedStyle(document.querySelector('.hero')).backgroundColor)) === 'rgb(42, 22, 8)');
+  check('Orange Crush gives Fletcher a dark circle to stand out on', (await rootVar('--emblem-bg')) === '#2a1608');
   await page.click('#look-reset');
   check('Back to normal restores the original look', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'courier,round,system,glow');
-  check('...including the Classic layout', (await S(() => document.documentElement.dataset.layout)) === 'classic');
   check('...and brings the eyebrows back', (await S(() => document.documentElement.dataset.brows)) === 'on');
+  await page.click('#settings .sheet-head button');
+
+  // The old Map grid and Stars backgrounds became Old map and Sky.
+  await S(() => localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('fletcher.settings.v1')), background: 'map' })));
+  await page.reload();
+  check('a saved Map grid background opens as the Old map', (await S(() => document.documentElement.dataset.bg)) === 'oldmap'
+    && (await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).background)) === 'oldmap');
+  await S(() => localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('fletcher.settings.v1')), background: 'stars' })));
+  await page.reload();
+  check('...and a saved Stars background opens as the Sky', (await S(() => document.documentElement.dataset.bg)) === 'sky');
+  await page.click('#settings-btn');
+  check('...with the new name chosen in Settings', (await page.getAttribute('#look-background button[data-value="sky"]', 'aria-checked')) === 'true');
+  await page.click('#look-reset');
   await page.click('#settings .sheet-head button');
 
   // A timer that went off while Fletcher was closed shows when he opens.

@@ -70,12 +70,13 @@ Tips:
 - **Which version do I have?** It's at the bottom of Settings. After an
   update, fully close Fletcher and open him again.
 - **Look** (Settings, top): pick a color theme (Courier, Night Courier, Fox
-  Fire, Orange Crush, Sunset Run, Autumn Day, Forest Path, Neon Arcade) and a
-  **layout**: Classic (the original), Banner (a flat top section), Chat
-  (small Fletcher, big conversation), Stage (big Fletcher with subtitles) or
-  Split (side by side on a computer or tablet). Then mix in corners (round,
-  soft, sharp), a font (normal, bubbly, typewriter, storybook), a background
-  (glow, plain, map grid, stars), Fletcher's outfit (plain medieval courier
+  Fire, Orange Crush, Sunset Run, Autumn Day, Forest Path, Neon Arcade), then
+  mix in corners (round, soft, sharp), a font (normal, bubbly, typewriter,
+  storybook), a **background** (Glow: soft lights that breathe and swell
+  when he talks; Sky: stars, a moon and shooting stars on dark themes, sun
+  and clouds on light ones; Hills: rolling hills, a winding road and a
+  castle; Old map: coastlines, a compass and his route marching to the X;
+  or Plain), Fletcher's outfit (plain medieval courier
   clothes: Tunic, Courier or Rain cloak, with a sealed scroll in his
   satchel), and whether he has eyebrows. It changes right away. **Surprise
   me** picks a random combo, and **Back to normal** undoes it all.

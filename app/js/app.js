@@ -12,7 +12,7 @@ import { GitHubWatcher, selfRepoFromLocation } from './github/watcher.js';
 import { CLAUDE_WORKFLOW } from './github/claude-workflow.js';
 import { VoiceID } from './voices/voices.js';
 import { Avatar } from './avatar.js';
-import { THEMES, STYLES, DEFAULT_LOOK, applyLook, surpriseLook } from './look.js';
+import { THEMES, STYLES, DEFAULT_LOOK, applyLook, surpriseLook, OLD_BACKGROUNDS } from './look.js';
 import { Timers, timeLeft, clockTime, icsLink, chime } from './timers.js';
 
 const $ = (id) => document.getElementById(id);
@@ -836,7 +836,7 @@ $('voice-record').addEventListener('click', async () => {
 
 function currentLook() {
   const s = loadSettings();
-  return { theme: s.theme, corners: s.corners, font: s.font, background: s.background, brows: s.brows, outfit: s.outfit, layout: s.layout };
+  return { theme: s.theme, corners: s.corners, font: s.font, background: s.background, brows: s.brows, outfit: s.outfit };
 }
 
 function setLook(patch) {
@@ -844,7 +844,7 @@ function setLook(patch) {
   updateSettings(look);
   applyLook(look);
   renderLook();
-  log(`look: ${look.theme}, ${look.layout}, ${look.corners}, ${look.font}, ${look.background}, brows ${look.brows}, ${look.outfit}`);
+  log(`look: ${look.theme}, ${look.corners}, ${look.font}, ${look.background}, brows ${look.brows}, ${look.outfit}`);
 }
 
 function renderLook() {
@@ -981,6 +981,8 @@ onLog((line) => {
 {
   const s = JSON.parse(localStorage.getItem('fletcher.settings.v1') || '{}');
   if (!s.lookVersion) updateSettings({ lookVersion: 2, theme: !s.theme || s.theme === 'night' ? 'courier' : s.theme });
+  // The map grid and stars backgrounds were redrawn and renamed.
+  if (OLD_BACKGROUNDS[s.background]) updateSettings({ background: OLD_BACKGROUNDS[s.background] });
 }
 applyLook(currentLook());
 renderTimers();
