@@ -90,6 +90,16 @@ export function sunTimes(date, lat, lon) {
   };
 }
 
+// Is it dark out (after dusk, before dawn)? Without a place, 9 PM to 6 AM.
+export function isNight(now = new Date(), place = null) {
+  const d = new Date(now);
+  if (place) {
+    const s = sunTimes(d, place.lat, place.lon);
+    if (s.dawn != null && s.dusk != null) return d.getTime() < s.dawn || d.getTime() > s.dusk;
+  }
+  return d.getHours() >= 21 || d.getHours() < 6;
+}
+
 // ---------- in words ----------
 
 const clock = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });

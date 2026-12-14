@@ -107,6 +107,12 @@ Tips:
   or two while you keep talking, then he tells you the answer and a **Report
   ready** line shows up. Tap **Open** for the full report with its sources.
   Reports are kept in Errands, under Reports.
+- **Real weather:** with Location on, Fletcher knows the weather where you
+  are without searching (from Open-Meteo, free, which only gets your rough
+  position). Rain, snow, fog or a storm shows over the background, and he
+  dresses for it: a warm scarf when it's cold, his rain cloak when it's wet.
+  Late at night he's sleepy and yawns now and then. Settings > Look >
+  Weather turns the weather effects and outfits off.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -307,6 +313,7 @@ app/                     the web app (this is what gets hosted)
   js/backup.js           backups to a file or a private GitHub repo, and restoring
   js/attach.js           sharing pictures, screenshots and files (the + button)
   js/jobs.js             bigger jobs done in the background, and their reports
+  js/weather.js          real weather (Open-Meteo): what he knows, shows and wears
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper

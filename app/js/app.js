@@ -13,7 +13,8 @@ import { makeBackup, describeBackup, restoreBackup, backupFile, readBackupFile, 
 import { WakeWord, learn as learnWake, loadWake, forgetWake, setSensitivity, recordClip, blip } from './wakeword.js';
 import { keepScreenOn, allowScreenOff } from './wakelock.js';
 import { onQuota, usageToday, LABELS as QUOTA_LABELS, resetText } from './quota.js';
-import { forgetRoughPlace } from './clock.js';
+import { forgetRoughPlace, roughPlace, isNight } from './clock.js';
+import { getWeather, cachedWeather, forgetWeather, looksLike } from './weather.js';
 import { catchUp as journalCatchUp, listTalks, forgetTalk, forgetAllTalks, onJournalChange, describeWhen, archivedCount } from './journal.js';
 import { log, logText, onLog } from './log.js';
 import { VERSION } from './version.js';
@@ -50,7 +51,7 @@ const avatar = new Avatar($('emblem'));
 const wakeWord = new WakeWord({ log }); // "Hey Fletcher" (wakeword.js)
 let wakeRecorder = (ctx) => recordClip(ctx, 2.5); // the tests swap in recorded speech
 let wakeNeedsTap = false; // iPhones only start audio from a tap
-window.__fletcher = { session, github, voices, avatar, timers, wake: { word: wakeWord, set recorder(fn) { wakeRecorder = fn; } } }; // handy for tests and debugging
+window.__fletcher = { session, github, voices, avatar, timers, wake: { word: wakeWord, set recorder(fn) { wakeRecorder = fn; } }, weather: { refresh: (force) => refreshWeather(force) } }; // handy for tests and debugging
 
 const STATUS = {
   asleep: 'Asleep',
@@ -1121,6 +1122,38 @@ $('wake-forget').addEventListener('click', () => {
   renderWake('Forgotten.');
 });
 
+// ---------- the real world: weather and night (weather.js, clock.js) ----------
+
+function applyWeather(w) {
+  const look = looksLike(w);
+  const root = document.documentElement;
+  root.dataset.weather = look.show;
+  root.dataset.cold = look.cold ? '1' : '';
+  root.dataset.wear = look.wet ? 'raincloak' : '';
+}
+
+async function refreshWeather(force = false) {
+  const place = loadSettings().location ? roughPlace(true) : null;
+  if (!place?.exact) {
+    applyWeather(null);
+    return;
+  }
+  try {
+    applyWeather(await getWeather(place, { force }));
+  } catch (e) {
+    log(`weather: ${e.message}`);
+    applyWeather(cachedWeather());
+  }
+}
+
+function updateNight() {
+  const place = roughPlace(!!loadSettings().location);
+  document.documentElement.dataset.night = isNight(new Date(), place?.exact ? place : null) ? '1' : '';
+}
+
+setInterval(() => { refreshWeather(); updateNight(); }, 10 * 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refreshWeather(); updateNight(); } });
+
 // ---------- free limits (quota.js): heads-ups only ----------
 
 onQuota(({ kind, what, text }) => {
@@ -1157,6 +1190,9 @@ $('opt-location').addEventListener('change', async (e) => {
   if (!e.target.checked) {
     updateSettings({ location: false });
     forgetRoughPlace();
+    forgetWeather();
+    applyWeather(null);
+    updateNight();
     status.textContent = 'Off. Fletcher will ask you where you are instead.';
     return;
   }
@@ -1164,6 +1200,8 @@ $('opt-location').addEventListener('change', async (e) => {
   try {
     const here = await whereAmI(); // asks the phone for permission the first time
     updateSettings({ location: true });
+    refreshWeather(true);
+    updateNight();
     status.textContent = `On. Right now you're ${here.place.replace(/^near /, 'near ')}.`;
   } catch (err) {
     e.target.checked = false;
@@ -1402,7 +1440,7 @@ $('voice-record').addEventListener('click', async () => {
 
 function currentLook() {
   const s = loadSettings();
-  return { theme: s.theme, corners: s.corners, font: s.font, background: s.background, brows: s.brows, outfit: s.outfit };
+  return { theme: s.theme, corners: s.corners, font: s.font, background: s.background, brows: s.brows, outfit: s.outfit, weatherfx: s.weatherfx };
 }
 
 function setLook(patch) {
@@ -1568,6 +1606,9 @@ addEventListener('online', () => syncLetters(() => timers.list()));
 syncLetters(() => timers.list());
 maybeListen(); // "Hey Fletcher", if it's on (asks for one tap first)
 resumeJobs(loadSettings().apiKey); // jobs that were running when the app closed
+applyWeather(cachedWeather()); // right away from last time, then fresh
+refreshWeather();
+updateNight();
 renderTimers();
 setInterval(renderTimers, 1000);
 timers.start();

@@ -40,6 +40,7 @@ const NOT_YET = {
 
 // device.screenShare: whether this device can share its screen (computers
 // can; iPhones can't).
+// context.weather: the weather where they are, in words (weather.js).
 // context.now: the current date and time; context.place: a rough position
 // for sun times (clock.roughPlace); context.notes: satchel notes;
 // context.group: 'off' | 'on' (he can stay silent) | 'limited' (group mode was
@@ -179,7 +180,7 @@ Upgrading yourself
 - Be honest that an upgrade can go wrong. If one breaks something, they can undo it on GitHub with the Revert button on that upgrade's pull request, or ask you to have Claude fix it.`
     : '';
 
-  const rightNow = context.now ? describeRightNow(context.now, context.place) : '';
+  const rightNow = context.now ? describeRightNow(context.now, context.place, context.weather) : '';
 
   const timers = `
 
@@ -285,12 +286,12 @@ Recent talks
 }
 
 // His sense of time, right at the top of his instructions (see clock.js).
-function describeRightNow(date, place) {
+function describeRightNow(date, place, weather = '') {
   const t = describeTime(date, place);
   return `
 
 Right now
-- ${t.summary}${t.light ? `\n- ${t.light}` : ''}
+- ${t.summary}${t.light ? `\n- ${t.light}` : ''}${weather ? `\n- ${weather} Bring it up only when it matters (what to wear, plans outside); they can see the same weather on their screen.` : ''}
 - Keep the time in the back of your mind the whole conversation, the way anyone notices the light outside or that it's getting late. Use it to make sense of what you see and hear (an orange sky in the evening is a sunset, not a sunrise), to greet them right, and for anything about today, tonight, tomorrow or how long until something. When a picture could fit more than one time of day, trust the clock.
 - Notes in parentheses end with the current time, like "It's 5:32 PM now, just after sunset." The newest one is the time now.`;
 }

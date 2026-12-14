@@ -21,7 +21,8 @@ import { CLAUDE_WORKFLOW } from '../app/js/github/claude-workflow.js';
 import { fbank as jsFbank, int16ToFloat } from '../app/js/voices/fbank.js';
 import { parseWhen, timeLeft, icsFor } from '../app/js/timers.js';
 import { handle as mailroom } from '../push/mailroom.js';
-import { sunTimes } from '../app/js/clock.js';
+import { sunTimes, isNight } from '../app/js/clock.js';
+import { condition, describeWeather, looksLike } from '../app/js/weather.js';
 import { words as searchWords, scoreTalk } from '../app/js/archive.js';
 import { readQuotaError, nextPacificMidnight } from '../app/js/quota.js';
 import { FakeStorage } from './fake-storage.mjs';
@@ -110,6 +111,16 @@ check('...and scores talks that mention them', scoreTalk({ summary: '- Planning 
   check('...daily limits reset at midnight Pacific (2 AM in Chicago)', reset.getHours() === 2 && reset.getMinutes() === 0 && reset.getDate() === 15, reset.toString());
 }
 check('persona explains searching old talks', /\nOld talks\n/.test(prompt) && /never make up what was said/.test(prompt));
+{
+  const w = { at: Date.now(), unit: 'F', wind: 'mph', temp: 34, feels: 27, code: 71, windSpeed: 12, high: 38, low: 25, rainChance: 60 };
+  check('weather in words', describeWeather(w) === 'Weather where they are: 34°F (feels like 27°F), light snow, wind 12 mph. Today: high 38°F, low 25°F, 60% chance of rain or snow.', describeWeather(w));
+  check('...snow shows as snow, and that cold means a scarf', JSON.stringify(looksLike(w)) === '{"show":"snow","cold":true,"wet":false}');
+  check('...rain means the rain cloak', looksLike({ ...w, code: 63, temp: 60, feels: 60 }).wet && !looksLike({ ...w, code: 63, temp: 60, feels: 60 }).cold && condition(95).show === 'storm');
+  check('...old weather is ignored', describeWeather({ ...w, at: Date.now() - 7 * 3600e3 }) === '' && looksLike({ ...w, at: Date.now() - 7 * 3600e3 }).show === '');
+  const chicago = { lat: 41.9, lon: -87.6 };
+  check("night is after dusk and before dawn where they are", isNight(new Date(2026, 11, 14, 17, 15), chicago) && !isNight(new Date(2026, 11, 14, 12, 0), chicago) && isNight(new Date(2026, 11, 14, 6, 30), chicago));
+  check('persona gets the weather in Right now', /\n- Weather where they are: 34°F/.test(buildSystemInstruction(CAPABILITIES, {}, { now: new Date(), weather: describeWeather(w) })));
+}
 check('persona knows about places, web pages and math', /\nPlaces\n/.test(prompt) && /read_web_page opens a link/.test(prompt) && /calculate runs a small program/.test(prompt));
 check("persona: location off says where to turn it on", /it's off right now/.test(prompt) && /\(it is on\)/.test(buildSystemInstruction(CAPABILITIES, {}, { location: true })));
 check('persona: with notifications on, no calendar nagging', /Notifications are set up/.test(buildSystemInstruction(CAPABILITIES, {}, { push: true })) && /Add to Calendar/.test(prompt));
@@ -445,6 +456,14 @@ await context.route('https://generativelanguage.googleapis.com/**', async (route
     return reply(200, { candidates: [{ content: { parts: [{ text }] } }] });
   }
   return reply(404, { error: { message: `fake Google has no ${u.pathname}` } });
+});
+// A fake weather service (Open-Meteo).
+const wx = { requests: [], code: 73, temp: 24 };
+await context.route('https://api.open-meteo.com/**', (route) => {
+  wx.requests.push(new URL(route.request().url()).searchParams);
+  route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json',
+    body: JSON.stringify({ current: { temperature_2m: wx.temp, apparent_temperature: wx.temp - 6, weather_code: wx.code, wind_speed_10m: 9 },
+      daily: { temperature_2m_max: [wx.temp + 5], temperature_2m_min: [wx.temp - 7], precipitation_probability_max: [80], weather_code: [wx.code] } }) });
 });
 // A fake OpenStreetMap place-name service.
 const places = [];
@@ -1140,6 +1159,23 @@ try {
   await page.check('#opt-location');
   check('turning Location on checks right away and shows where you are', !!(await waitFor(async () => /On\. Right now you're near Monroe Street, Downtown, Springfield, Illinois/.test(await page.textContent('#location-status')))),
     await page.textContent('#location-status'));
+  const rootData = (k) => S((key) => document.documentElement.dataset[key], k);
+  const shown = (sel) => S((q) => getComputedStyle(document.querySelector(q)).display !== 'none', sel);
+  check('with Location on, he gets the real weather there', !!(await waitFor(async () => (await rootData('weather')) === 'snow'))
+    && wx.requests[0]?.get('latitude') === '39.8' && wx.requests[0]?.get('longitude') === '-89.7' && wx.requests[0]?.get('temperature_unit') === 'fahrenheit', wx.requests[0]?.toString());
+  check('...snow falls over the background', await shown('.wx-snow'));
+  check("...and it's cold, so he wears his scarf", (await rootData('cold')) === '1' && await shown('.fx-scarf'));
+  wx.code = 63;
+  wx.temp = 58;
+  await S(() => window.__fletcher.weather.refresh(true));
+  check('in the rain he wears his rain cloak', (await rootData('wear')) === 'raincloak' && await shown('.fx-outfit-raincloak') && !(await shown('.fx-outfit-tunic'))
+    && await shown('.wx-rain') && !(await shown('.fx-scarf')));
+  await page.click('#look-weatherfx button[data-value="off"]');
+  check('Look > Weather off: his own outfit, no rain on screen', await shown('.fx-outfit-tunic') && !(await shown('.fx-outfit-raincloak')) && !(await shown('.wx-rain')));
+  await page.click('#look-weatherfx button[data-value="on"]');
+  wx.code = 73;
+  wx.temp = 24;
+  await S(() => window.__fletcher.weather.refresh(true));
   check('...only a rounded position goes to OpenStreetMap', places[0]?.get('lat') === '39.782' && places[0]?.get('lon') === '-89.65', places[0]?.toString());
   await page.click('#settings .sheet-head button');
   r = await mock.callTool('where_am_i', {});
@@ -1216,6 +1252,7 @@ try {
   await page.click('#wake-btn');
   await waitFor(async () => ['listening', 'speaking'].includes(await st()));
   const cN = mock.latest();
+  check('he knows the weather without searching', /\n- Weather where they are: 24°F \(feels like 18°F\), snow, wind 9 mph\. Today: high 29°F, low 17°F, 80% chance of rain or snow\./.test(cN.setup.systemInstruction.parts[0].text));
   check('with Location on, he knows the real sunrise and sunset there', /Where they are, the sun rises at \d{1,2}:\d\d AM and sets at \d{1,2}:\d\d PM today/.test(cN.setup.systemInstruction.parts[0].text));
   check('he knows notifications are on, and so is Location', /Notifications are set up/.test(cN.setup.systemInstruction.parts[0].text) && /\(it is on\)/.test(cN.setup.systemInstruction.parts[0].text));
   const letters = async () => [...(await mail.storage.list({ prefix: 'letter:' })).values()];
