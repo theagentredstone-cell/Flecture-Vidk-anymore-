@@ -345,6 +345,11 @@ try {
   check('talks when the server sends audio', !!(await waitFor(async () => (await st()) === 'speaking')));
   check('his mouth moves with his voice', !!(await waitFor(async () => (await cssVar('--mouth')) > 0.05)), String(await cssVar('--mouth')));
   check('his open mouth shows while talking', (await opacity('.fx-mouth-open')) === '1');
+  {
+    const widths = [];
+    for (let i = 0; i < 6; i++) { widths.push(await cssVar('--mouth-w')); await sleep(80); }
+    check('his mouth changes shape as he talks (not just open and shut)', Math.max(...widths) - Math.min(...widths) > 0.05, widths.map((w) => w.toFixed(2)).join(' '));
+  }
   const flushes = await S(() => window.__fletcher.session.player.stats.flushes);
   mock.interrupt();
   check('stops talking instantly when interrupted',
@@ -873,19 +878,26 @@ try {
   check('corner style changes the corners', (await rootVar('--r-md')) === '4px' && (await S(() => getComputedStyle(document.querySelector('.btn')).borderRadius)) === '3px');
   check('font style changes the font', /Georgia|serif/.test(await S(() => getComputedStyle(document.body).fontFamily)));
   check('background style draws the map grid', /linear-gradient/.test(await S(() => getComputedStyle(document.body).backgroundImage)));
+  check('eyebrows are on by default', (await S(() => getComputedStyle(document.querySelector('.fx-brow-l')).display)) !== 'none');
+  await page.click('#look-brows button[data-value="off"]');
+  check('the eyebrows switch hides his eyebrows', (await S(() => document.documentElement.dataset.brows)) === 'off'
+    && (await S(() => getComputedStyle(document.querySelector('.fx-brow-l')).display)) === 'none');
   await shot(page, '15-look');
   await page.click('#settings .sheet-head button');
   await page.reload();
   check('the look is remembered after reloading', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'foxfire,sharp,storybook,map');
+  check('...including no eyebrows', (await S(() => document.documentElement.dataset.brows)) === 'off');
   await page.click('#settings-btn');
   await page.click('#look-surprise');
   check('Surprise me picks a different theme', (await S(() => document.documentElement.dataset.theme)) !== 'foxfire');
+  check("Surprise me doesn't touch the eyebrows", (await S(() => document.documentElement.dataset.brows)) === 'off');
   await page.click('.theme-swatch[data-theme="autumn"]');
   check('the light theme switches to light controls', (await S(() => getComputedStyle(document.documentElement).colorScheme)) === 'light');
   await page.click('.theme-swatch[data-theme="crush"]');
   check('Orange Crush puts a dark circle behind the fox', (await S(() => getComputedStyle(document.querySelector('.emblem-wrap'), '::before').backgroundColor)) === 'rgb(42, 22, 8)');
   await page.click('#look-reset');
   check('Back to normal restores the original look', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'night,round,system,glow');
+  check('...and brings the eyebrows back', (await S(() => document.documentElement.dataset.brows)) === 'on');
   await page.click('#settings .sheet-head button');
 
   // Bad key.

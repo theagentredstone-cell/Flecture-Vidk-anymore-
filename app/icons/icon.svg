@@ -6,17 +6,23 @@
     </radialGradient>
   </defs>
   <rect width="200" height="200" fill="url(#bg)"/>
-  <g transform="translate(5,11) scale(0.95)">
-    <path d="M46,88 L56,22 L98,58 Z" fill="#f28c38"/>
-    <path d="M58,76 L62,40 L86,60 Z" fill="#5a2e1a"/>
-    <path d="M154,88 L144,22 L102,58 Z" fill="#f28c38"/>
-    <path d="M142,76 L138,40 L114,60 Z" fill="#5a2e1a"/>
-    <path d="M34,106 C38,82 60,58 100,56 C140,58 162,82 166,106 C152,122 126,140 100,166 C74,140 48,122 34,106 Z" fill="#f28c38"/>
-    <path d="M34,106 C58,106 78,112 89,128 C95,121 105,121 111,128 C122,112 142,106 166,106 C152,122 126,140 100,166 C74,140 48,122 34,106 Z" fill="#f6e7d0"/>
-    <ellipse cx="76" cy="98" rx="6.5" ry="8" fill="#1d1410"/>
-    <ellipse cx="124" cy="98" rx="6.5" ry="8" fill="#1d1410"/>
-    <circle cx="78.5" cy="95" r="2.2" fill="#fff"/>
-    <circle cx="126.5" cy="95" r="2.2" fill="#fff"/>
-    <path d="M91,148 Q100,143 109,148 Q105,158 100,159 Q95,158 91,148 Z" fill="#1d1410"/>
+  <g transform="translate(5,19) scale(0.95)">
+    <path d="M38,88 L50,12 L96,50 Z" fill="#f28c38"/>
+    <path d="M52,76 L56,30 L84,52 Z" fill="#5a2e1a"/>
+    <path d="M162,88 L150,12 L104,50 Z" fill="#f28c38"/>
+    <path d="M148,76 L144,30 L116,52 Z" fill="#5a2e1a"/>
+    <path d="M30,104 C31,74 60,50 100,50 C140,50 169,74 170,104 C168,126 140,147 100,158 C60,147 32,126 30,104 Z" fill="#f28c38"/>
+    <path d="M30,104 C52,103 74,108 88,122 C95,116 105,116 112,122 C126,108 148,103 170,104 C168,126 140,147 100,158 C60,147 32,126 30,104 Z" fill="#f6e7d0"/>
+    <ellipse cx="55" cy="118" rx="9" ry="5" fill="#ff8f80" opacity="0.4"/>
+    <ellipse cx="145" cy="118" rx="9" ry="5" fill="#ff8f80" opacity="0.4"/>
+    <ellipse cx="73" cy="96" rx="9" ry="10.5" fill="#1d1410"/>
+    <ellipse cx="127" cy="96" rx="9" ry="10.5" fill="#1d1410"/>
+    <circle cx="76.5" cy="91.5" r="3.4" fill="#fff"/>
+    <circle cx="130.5" cy="91.5" r="3.4" fill="#fff"/>
+    <circle cx="69.5" cy="100.5" r="1.5" fill="#fff" opacity="0.8"/>
+    <circle cx="123.5" cy="100.5" r="1.5" fill="#fff" opacity="0.8"/>
+    <path d="M93,127 Q100,122.5 107,127 Q104,134.5 100,135.5 Q96,134.5 93,127 Z" fill="#1d1410"/>
+    <path d="M100,135 L100,139.5" stroke="#1d1410" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M89,138.5 Q94.5,144.5 100,139.5 Q105.5,144.5 111,138.5" fill="none" stroke="#1d1410" stroke-width="2.4" stroke-linecap="round"/>
   </g>
 </svg>

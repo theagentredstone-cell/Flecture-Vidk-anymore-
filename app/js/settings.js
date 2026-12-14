@@ -21,6 +21,7 @@ export const DEFAULTS = {
   corners: 'round',
   font: 'system',
   background: 'glow',
+  brows: 'on', // Fletcher's eyebrows: 'on' | 'off'
   proactiveVia: {}, // per model: 'v1beta' | 'v1alpha' | 'none' (how group mode worked last time)
 };
 

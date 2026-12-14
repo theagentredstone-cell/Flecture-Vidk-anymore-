@@ -306,6 +306,7 @@ session.addEventListener('vision', (e) => {
 // The ring and head move with whoever is talking.
 let level = 0;
 let mouth = 0;
+let mouthW = 1;
 let micLevel = 0;
 function animate() {
   const { mic, voice } = session.levels();
@@ -313,9 +314,14 @@ function animate() {
   level = level * 0.7 + target * 0.3;
   // The mouth follows his voice quickly, so it looks like he's saying the words.
   mouth = mouth * 0.45 + (session.state === 'speaking' ? Math.min(1, voice * 1.6) : 0) * 0.55;
+  // Its width changes too (wide "ah", round "oh"), so it doesn't just flap.
+  const talking = session.state === 'speaking' && voice > 0.04;
+  const shape = talking ? 0.78 + 0.4 * (0.5 + 0.5 * Math.sin(performance.now() / 95 + voice * 6)) : 1;
+  mouthW = mouthW * 0.6 + shape * 0.4;
   micLevel = micLevel * 0.7 + (session.state === 'listening' ? mic : 0) * 0.3;
   body.style.setProperty('--level', level.toFixed(3));
   body.style.setProperty('--mouth', mouth.toFixed(3));
+  body.style.setProperty('--mouth-w', mouthW.toFixed(3));
   body.style.setProperty('--mic', micLevel.toFixed(3));
   requestAnimationFrame(animate);
 }
@@ -696,7 +702,7 @@ $('voice-record').addEventListener('click', async () => {
 
 function currentLook() {
   const s = loadSettings();
-  return { theme: s.theme, corners: s.corners, font: s.font, background: s.background };
+  return { theme: s.theme, corners: s.corners, font: s.font, background: s.background, brows: s.brows };
 }
 
 function setLook(patch) {
@@ -704,7 +710,7 @@ function setLook(patch) {
   updateSettings(look);
   applyLook(look);
   renderLook();
-  log(`look: ${look.theme}, ${look.corners}, ${look.font}, ${look.background}`);
+  log(`look: ${look.theme}, ${look.corners}, ${look.font}, ${look.background}, brows ${look.brows}`);
 }
 
 function renderLook() {
