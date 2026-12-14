@@ -9,12 +9,14 @@ export class Player extends EventTarget {
   constructor(ctx) {
     super();
     this.ctx = ctx;
-    this.out = ctx.createGain();
+    // Voice -> analyser (how loud he is, for his mouth) -> volume -> speaker.
+    // The analyser comes first so his mouth still moves when he's muted.
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 512;
     this.levelBuf = new Uint8Array(this.analyser.fftSize);
-    this.out.connect(this.analyser);
-    this.analyser.connect(ctx.destination);
+    this.out = ctx.createGain();
+    this.analyser.connect(this.out);
+    this.out.connect(ctx.destination);
     this.sources = new Set();
     this.nextTime = 0;
     this.talking = false;
@@ -30,7 +32,7 @@ export class Player extends EventTarget {
 
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
-    src.connect(this.out);
+    src.connect(this.analyser);
     const now = this.ctx.currentTime;
     if (this.nextTime < now) this.nextTime = now + START_DELAY;
     src.start(this.nextTime);
@@ -42,6 +44,11 @@ export class Player extends EventTarget {
       if (this.sources.size === 0) this.#setTalking(false);
     };
     this.#setTalking(true);
+  }
+
+  // 0 = silent, 1 = normal.
+  setVolume(v) {
+    this.out.gain.value = v;
   }
 
   flush() {

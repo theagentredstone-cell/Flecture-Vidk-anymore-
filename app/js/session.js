@@ -7,7 +7,9 @@
 //         | 'paused' (iOS took the mic or audio away; needs a tap) | 'error'
 // Events: 'state' {state, muted, message}, 'transcript' {who, text},
 //         'turnend' {interrupted}, 'vision' {source, facing},
-//         'notice' {text} (e.g. "Saved to satchel: ..."), 'sources' {sources}
+//         'notice' {text} (e.g. "Saved to satchel: ..."), 'sources' {sources},
+//         'confirm' {kind, title, repo, text, resolve(editedTextOrNull)},
+//         'toolstart' / 'toolend' {name} (he's using a tool)
 
 import { GeminiLiveBrain, INPUT_RATE, describeKind } from './brain/gemini-live.js';
 import { candidateModels, discoverLiveModels } from './brain/models.js';
@@ -27,8 +29,10 @@ const RECONNECT_DELAYS_MS = [0, 600, 1500, 3000, 6000];
 const FRAME_INTERVAL_MS = 1000; // one camera or screen snapshot per second
 
 export class FletcherSession extends EventTarget {
-  constructor({ endpoint, video } = {}) {
+  constructor({ endpoint, video, github, voices } = {}) {
     super();
+    this.github = github || null; // GitHubWatcher: projects and Claude errands
+    this.voices = voices || null; // VoiceID: who's talking
     this.endpoint = endpoint || null; // dev-only override of Google's address
     this.ctx = null;
     this.mic = null;
@@ -36,7 +40,8 @@ export class FletcherSession extends EventTarget {
     this.brain = null;
     this.model = null;
     this.handle = null; // session resumption handle from Gemini
-    this.searchOn = true; // false if the current model can't use Google Search
+    this.connectOpts = { search: true, proactive: false, apiVersion: 'v1beta' }; // what the current connection uses
+    this.groupActive = false; // group mode (proactive audio) is working right now
     this.muted = false;
     this.state = 'asleep';
     this.reconnecting = false;
@@ -48,6 +53,12 @@ export class FletcherSession extends EventTarget {
     this.lastVisionSource = null;
     this.vision = video ? new Vision({ video, log }) : null;
     this.vision?.addEventListener('ended', () => this.#onVisionEnded());
+    // GitHub news while he's awake: tell him so he can pass it on.
+    this.github?.addEventListener('update', () => {
+      if (!this.brain?.connected) return; // kept as unread until he wakes up
+      const news = this.github.takeUnread();
+      if (news.length) this.brain.sendText(`(GitHub update: ${news.join(' ')})`);
+    });
 
     document.addEventListener('visibilitychange', () => this.#onVisibility());
   }
@@ -63,13 +74,18 @@ export class FletcherSession extends EventTarget {
 
     this.#ensureAudio();
     this.ctx.resume().catch(() => {});
-    this.muted = false;
+    // Quiet mode: no mic and a silent voice; they type and read captions.
+    this.quiet = !!settings.quietMode;
+    this.muted = this.quiet;
+    this.setVoiceOn(!this.quiet);
     this.handle = null;
     this.#setState('waking');
+    // Get the voice model ready early if there are voices to recognize.
+    if (this.voices?.profiles().length) this.voices.ready().catch((e) => log(`voice model: ${e.message}`));
     keepScreenOn();
 
     try {
-      await this.mic.start();
+      if (!this.quiet) await this.mic.start();
     } catch (e) {
       log(`microphone error: ${e.name}: ${e.message}`);
       this.#fail(
@@ -87,6 +103,23 @@ export class FletcherSession extends EventTarget {
       return;
     }
     this.#refreshState();
+  }
+
+  // A typed message (quiet mode, or just typing). Returns false if he isn't
+  // connected right now.
+  say(text) {
+    const t = String(text || '').trim();
+    if (!t || !this.brain?.connected) return false;
+    this.brain.sendText(t);
+    log('typed a message');
+    return true;
+  }
+
+  // Turns his voice on or off (he keeps talking in the captions either way).
+  setVoiceOn(on) {
+    this.voiceOn = on;
+    this.player?.setVolume(on ? 1 : 0);
+    this.#emitState();
   }
 
   sleep() {
@@ -187,6 +220,7 @@ export class FletcherSession extends EventTarget {
         if (this.ctx.state === 'interrupted' && this.#isAwake()) this.#setState('paused');
       });
       this.player = new Player(this.ctx);
+      this.player.setVolume(this.voiceOn === false ? 0 : 1);
       this.player.addEventListener('start', () => this.#refreshState());
       this.player.addEventListener('idle', () => {
         this.#refreshState();
@@ -195,6 +229,7 @@ export class FletcherSession extends EventTarget {
       this.mic = new Mic(this.ctx, { targetRate: INPUT_RATE, log });
       this.mic.addEventListener('chunk', (e) => {
         if (!this.muted && this.brain?.connected) this.brain.sendAudio(e.detail.pcm);
+        if (!this.muted && this.#isAwake()) this.voices?.feed(e.detail.pcm, this.player?.talking);
       });
       this.mic.addEventListener('ended', () => {
         if (this.visionStarting) return; // setVision restarts the mic
@@ -203,20 +238,70 @@ export class FletcherSession extends EventTarget {
     }
   }
 
-  #makeBrain(settings, { search }) {
+  // opts: { search, proactive, apiVersion } (see #connectModel)
+  #makeBrain(settings, { search, proactive = false, apiVersion = 'v1beta' }) {
     const capabilities = { ...CAPABILITIES, webSearch: CAPABILITIES.webSearch && search };
+    let group = 'off';
+    if (settings.groupMode) group = proactive ? 'on' : 'limited';
     return new GeminiLiveBrain({
       apiKey: settings.apiKey,
       voice: settings.voice,
       systemInstruction: buildSystemInstruction(
         capabilities,
         { screenShare: Vision.screenShareSupported() },
-        { now: new Date(), notes: loadNotes() },
+        { now: new Date(), notes: loadNotes(), group, quiet: this.quiet, voices: (this.voices?.profiles() || []).map((p) => ({ name: p.name, owner: p.owner })) },
       ),
-      tools: buildTools({ search: capabilities.webSearch }),
+      tools: buildTools({ search: capabilities.webSearch, github: true, voices: true }),
+      proactive,
+      apiVersion,
       endpoint: this.endpoint,
       log,
     });
+  }
+
+  // Connects to one model. Starts with everything wanted (search, group mode)
+  // and, if Gemini refuses a feature, steps down instead of giving up:
+  // proactive audio on v1beta -> on v1alpha -> off; then search -> off.
+  // Remembers what worked per model. Returns { brain, opts }.
+  async #connectModel(model, settings) {
+    const via = (settings.proactiveVia || {})[model];
+    const opts = {
+      search: !(settings.noSearch || {})[model],
+      proactive: !!settings.groupMode && via !== 'none',
+      apiVersion: settings.groupMode && via === 'v1alpha' ? 'v1alpha' : 'v1beta',
+    };
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const brain = this.#makeBrain(settings, opts);
+      try {
+        await brain.connect(model);
+        if (settings.groupMode) {
+          updateSettings({ proactiveVia: { ...(loadSettings().proactiveVia || {}), [model]: opts.proactive ? opts.apiVersion : 'none' } });
+        }
+        return { brain, opts };
+      } catch (e) {
+        if (['auth', 'quota', 'network'].includes(e.kind)) throw e;
+        if (opts.proactive && /proactiv|unknown name|cannot find field|invalid json/i.test(e.message)) {
+          if (opts.apiVersion === 'v1beta') {
+            log(`${model} refused group mode on v1beta (${e.message}); trying v1alpha`);
+            opts.apiVersion = 'v1alpha';
+          } else {
+            log(`${model} can't do group mode (${e.message}); answering everything instead`);
+            opts.proactive = false;
+            opts.apiVersion = 'v1beta';
+            this.#emit('notice', { text: "Group mode isn't supported by this voice model, so Fletcher will answer everything." });
+          }
+          continue;
+        }
+        if (opts.search && /search|grounding|tool/i.test(e.message)) {
+          log(`${model} can't search (${e.message}); trying without search`);
+          updateSettings({ noSearch: { ...(loadSettings().noSearch || {}), [model]: true } });
+          opts.search = false;
+          continue;
+        }
+        throw e;
+      }
+    }
+    throw new Error(`${model} refused every setup we tried.`);
   }
 
   // New conversation: find a model that works, newest first.
@@ -250,32 +335,30 @@ export class FletcherSession extends EventTarget {
     let lastErr = null;
     for (const model of candidates) {
       this.#setState('waking', `Trying ${model}...`);
-      let search = !(settings.noSearch || {})[model];
-      let brain = this.#makeBrain(settings, { search });
+      let brain;
+      let opts;
       try {
-        try {
-          await brain.connect(model);
-        } catch (e) {
-          // Some models can't use Google Search: try once more without it.
-          if (!search || !/search|grounding|tool/i.test(e.message)) throw e;
-          log(`${model} can't search (${e.message}); trying without search`);
-          updateSettings({ noSearch: { ...(loadSettings().noSearch || {}), [model]: true } });
-          search = false;
-          brain = this.#makeBrain(settings, { search });
-          await brain.connect(model);
-        }
+        ({ brain, opts } = await this.#connectModel(model, settings));
       } catch (e) {
         lastErr = e;
         log(`${model} failed (${e.kind}): ${e.message}`);
         if (['auth', 'quota', 'network'].includes(e.kind)) break;
         continue;
       }
-      log(`connected with ${model}${search ? '' : ' (no search)'}`);
+      log(`connected with ${model}${opts.search ? '' : ' (no search)'}${opts.proactive ? ` (group mode, ${opts.apiVersion})` : ''}`);
       this.model = model;
-      this.searchOn = search;
+      this.connectOpts = opts;
+      this.groupActive = opts.proactive;
       updateSettings({ workingModel: model });
       this.#attach(brain);
-      if (greet) brain.sendText(WAKE_GREETING);
+      const news = this.github?.takeUnread() || [];
+      if (greet && news.length) {
+        brain.sendText(`(Fletcher just woke up. Say hi in one short sentence, then briefly pass on this news from while they were away: ${news.join(' ')})`);
+      } else if (greet) {
+        brain.sendText(WAKE_GREETING);
+      } else if (news.length) {
+        brain.sendText(`(GitHub update: ${news.join(' ')})`);
+      }
       if (this.vision?.source) this.#sendVisionNote(); // a new conversation doesn't know yet
       return;
     }
@@ -304,19 +387,24 @@ export class FletcherSession extends EventTarget {
       else this.#reconnect(`connection dropped (${e.detail.code})`);
     });
     brain.addEventListener('sources', (e) => this.#emit('sources', e.detail));
-    brain.addEventListener('toolcall', (e) => {
-      const responses = e.detail.calls.map((c) => {
+    brain.addEventListener('toolcall', async (e) => {
+      const ctx = this.#toolContext();
+      const responses = await Promise.all(e.detail.calls.map(async (c) => {
+        this.#emit('toolstart', { name: c.name });
         let result;
         try {
-          result = runTool(c.name, c.args || {});
+          result = await runTool(c.name, c.args || {}, ctx);
         } catch (err) {
           result = { response: { error: err.message } };
         }
+        this.#emit('toolend', { name: c.name });
         log(`tool ${c.name}: ${JSON.stringify(result.response).slice(0, 120)}`);
         if (result.notice) this.#emit('notice', { text: result.notice });
         return { id: c.id, name: c.name, response: result.response };
-      });
-      brain.sendToolResponse(responses); // always answer, so Gemini never waits forever
+      }));
+      // Always answer, so Gemini never waits forever (unless this connection
+      // was replaced while the tools ran).
+      if (this.brain === brain) brain.sendToolResponse(responses);
     });
   }
 
@@ -352,7 +440,7 @@ export class FletcherSession extends EventTarget {
     for (const delay of RECONNECT_DELAYS_MS) {
       if (delay) await sleep(delay);
       if (!this.#isAwake()) break;
-      const brain = this.#makeBrain(settings, { search: this.searchOn });
+      const brain = this.#makeBrain(settings, this.connectOpts);
       try {
         await brain.connect(this.model, { resumeHandle: this.handle || undefined });
       } catch (e) {
@@ -429,6 +517,7 @@ export class FletcherSession extends EventTarget {
 
   #teardown() {
     clearTimeout(this.goAwayTimer);
+    this.groupActive = false;
     this.reconnectAfterTurn = false;
     const brain = this.brain;
     this.brain = null;
@@ -441,6 +530,18 @@ export class FletcherSession extends EventTarget {
       this.#visionChanged({ silent: true });
     }
     allowScreenOff();
+  }
+
+  #toolContext() {
+    return {
+      github: this.github,
+      voices: this.voices,
+      // Shows a Send/Cancel card; resolves to the (maybe edited) text, or null.
+      confirm: (card) => new Promise((resolve) => this.#emit('confirm', { ...card, resolve })),
+      // Tells Fletcher something later, e.g. once they tap Send.
+      note: (text) => { if (this.brain?.connected) this.brain.sendText(text); },
+      notice: (text) => this.#emit('notice', { text }),
+    };
   }
 
   // ---------- seeing ----------
@@ -506,7 +607,7 @@ export class FletcherSession extends EventTarget {
   }
 
   #emitState(message = '') {
-    this.#emit('state', { state: this.state, muted: this.muted, message });
+    this.#emit('state', { state: this.state, muted: this.muted, message, group: this.groupActive, voiceOn: this.voiceOn !== false });
   }
 
   #emit(type, detail) {

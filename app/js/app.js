@@ -8,6 +8,10 @@ import { discoverLiveModels } from './brain/models.js';
 import { log, logText, onLog } from './log.js';
 import { VERSION } from './version.js';
 import { loadNotes, removeNote, clearNotes, onSatchelChange } from './satchel.js';
+import { GitHubWatcher, selfRepoFromLocation } from './github/watcher.js';
+import { CLAUDE_WORKFLOW } from './github/claude-workflow.js';
+import { VoiceID } from './voices/voices.js';
+import { Avatar } from './avatar.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -22,8 +26,15 @@ function devEndpoint() {
 }
 
 const DEV_ENDPOINT = devEndpoint();
-const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video') });
-window.__fletcher = { session }; // handy for tests and debugging
+const github = new GitHubWatcher({
+  getToken: () => loadSettings().githubToken,
+  getSelfRepo: () => loadSettings().selfRepo || selfRepoFromLocation(location),
+  log,
+});
+const voices = new VoiceID({ log });
+const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video'), github, voices });
+const avatar = new Avatar($('emblem'));
+window.__fletcher = { session, github, voices, avatar }; // handy for tests and debugging
 
 const STATUS = {
   asleep: 'Asleep',
@@ -49,11 +60,14 @@ const HINTS = {
 let lastRender = { state: 'asleep', muted: false, message: '' };
 let flashTimer = null;
 
-function render({ state, muted, message }) {
-  lastRender = { state, muted, message };
+function render({ state, muted, message, group, voiceOn = true }) {
+  lastRender = { state, muted, message, group, voiceOn };
   body.dataset.state = state;
   body.dataset.muted = String(muted);
-  $('status-text').textContent = state === 'listening' && muted ? 'Mic off' : STATUS[state] || state;
+  const typing = muted && !voiceOn && ['listening', 'speaking'].includes(state);
+  $('status-text').textContent = (typing ? (state === 'speaking' ? 'Replying' : 'Quiet mode')
+    : state === 'listening' && muted ? 'Mic off' : STATUS[state] || state)
+    + (group && ['listening', 'speaking'].includes(state) ? ' (group)' : '');
 
   const awake = !['asleep', 'error'].includes(state);
   const wake = $('wake-btn');
@@ -66,11 +80,15 @@ function render({ state, muted, message }) {
   mute.setAttribute('aria-pressed', String(muted));
   mute.setAttribute('aria-label', muted ? 'Turn microphone on' : 'Mute microphone');
   $('camera-btn').disabled = !awake || state === 'waking';
+  $('typebar').hidden = !awake || state === 'waking';
+  $('sound-btn').setAttribute('aria-pressed', String(voiceOn));
+  $('sound-btn').setAttribute('aria-label', voiceOn ? "Turn Fletcher's voice off" : "Turn Fletcher's voice on");
   $('screen-btn').disabled = !awake || state === 'waking';
 
   const msg = $('message');
   if (flashTimer) return finishRender(state);
   if (message) msg.textContent = message;
+  else if (typing) msg.textContent = 'Type below and read his replies. Tap the mic to talk instead.';
   else if (state === 'listening' && muted) msg.textContent = 'Mic is off. Tap the mic button to turn it back on.';
   else msg.innerHTML = HINTS[state] ?? '';
 
@@ -97,7 +115,29 @@ function renderOnboarding() {
   $('onboard').hidden = !(asleep && !loadSettings().apiKey);
 }
 
-session.addEventListener('state', (e) => render(e.detail));
+let lastState = 'asleep';
+session.addEventListener('state', (e) => {
+  render(e.detail);
+  // A happy face when he finishes waking up.
+  if (lastState === 'waking' && ['listening', 'speaking'].includes(e.detail.state)) avatar.react('happy', 1800);
+  lastState = e.detail.state;
+});
+
+// ---------- his expressions ----------
+
+session.addEventListener('toolstart', () => avatar.hold('thinking'));
+session.addEventListener('toolend', () => avatar.release('thinking'));
+session.addEventListener('notice', (e) => {
+  const t = e.detail.text;
+  if (/^Saved to satchel/.test(t)) {
+    avatar.react('satchel', 2200);
+    avatar.react('happy', 1600);
+  } else if (/^Took out of satchel/.test(t)) {
+    avatar.react('satchel', 1500);
+  } else if (/^(Errand sent|Upgrade sent|Reply sent|Installing upgrade)/.test(t)) {
+    avatar.react('delivery', 1800);
+  }
+});
 
 // ---------- captions ----------
 
@@ -158,12 +198,21 @@ session.addEventListener('sources', (e) => {
   else pendingSources = li;
 });
 
+// Put a name tag on the latest thing someone said, once their voice is checked.
+voices.addEventListener('speaker', (e) => {
+  const line = current.user || [...captions.querySelectorAll('li.user')].pop();
+  if (!line || line.dataset.who) return;
+  const { who, owner } = e.detail;
+  line.dataset.who = who ? `${who}${owner ? ' (you)' : ''}` : 'Unknown voice';
+});
+
 session.addEventListener('turnend', (e) => {
   if (pendingSources) {
     captions.append(pendingSources);
     pendingSources = null;
   }
   if (e.detail.interrupted && current.fletcher) current.fletcher.classList.add('cut');
+  if (e.detail.interrupted) avatar.react('surprised', 700);
   current = { user: null, fletcher: null };
 });
 
@@ -188,6 +237,24 @@ $('cc-btn').addEventListener('click', () => {
 });
 
 $('paused').addEventListener('click', () => session.resumeAfterPause());
+
+// Typing to him (quiet mode, or whenever).
+$('typebar').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $('type-input');
+  const text = input.value.trim();
+  if (!text) return;
+  if (!session.say(text)) {
+    flash("He isn't connected right now. Try again in a moment.");
+    return;
+  }
+  // Their own words go in the captions right away.
+  current.user = null;
+  addCaptionLine('user', (li) => { li.textContent = text; });
+  input.value = '';
+});
+
+$('sound-btn').addEventListener('click', () => session.setVoiceOn(!session.voiceOn));
 
 // ---------- seeing ----------
 
@@ -237,14 +304,206 @@ session.addEventListener('vision', (e) => {
 
 // The ring and head move with whoever is talking.
 let level = 0;
+let mouth = 0;
+let micLevel = 0;
 function animate() {
   const { mic, voice } = session.levels();
   const target = session.state === 'speaking' ? voice : session.state === 'listening' ? mic : 0;
   level = level * 0.7 + target * 0.3;
+  // The mouth follows his voice quickly, so it looks like he's saying the words.
+  mouth = mouth * 0.45 + (session.state === 'speaking' ? Math.min(1, voice * 1.6) : 0) * 0.55;
+  micLevel = micLevel * 0.7 + (session.state === 'listening' ? mic : 0) * 0.3;
   body.style.setProperty('--level', level.toFixed(3));
+  body.style.setProperty('--mouth', mouth.toFixed(3));
+  body.style.setProperty('--mic', micLevel.toFixed(3));
   requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
+
+// ---------- errands (GitHub) ----------
+
+const errandsDialog = $('errands');
+let unseen = 0;
+
+function setBadge() {
+  const badge = $('errands-badge');
+  badge.hidden = !unseen;
+  badge.textContent = unseen > 9 ? '9+' : String(unseen);
+}
+
+github.addEventListener('update', (e) => {
+  for (const text of e.detail.events) addCaptionLine('notice', (li) => { li.textContent = text; });
+  const news = e.detail.events.join(' ');
+  if (/finished|is live|passed|ready to install/.test(news)) {
+    avatar.react('delivery', 2600);
+    avatar.react('happy', 2200);
+  } else {
+    avatar.react('alert', 1400);
+  }
+  if (!errandsDialog.open) unseen += e.detail.events.length;
+  setBadge();
+});
+
+github.addEventListener('change', () => {
+  if (errandsDialog.open) renderErrands();
+  if (dialog.open) renderRepos();
+});
+
+function startGitHub() {
+  if (loadSettings().githubToken && document.visibilityState === 'visible') github.start(60000);
+  else github.stop();
+}
+document.addEventListener('visibilitychange', startGitHub);
+
+const STATUS_TEXT = { waiting: 'Waiting', working: 'Working', done: 'Done', failed: 'Problem', stuck: 'Not picked up' };
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function link(href, text) {
+  const a = el('a', '', text);
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return a;
+}
+
+function renderErrands() {
+  const status = $('errands-status');
+  if (!github.connected) status.textContent = "GitHub isn't connected yet. Add a GitHub token in Settings.";
+  else if (github.error) status.textContent = `Couldn't check GitHub: ${github.error}`;
+  else status.textContent = github.lastPoll ? `Checked ${new Date(github.lastPoll).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Checking GitHub...';
+
+  const errands = github.errands().slice().reverse();
+  const list = $('errand-list');
+  list.innerHTML = '';
+  if (!errands.length) list.append(el('li', 'empty', 'No errands yet. Ask Fletcher to send Claude one.'));
+  for (const e of errands) {
+    const li = el('li');
+    if (e.kind === 'upgrade') li.append(el('div', 'card-kind', 'Upgrade to Fletcher'));
+    const top = el('div', 'card-top');
+    top.append(el('span', 'card-title', e.task.length > 90 ? `${e.task.slice(0, 87)}...` : e.task), el('span', `chip ${e.status}`, STATUS_TEXT[e.status] || e.status));
+    li.append(top, el('div', 'card-sub', `${e.repo.split('/')[1]} #${e.number}`));
+    if (e.summary) li.append(el('div', 'card-said', e.summary));
+    const links = el('div', 'card-links');
+    links.append(link(e.url, 'Open on GitHub'));
+    if (e.kind === 'upgrade' && e.reviewUrl) links.append(link(e.reviewUrl, 'Review the change'));
+    else if (e.prUrl) links.append(link(e.prUrl, 'Create pull request'));
+    li.append(links);
+    if (e.kind === 'upgrade') li.append(upgradeActions(e));
+    list.append(li);
+  }
+
+  const pulls = $('pull-list');
+  pulls.innerHTML = '';
+  const all = github.repos.flatMap((r) => (github.pulls[r.full_name] || []).map((p) => ({ ...p, repo: r.name })));
+  if (!all.length) pulls.append(el('li', 'empty', github.connected ? 'No open pull requests.' : 'Connect GitHub to see them.'));
+  for (const p of all) {
+    const li = el('li');
+    li.append(el('div', 'card-title', p.title), el('div', 'card-sub', `${p.repo} #${p.number} by ${p.author}${p.draft ? ' (draft)' : ''}`));
+    const links = el('div', 'card-links');
+    links.append(link(p.url, 'Open on GitHub'));
+    li.append(links);
+    pulls.append(li);
+  }
+
+  const updates = $('update-list');
+  updates.innerHTML = '';
+  if (!github.events.length) updates.append(el('li', 'empty', 'Nothing new since Fletcher opened.'));
+  for (const text of github.events.slice().reverse()) updates.append(el('li', '', text));
+}
+
+const TESTS_TEXT = { waiting: 'Tests starting', running: 'Tests running', passed: 'Tests passed', failed: 'Tests failed' };
+
+// Install / Reload buttons for an upgrade, depending on where it's at.
+function upgradeActions(e) {
+  const box = el('div', 'card-actions');
+  if (e.deployed) {
+    box.append(el('span', 'chip passed', 'Live'));
+    const reload = el('button', 'btn primary', 'Reload Fletcher');
+    reload.type = 'button';
+    reload.addEventListener('click', () => location.reload());
+    box.append(reload);
+  } else if (e.merged) {
+    box.append(el('span', 'chip running', 'Installing...'));
+  } else if (e.closed) {
+    box.append(el('span', 'chip', 'Closed'));
+  } else if (e.prNumber) {
+    box.append(el('span', `chip ${e.tests === 'waiting' ? 'waiting-tests' : e.tests}`, TESTS_TEXT[e.tests] || 'Tests'));
+    if (e.tests === 'passed') {
+      const install = el('button', 'btn primary', 'Install upgrade');
+      install.type = 'button';
+      install.addEventListener('click', async () => {
+        if (!confirm(`Install "${e.task}"? Fletcher will update in about a minute.`)) return;
+        install.disabled = true;
+        try {
+          await github.installUpgrade(e);
+          addCaptionLine('notice', (n) => { n.textContent = `Installing upgrade: ${e.task}`; });
+        } catch (err) {
+          install.disabled = false;
+          $('errands-status').textContent = `Couldn't install it: ${err.message}`;
+        }
+      });
+      box.append(install);
+    }
+  }
+  return box;
+}
+
+$('errands-btn').addEventListener('click', () => {
+  unseen = 0;
+  setBadge();
+  renderErrands();
+  errandsDialog.showModal();
+  github.poll();
+});
+
+$('errands-refresh').addEventListener('click', () => {
+  $('errands-status').textContent = 'Checking GitHub...';
+  github.poll();
+});
+
+// Send/Cancel cards for errands. Nothing goes to Claude without a tap.
+const confirmQueue = [];
+
+session.addEventListener('confirm', (e) => {
+  confirmQueue.push(e.detail);
+  if (confirmQueue.length === 1) showConfirm();
+});
+
+function showConfirm() {
+  const card = confirmQueue[0];
+  if (!card) {
+    $('confirm-card').hidden = true;
+    return;
+  }
+  $('confirm-title').textContent = card.title;
+  $('confirm-repo').textContent = `Project: ${card.repo}`;
+  $('confirm-text').value = card.text;
+  $('confirm-text').readOnly = !!card.readOnly;
+  // If voices are saved, show whose voice asked for this.
+  const heard = voices.profiles().length ? voices.lastSpeaker() : null;
+  $('confirm-voice').hidden = !voices.profiles().length;
+  $('confirm-voice').textContent = heard?.who ? `Asked by: ${heard.who}${heard.owner ? ' (you)' : ''}` : 'Asked by: a voice Fletcher doesn\'t know';
+  $('confirm-send').textContent = card.action || 'Send';
+  $('confirm-card').hidden = false;
+}
+
+function answerConfirm(send) {
+  const card = confirmQueue.shift();
+  if (!card) return;
+  const text = $('confirm-text').value.trim();
+  card.resolve(send && text ? text : null);
+  log(`errand card: ${send && text ? 'sent' : 'cancelled'}`);
+  showConfirm();
+}
+
+$('confirm-send').addEventListener('click', () => answerConfirm(true));
+$('confirm-cancel').addEventListener('click', () => answerConfirm(false));
 
 // ---------- settings ----------
 
@@ -321,6 +580,117 @@ $('satchel-clear').addEventListener('click', () => {
   if (confirm('Take everything out of Fletcher\'s satchel? He will forget all of it.')) clearNotes();
 });
 
+function renderRepos() {
+  const list = $('gh-repos');
+  list.innerHTML = '';
+  for (const r of github.repos) {
+    const li = el('li');
+    li.append(link(`https://github.com/${r.full_name}`, r.name));
+    if (r.claudeReady) {
+      li.append(el('span', 'ready', 'Claude ready'));
+    } else {
+      const add = el('button', 'btn', 'Add Claude');
+      add.type = 'button';
+      add.addEventListener('click', async () => {
+        if (!confirm(`Add the Claude Code workflow to ${r.name}? This commits .github/workflows/claude.yml to its main branch.`)) return;
+        add.disabled = true;
+        try {
+          await github.addClaudeWorkflow(r.full_name, CLAUDE_WORKFLOW);
+          $('gh-status').textContent = `Added to ${r.name}. Last step: add the CLAUDE_CODE_OAUTH_TOKEN secret to that repo (see the README).`;
+        } catch (e) {
+          add.disabled = false;
+          $('gh-status').textContent = `Couldn't add it: ${e.message}`;
+        }
+      });
+      li.append(add);
+    }
+    list.append(li);
+  }
+}
+
+async function connectGitHub() {
+  const token = $('gh-token').value.trim();
+  const changed = token !== loadSettings().githubToken;
+  updateSettings({ githubToken: token });
+  if (changed) github.reset();
+  startGitHub();
+  if (!token) {
+    $('gh-status').textContent = 'GitHub disconnected.';
+    renderRepos();
+    return;
+  }
+  $('gh-status').textContent = 'Connecting to GitHub...';
+  try {
+    const me = await github.client().me();
+    await github.loadRepos(true);
+    $('gh-status').textContent = `Connected as ${me.login}. Fletcher can see ${github.repos.length} project${github.repos.length === 1 ? '' : 's'}.`;
+    renderRepos();
+  } catch (e) {
+    $('gh-status').textContent = e.message;
+  }
+}
+
+$('gh-connect').addEventListener('click', connectGitHub);
+$('gh-self').addEventListener('change', (e) => {
+  const v = e.target.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
+  updateSettings({ selfRepo: v === selfRepoFromLocation(location) ? '' : v });
+});
+
+const READ_ME = 'The quick brown fox grabbed his satchel and ran across town, delivering letters to every door before the rain came down.';
+
+function renderVoices() {
+  const list = $('voice-list');
+  const saved = voices.profiles();
+  list.innerHTML = '';
+  $('voices-count').textContent = saved.length ? `(${saved.length})` : '';
+  if (!saved.length) list.append(el('li', 'empty', 'No voices yet.'));
+  for (const p of saved) {
+    const li = el('li');
+    li.append(el('span', '', `${p.name}${p.owner ? ' (you)' : ''}`));
+    const del = el('button', '', '\u00d7');
+    del.type = 'button';
+    del.setAttribute('aria-label', `Forget ${p.name}'s voice`);
+    del.addEventListener('click', () => voices.remove(p.id));
+    li.append(del);
+    list.append(li);
+  }
+  $('voice-owner').checked = !saved.some((p) => p.owner);
+}
+
+voices.addEventListener('change', () => { if (dialog.open) renderVoices(); });
+voices.addEventListener('progress', (e) => { $('voice-status').textContent = e.detail.text; });
+
+$('voice-record').addEventListener('click', async () => {
+  const name = $('voice-name').value.trim();
+  const status = $('voice-status');
+  if (!name) {
+    status.textContent = 'Type a name first.';
+    return;
+  }
+  if (!['asleep', 'error'].includes(session.state)) {
+    status.textContent = 'Tap End first, so Fletcher isn\'t listening while you record.';
+    return;
+  }
+  const btn = $('voice-record');
+  btn.disabled = true;
+  try {
+    status.innerHTML = '';
+    status.append(`${name}, read this out loud:`, el('p', 'voice-reading', READ_ME));
+    const pcm = await voices.record(undefined, (left) => { btn.textContent = `${left}s`; });
+    btn.textContent = 'Saving...';
+    status.textContent = 'Learning this voice...';
+    await voices.enroll(name, pcm, { owner: $('voice-owner').checked });
+    status.textContent = `Saved ${name}'s voice.`;
+    $('voice-name').value = '';
+  } catch (e) {
+    status.textContent = e.name === 'NotAllowedError' ? 'Fletcher needs the microphone to learn a voice.' : `Couldn't save it: ${e.message}`;
+    log(`voice enrollment error: ${e.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Record';
+  }
+});
+
 function openSettings() {
   const s = loadSettings();
   $('api-key').value = s.apiKey;
@@ -329,9 +699,15 @@ function openSettings() {
   $('voice').value = s.voice;
   $('opt-captions').checked = s.captions;
   $('opt-greet').checked = s.greet;
+  $('opt-group').checked = s.groupMode;
+  $('opt-quiet').checked = s.quietMode;
   fillModels(s);
   $('log').textContent = logText();
   renderSatchel();
+  renderVoices();
+  $('gh-token').value = s.githubToken;
+  $('gh-self').value = s.selfRepo || selfRepoFromLocation(location);
+  renderRepos();
   dialog.showModal();
   if (s.apiKey && !(s.discovered || []).length) refreshModelList();
 }
@@ -365,6 +741,15 @@ $('opt-captions').addEventListener('change', (e) => {
   applyCaptions(e.target.checked);
 });
 $('opt-greet').addEventListener('change', (e) => updateSettings({ greet: e.target.checked }));
+$('opt-group').addEventListener('change', (e) => updateSettings({ groupMode: e.target.checked }));
+$('opt-quiet').addEventListener('change', (e) => {
+  // Quiet mode only works if you can read what he says.
+  updateSettings(e.target.checked ? { quietMode: true, captions: true } : { quietMode: false });
+  if (e.target.checked) {
+    applyCaptions(true);
+    $('opt-captions').checked = true;
+  }
+});
 
 $('copy-log').addEventListener('click', async () => {
   try {
@@ -387,6 +772,7 @@ $('forget-key').addEventListener('click', () => {
 dialog.addEventListener('close', () => {
   // Saves the key even if they tap Done without leaving the field first.
   $('api-key').dispatchEvent(new Event('change'));
+  if ($('gh-token').value.trim() !== loadSettings().githubToken) connectGitHub();
   renderOnboarding();
 });
 
@@ -404,6 +790,7 @@ fillVoices();
 applyCaptions(loadSettings().captions);
 $('screen-btn').hidden = !Vision.screenShareSupported(); // computers only
 body.dataset.vision = 'off';
+startGitHub();
 render({ state: 'asleep', muted: false, message: '' });
 $('version').textContent = VERSION;
 log(`Fletcher ${VERSION} loaded (${navigator.userAgent.match(/(iPhone|iPad|Android|Mac OS X|Windows)[^;)]*/)?.[0] || 'unknown device'})`);

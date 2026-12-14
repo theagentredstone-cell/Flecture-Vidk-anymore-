@@ -14,6 +14,9 @@ const TYPES = {
   '.png': 'image/png',
   '.webmanifest': 'application/manifest+json',
   '.json': 'application/json',
+  '.wasm': 'application/wasm', // browsers insist on this for WebAssembly
+  '.onnx': 'application/octet-stream',
+  '.md': 'text/markdown; charset=utf-8',
 };
 
 export function startStaticServer(port = 8080, root = APP) {

@@ -149,29 +149,100 @@ body[data-state="reconnecting"] .status .dot { animation: pulse 0.8s ease-in-out
   transition: border-color 0.3s;
 }
 
-body[data-state="asleep"] .emblem,
-body[data-state="error"] .emblem { filter: saturate(0.35) brightness(0.8); }
+body[data-state="asleep"] .emblem { filter: saturate(0.55) brightness(0.85); }
 body[data-state="asleep"] .ring,
 body[data-state="error"] .ring { opacity: 0.25; box-shadow: none; }
 
-/* ears, eyes and head */
-.fx-ear { transform-box: fill-box; transition: transform 0.3s; }
+/* ---------- Fletcher's face and body ----------
+   States come from body[data-state]; short moods (happy, thinking, surprised,
+   satchel, delivery, alert) are classes on #emblem set by js/avatar.js.
+   --level: whoever is talking; --mouth: his voice; --mic: your voice. */
+
+.emblem * { transform-box: fill-box; }
+.fx-ear { transition: transform 0.3s, rotate 0.15s; }
 .fx-ear-l { transform-origin: 80% 100%; }
 .fx-ear-r { transform-origin: 20% 100%; }
-.fx-eyes { transform-box: fill-box; transform-origin: center; animation: blink 5s infinite; }
-.fx-head { transform-box: fill-box; transform-origin: 50% 90%; }
+.fx-head { transform-origin: 50% 90%; transition: transform 0.25s; }
+.fx-eyes { transform-origin: center; animation: blink 5s infinite; transition: translate 0.3s, scale 0.2s, opacity 0.15s; }
+.fx-eyes-happy { opacity: 0; transition: opacity 0.15s; }
+.fx-brow { transition: transform 0.25s; }
+.fx-brow-l { transform-origin: 100% 50%; }
+.fx-brow-r { transform-origin: 0% 50%; }
+.fx-mouth-open { opacity: 0; transform-origin: 50% 0%; transform: scaleY(calc(0.15 + var(--mouth, 0) * 0.85)); }
+.fx-mouth-closed { transition: opacity 0.1s; }
+.fx-tail { transform-origin: 15% 100%; }
+.fx-body { transform-origin: 50% 100%; }
+.fx-flap { transform-origin: 50% 0%; transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.6, 1); }
+.fx-letter { transform: translateY(20px); transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.6, 1); }
+.fx-think, .fx-zzz { opacity: 0; transition: opacity 0.3s; }
 
-body[data-state="asleep"] .fx-eyes,
-body[data-state="error"] .fx-eyes { animation: none; transform: scaleY(0.12); }
+/* listening: ears follow your voice and perk up now and then */
+body[data-state="listening"]:not([data-muted="true"]) .fx-ear-l { rotate: calc(var(--mic, 0) * 10deg); animation: perk-l 3.2s ease-in-out infinite; }
+body[data-state="listening"]:not([data-muted="true"]) .fx-ear-r { rotate: calc(var(--mic, 0) * -10deg); animation: perk-r 3.2s ease-in-out infinite 0.4s; }
+
+/* talking: the mouth moves with his voice and his head bobs */
+body[data-state="speaking"] .fx-mouth-open { opacity: 1; }
+body[data-state="speaking"] .fx-mouth-closed { opacity: 0; }
+body[data-state="speaking"] .fx-head { transform: rotate(calc((var(--level) - 0.2) * 6deg)) translateY(calc(var(--level) * -3px)); }
+
+/* asleep: eyes shut, ears down, slow breathing, Z's */
+body[data-state="asleep"] .fx-eyes { animation: none; transform: scaleY(0.12); }
 body[data-state="asleep"] .fx-ear-l { transform: rotate(-14deg); }
 body[data-state="asleep"] .fx-ear-r { transform: rotate(14deg); }
-body[data-state="listening"]:not([data-muted="true"]) .fx-ear-l { animation: perk-l 3.2s ease-in-out infinite; }
-body[data-state="listening"]:not([data-muted="true"]) .fx-ear-r { animation: perk-r 3.2s ease-in-out infinite 0.4s; }
-body[data-state="speaking"] .fx-head { transform: rotate(calc((var(--level) - 0.2) * 6deg)) translateY(calc(var(--level) * -3px)); }
+body[data-state="asleep"] .fx-body { animation: breathe 4.5s ease-in-out infinite; }
+body[data-state="asleep"] .fx-head { animation: doze 4.5s ease-in-out infinite; }
+body[data-state="asleep"] .fx-zzz { opacity: 1; }
+body[data-state="asleep"] .fx-z { animation: zfloat 3.6s ease-in-out infinite; }
+body[data-state="asleep"] .fx-z2 { animation-delay: 1.2s; }
+body[data-state="asleep"] .fx-z3 { animation-delay: 2.4s; }
+
+/* something went wrong: worried brows, droopy ears */
+body[data-state="error"] .fx-brow-l { transform: rotate(18deg) translateY(-2px); }
+body[data-state="error"] .fx-brow-r { transform: rotate(-18deg) translateY(-2px); }
+body[data-state="error"] .fx-ear-l { transform: rotate(-24deg); }
+body[data-state="error"] .fx-ear-r { transform: rotate(24deg); }
+
+/* thinking: waking up, reconnecting, or using a tool */
+body[data-state="waking"] .fx-eyes, body[data-state="reconnecting"] .fx-eyes, .mood-thinking .fx-eyes { translate: 3px -4px; }
+body[data-state="waking"] .fx-brow-r, body[data-state="reconnecting"] .fx-brow-r, .mood-thinking .fx-brow-r { transform: translateY(-5px) rotate(-8deg); }
+body[data-state="waking"] .fx-think, body[data-state="reconnecting"] .fx-think, .mood-thinking .fx-think { opacity: 1; }
+body[data-state="waking"] .fx-think circle, body[data-state="reconnecting"] .fx-think circle, .mood-thinking .fx-think circle { animation: dot 1.2s ease-in-out infinite; }
+.fx-think circle:nth-child(2) { animation-delay: 0.2s; }
+.fx-think circle:nth-child(3) { animation-delay: 0.4s; }
+
+/* happy: ^ ^ eyes and a wagging tail */
+.mood-happy .fx-eyes { opacity: 0; }
+.mood-happy .fx-eyes-happy { opacity: 1; }
+.mood-happy .fx-brow { transform: translateY(-3px); }
+.mood-happy .fx-tail, .mood-delivery .fx-tail { animation: wag 0.32s ease-in-out 6 alternate; }
+
+/* surprised: you cut him off */
+.mood-surprised .fx-eyes { scale: 1.18; }
+.mood-surprised .fx-brow { transform: translateY(-6px); }
+.mood-surprised .fx-head { transform: translateY(-3px); }
+
+/* the satchel opens: a memory goes in, or a delivery comes out */
+.mood-satchel .fx-flap, .mood-delivery .fx-flap { transform: scaleY(-0.75); }
+.mood-satchel .fx-letter { transform: translateY(6px); }
+.mood-delivery .fx-letter { transform: translateY(-12px) rotate(-7deg); }
+
+/* alert: news arrived */
+.mood-alert .fx-ear-l { transform: rotate(10deg); }
+.mood-alert .fx-ear-r { transform: rotate(-10deg); }
+.mood-alert .fx-brow { transform: translateY(-4px); }
 
 @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
 @keyframes perk-l { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(7deg); } }
 @keyframes perk-r { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(-7deg); } }
+@keyframes breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.025); } }
+@keyframes doze { 0%, 100% { transform: rotate(-2deg) translateY(1px); } 50% { transform: rotate(-4deg) translateY(3px); } }
+@keyframes zfloat { 0% { opacity: 0; transform: translate(0, 6px) scale(0.7); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -12px) scale(1.1); } }
+@keyframes wag { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+@keyframes dot { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .emblem * { animation: none !important; transition: none !important; }
+}
 
 .message {
   min-height: 1.45em;
@@ -303,6 +374,28 @@ body[data-captions="off"] .captions { visibility: hidden; }
 
 .captions li.cut::after { content: " \2014"; color: var(--muted); }
 
+/* Who said it, from voice ID */
+.captions li.user[data-who]::before {
+  content: attr(data-who);
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: var(--listen);
+  margin-bottom: 2px;
+}
+
+.captions li.user[data-who="Unknown voice"]::before { color: var(--muted); }
+
+.voice-reading {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--fox);
+  font-size: 16px;
+}
+
 .captions li.notice {
   align-self: center;
   max-width: 94%;
@@ -323,6 +416,116 @@ body[data-captions="off"] .captions { visibility: hidden; }
 }
 
 .captions li.sources a { color: var(--fox); margin-right: 10px; }
+
+/* ---------- errands ---------- */
+
+#errands-btn { position: relative; }
+
+.badge {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--fox);
+  color: #22140a;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 18px;
+}
+
+.badge[hidden] { display: none; }
+
+.confirm-card {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  z-index: 15;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--fox);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+.confirm-card[hidden] { display: none; }
+.confirm-title { margin: 0 0 2px; font-weight: 700; font-size: 17px; }
+.confirm-repo { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+
+.confirm-card textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 12px;
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.confirm-card .row { justify-content: flex-end; }
+
+.cards, .updates, .repo-list { list-style: none; margin: 0; padding: 0; }
+
+.cards li {
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.cards .card-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.cards .card-title { font-weight: 600; }
+.cards .card-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.cards .card-said { margin-top: 8px; font-size: 14px; white-space: pre-wrap; max-height: 9em; overflow: auto; }
+.cards .card-links { margin-top: 8px; display: flex; gap: 14px; font-size: 14px; }
+.cards .card-links a, .repo-list a { color: var(--fox); }
+.cards li.empty, .updates li.empty { background: none; border: 0; padding: 4px 0; color: var(--muted); }
+
+.chip {
+  flex-shrink: 0;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--bg-2);
+  color: var(--muted);
+}
+
+.chip.working { background: #3a3215; color: var(--warn); }
+.chip.done { background: #173a2e; color: var(--listen); }
+.chip.failed, .chip.stuck { background: #3d1d1b; color: #ffb4ae; }
+
+.updates li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+
+.repo-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.repo-list .ready { color: var(--listen); font-size: 13px; font-weight: 600; }
+.sheet label.sub-label { margin-top: 14px; }
+.cards .card-kind { font-size: 11px; font-weight: 800; letter-spacing: 0.6px; color: var(--fox); text-transform: uppercase; }
+.cards .card-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.chip.passed { background: #173a2e; color: var(--listen); }
+.chip.running, .chip.waiting-tests { background: #3a3215; color: var(--warn); }
+.confirm-card textarea[readonly] { color: var(--muted); }
+.repo-list .btn { padding: 6px 10px; font-size: 13px; }
 
 /* ---------- satchel (settings) ---------- */
 
@@ -352,6 +555,40 @@ body[data-captions="off"] .captions { visibility: hidden; }
 }
 
 .count { color: var(--muted); font-weight: 500; }
+
+/* ---------- typing (quiet mode, or any time he's awake) ---------- */
+
+.typebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 0;
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.typebar[hidden] { display: none; }
+
+.typebar input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 16px; /* stops iOS from zooming in */
+  color: var(--text);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 10px 14px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.typebar .btn { border-radius: 999px; }
+#sound-btn .slash { display: none; }
+#sound-btn[aria-pressed="false"] { color: var(--stop); }
+#sound-btn[aria-pressed="false"] .slash { display: inline; }
+#sound-btn[aria-pressed="false"] .waves { display: none; }
 
 /* ---------- controls ---------- */
 

@@ -48,6 +48,43 @@ has the user-facing overview and the step-by-step roadmap.
   If a model refuses Google Search, it retries without search and remembers
   that in `settings.noSearch`. Satchel notes and the current date go into the
   system instruction each time he connects.
+- GitHub (`app/js/github/`): a fine-grained token in Settings. `watcher.js`
+  polls about once a minute while the app is visible (new or closed PRs,
+  errand status read from Claude's comment and the workflow's "Fletcher errand
+  update" comment). Errands are issues that start with `@claude`.
+  **`send_errand` and `reply_to_errand` must always wait for the on-screen
+  Send tap.** That stops other people in the room, web pages or pictures from
+  sending errands; never remove it. `.github/workflows/claude.yml` must equal
+  `CLAUDE_WORKFLOW` (a test checks this).
+- Upgrades (step 5) are errands on Fletcher's own repo (`selfRepo` setting,
+  or worked out from the github.io address). When Claude finishes, the watcher
+  opens a pull request, follows the **"Tests"** workflow on it, and after the
+  install (squash merge) waits for **"Deploy Fletcher"** to publish. The
+  watcher finds those workflows by name, so don't rename them. Installing
+  needs tests that passed **and** a tap (the Install card or button). Keep
+  both gates.
+- Group mode (step 6) asks Gemini for `proactivity.proactiveAudio`.
+  `session.#connectModel` steps down when a model refuses a feature (group
+  mode on v1beta, then v1alpha, then off; then search off) and remembers
+  what worked per model (`proactiveVia`, `noSearch`). Never let an optional
+  feature stop him from connecting.
+- Voice ID (step 6): `voices/fbank.js` must keep matching Kaldi fbank (a test
+  compares it with Python's numbers in `dev/fixtures/voices`). The model runs
+  in `voices/worker.js` with the vendored ONNX Runtime Web
+  (`app/vendor/onnxruntime-web-1.31.1`, single-threaded because GitHub Pages
+  isn't cross-origin isolated). Only voiceprints are stored, never
+  recordings. Keep it that way. It's a hint, not security: errands still need
+  the tap. Vendored folders are versioned by name, since `stamp-version` only
+  tags `.js`/`.css`.
+- The avatar: the emblem SVG in `index.html` has named parts (`.fx-mouth-open`,
+  `.fx-brow-l`, `.fx-tail`, `.fx-flap`, `.fx-letter`, ...). Poses come from
+  `body[data-state]` in CSS, and short moods are `#emblem.mood-*` classes set
+  by `avatar.js`. `--mouth`, `--mic` and `--level` are updated every frame in
+  `app.js`. Keep the `prefers-reduced-motion` rule.
+- Typing: `session.say(text)` sends typed messages as `realtimeInput.text`.
+  Quiet mode wakes with the mic off (no permission prompt) and the player's
+  volume at 0. The player measures his voice *before* the volume, so his
+  mouth still moves when he's silent.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).
@@ -57,6 +94,8 @@ has the user-facing overview and the step-by-step roadmap.
 - `npm install`, then `npm test`. It runs the real app in headless Chromium with
   a fake mic against `dev/mock-live-server.mjs`. Every check must pass before
   you push.
+- The test fakes GitHub with `context.route('https://api.github.com/**')`.
+  Never let tests touch real GitHub.
 - When you add protocol features (video frames, tool calls, and so on), teach
   the mock server the same messages and add checks to `dev/test-e2e.mjs`.
 - Playwright and Chromium come preinstalled in Claude Code cloud sessions. The

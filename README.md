@@ -6,24 +6,31 @@ courier with a satchel: funny by default, serious when it matters.
 He runs as a web app on your phone. You talk, he answers out loud, and you can
 cut him off mid-sentence like a real conversation. Turn on the camera and he
 can see what you're looking at. He can search Google, and he keeps notes in his
-satchel so he remembers you next time. His voice comes from Google's Gemini
-Live API on the free tier.
+satchel so he remembers you next time. He keeps an eye on your GitHub projects
+and can send errands to Claude Code, and he can even get Claude to upgrade his
+own code (with your OK). His voice comes from Google's Gemini Live API on the
+free tier.
 
 **Open him here:** <https://theagentredstone-cell.github.io/Flecture-Vidk-anymore-/>
 
-## Status: step 3, searching and remembering
+## Status: all six steps built
 
 | Step | What he can do | Status |
 | --- | --- | --- |
 | 1. Talk | Live voice chat you can interrupt, his personality, voice picker, mute, captions | **Done** |
 | 2. See | Phone camera (front and back), your computer screen | **Done** |
 | 3. Search and satchel | Google Search, memories saved on your phone | **Done** |
-| 4. Errands | Starts Claude Code jobs through GitHub, tells you when they're done | Next |
-| 5. Self-editing | Asks Claude Code to upgrade his own code; you approve each change | Planned |
-| 6. Group chats | Stays quiet when he's not being talked to, then learns who's who by voice | Planned |
+| 4. Errands | Watches your GitHub projects; sends Claude Code errands and tells you when they're done | **Done** |
+| 5. Self-editing | Asks Claude Code to upgrade his own code; you approve each change | **Done** |
+| 6. Group chats | Group mode (stays quiet unless talked to) and voice ID (knows who's talking) | **Done** |
 
-Later: MiniCPM-o running on your own PC instead of Gemini, a real iPhone app
-for always-on listening, and an animated avatar.
+**Bonus: Fletcher comes alive.** His mouth moves when he talks, his ears perk
+up when you talk, and he has faces: happy, thinking, surprised, worried and
+sleepy (with Z's). His tail wags on good news, his satchel opens when he saves
+a memory, and a letter pops out for deliveries.
+
+Later: MiniCPM-o running on your own PC instead of Gemini, and a real iPhone
+app for always-on listening.
 
 ## Using him on an iPhone
 
@@ -59,8 +66,87 @@ Tips:
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
   update, fully close Fletcher and open him again.
+- **Quiet mode** (Settings): for when you can't talk out loud. He wakes up
+  with the mic off and his voice silent; you type in the box and read his
+  replies in the captions. The speaker button turns his voice back on, and
+  the mic button lets you talk. You can type to him any time he's awake, in
+  any mode.
+- **Group mode** (Settings): when several people are around, Fletcher only
+  talks when someone talks to him (says "Fletcher") or has something useful
+  to add. It starts the next time he wakes up, and the status shows
+  "(group)". Some voice models can't do it; if so, he tells you.
+- **Voices** (Settings, then Voices): type a name, tap **Record**, and read
+  the sentence out loud. Tick **This is me** for your own voice. After that,
+  Fletcher puts names on captions, knows who asked for an errand, and can
+  answer "who just said that?". The first time, he downloads a 26 MB voice
+  model (plus 15 MB of code to run it), and it's kept on the phone after that.
+  It's a best guess: it works best on a few seconds of clear speech, and it's
+  not a lock. The Send tap is still what protects errands.
 - **Something wrong?** Open Settings, then Diagnostics, tap **Copy log**, and
   paste it to Claude.
+
+## Connecting GitHub (step 4)
+
+### Part A: let Fletcher watch your projects (on your phone)
+
+1. Open <https://github.com/settings/personal-access-tokens/new>. If the page
+   looks cramped, tap **aA** and choose **Request Desktop Website**.
+2. **Token name:** Fletcher. **Expiration:** pick any (90 days is fine).
+3. **Repository access:** All repositories, or only the ones Fletcher should
+   see.
+4. Under **Repository permissions**, set:
+   - **Issues:** Read and write (errands are GitHub issues)
+   - **Pull requests:** Read and write (upgrades are opened and installed as
+     pull requests)
+   - **Contents:** Read and write (needed for "Add Claude" and for installing
+     upgrades)
+   - **Workflows:** Read and write (only needed for "Add Claude")
+   - **Actions:** Read-only (so he can see whether an upgrade's tests passed)
+5. Tap **Generate token** and copy it.
+6. In Fletcher, open Settings, paste it under **GitHub token**, and tap
+   **Connect**.
+
+Now Fletcher tells you when pull requests show up or close (including ones
+Claude Code makes), and he can read you what the agent wrote. The 📦 button
+shows everything.
+
+### Part B: let Claude do errands (once per project; needs a computer once)
+
+1. Install the Claude GitHub app on the project:
+   <https://github.com/apps/claude>.
+2. In Fletcher's Settings, under GitHub, tap **Add Claude** next to the
+   project.
+3. On a computer with Claude Code, run `claude setup-token`, sign in, and copy
+   the token it prints. It lasts a year and uses your Claude subscription.
+4. On GitHub, open the project, then Settings, then **Secrets and variables**,
+   then **Actions**, then **New repository secret**. Name it
+   `CLAUDE_CODE_OAUTH_TOKEN` and paste the token.
+
+Shortcut for a computer: inside Claude Code, run `/install-github-app`. It does
+steps 1, 3 and 4 for you.
+
+Then just ask: *"Fletcher, have Claude add a dark mode to my-site."* A card
+shows the errand, and **nothing is sent until you tap Send**, so nobody else in
+the room (and no web page) can send errands for you. Fletcher tells you when
+Claude starts and finishes, and what Claude said.
+
+## Upgrading Fletcher (step 5)
+
+Once Part B is done for **Fletcher's own repo**, you can just ask: *"Fletcher,
+make your captions bigger."*
+
+1. A card shows the request. Nothing is sent until you tap **Send**.
+2. Claude Code makes the change. Fletcher turns it into a pull request for you
+   to look at ("Review the change" in the 📦 Errands list).
+3. The **Tests** workflow runs all of Fletcher's checks on it. He tells you if
+   they pass or fail.
+4. Only if they pass, he offers to install it. Tap **Install** on the card (or
+   **Install upgrade** in the Errands list).
+5. About a minute later he says it's live. Tap **Reload Fletcher**.
+
+**To undo an upgrade:** open its pull request on GitHub (the "Review the
+change" link) and tap **Revert**. GitHub makes an "undo" pull request. Merge
+it, wait a minute, and reload Fletcher.
 
 ## Privacy
 
@@ -71,6 +157,11 @@ Tips:
   people know.
 - Satchel notes are saved only on your phone. They're sent to Google each time
   he wakes up, so he knows them during the conversation.
+- Voices: only a voiceprint (192 numbers per person) is saved, on your phone.
+  Recordings aren't kept, and voice checks run on the phone, so no audio goes
+  anywhere for them.
+- Your GitHub token is saved only on your phone and sent only to GitHub. The
+  errands list is saved on your phone too.
 - Nothing else is saved, apart from captions on the screen, which go away
   when you reload.
 
@@ -91,6 +182,16 @@ step. Any static host works. Two free options:
 
 The site needs HTTPS for the microphone to work. Both options provide it.
 
+## Credits
+
+- Voice ID model: ERes2Net (English, VoxCeleb) from the
+  [3D-Speaker](https://github.com/modelscope/3D-Speaker) project, Apache 2.0.
+  ONNX export from sherpa-onnx. Details in `app/models/README.md`.
+- [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1, MIT,
+  in `app/vendor/`.
+- Test audio: short clips from [LibriSpeech](https://www.openslr.org/12),
+  CC BY 4.0. Details in `dev/fixtures/voices/README.md`.
+
 ## For developers
 
 ```
@@ -104,7 +205,15 @@ app/                     the web app (this is what gets hosted)
   js/vision.js           camera / screen share, preview, 1-per-second JPEG snapshots
   js/tools.js            his tools: Google Search, plus remember/forget for the satchel
   js/satchel.js          satchel notes (localStorage)
+  js/voices/             voice ID: fbank features, the model worker, voiceprints
+  models/, vendor/       the voice ID model and ONNX Runtime Web
+  js/github/             GitHub client, the project/errand/upgrade watcher, and
+                         the Claude Code workflow that "Add Claude" installs
+.github/workflows/       pages.yml publishes the site, test.yml ("Tests") runs
+                         npm test on pull requests, claude.yml runs Claude Code
   js/persona.js          Fletcher's personality and what he can do so far
+  js/avatar.js           his short moods (happy, thinking, satchel, delivery...);
+                         the poses and animations live in css/app.css
 dev/
   serve.mjs              local web server (npm run dev)
   mock-live-server.mjs   fake Gemini Live server (npm run mock)

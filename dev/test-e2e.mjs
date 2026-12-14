@@ -15,7 +15,10 @@ import { startStaticServer } from './serve.mjs';
 import { startMock } from './mock-live-server.mjs';
 import { rankLiveModels, candidateModels } from '../app/js/brain/models.js';
 import { buildSystemInstruction, CAPABILITIES } from '../app/js/persona.js';
-import { buildTools } from '../app/js/tools.js';
+import { buildTools, runTool } from '../app/js/tools.js';
+import { readErrandStatus, cleanMarkdown, branchFromCompare, runState, selfRepoFromLocation, upgradeBrief } from '../app/js/github/watcher.js';
+import { CLAUDE_WORKFLOW } from '../app/js/github/claude-workflow.js';
+import { fbank as jsFbank, int16ToFloat } from '../app/js/voices/fbank.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -54,13 +57,71 @@ check('ranks live models newest first, skipping non-chat ones',
 check('a chosen model is the only candidate', JSON.stringify(candidateModels({ chosen: 'x', working: 'y', discovered: ['z'] })) === '["x"]');
 check('auto tries the last working model first', candidateModels({ chosen: 'auto', working: 'y', discovered: ['z'] })[0] === 'y');
 const prompt = buildSystemInstruction(CAPABILITIES);
-check('persona says what he cannot do yet', /can't yet send Claude Code off on errands/.test(prompt));
+check('with every step built, persona has nothing left that he "can\'t yet" do', !/can't yet/.test(prompt));
+check('persona still says so if an ability is turned off', /can't yet upgrade your own code/.test(buildSystemInstruction({ ...CAPABILITIES, selfEditing: false })));
+check('persona: group mode on', /Group mode is on/.test(buildSystemInstruction(CAPABILITIES, {}, { group: 'on' }))
+  && !/mm-hm/.test(buildSystemInstruction(CAPABILITIES, {}, { group: 'on' })));
+check('persona: group mode without proactive audio asks for very short replies', /mm-hm/.test(buildSystemInstruction(CAPABILITIES, {}, { group: 'limited' })));
+check('persona: group mode off by default', !/Group mode is on/.test(prompt) && /Other people may be nearby/.test(prompt));
+check('persona explains upgrading himself', /Upgrading yourself/.test(prompt) && /Only offer to install an upgrade after its tests passed/.test(prompt));
 check('persona knows he can see through the camera', /see through the camera when they turn it on/.test(prompt) && /Seeing/.test(prompt));
 check('on a phone, persona says screen sharing needs a computer', /iPhones don't allow it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: false })));
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-check('satchel tools are remember and forget', JSON.stringify(toolNames(buildTools({ search: true }))) === '["remember","forget"]');
+const ALL_TOOLS = '["remember","forget","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
+check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget"]');
+const FIX = new URL('./fixtures/voices/', import.meta.url);
+const fixPcm = (n) => { const b = readFileSync(new URL(`${n}.i16`, FIX)); return new Int16Array(b.buffer, b.byteOffset, b.length / 2); };
+{
+  const refB = readFileSync(new URL('ref_fbank_2035_0.f32', FIX));
+  const ref = new Float32Array(refB.buffer, refB.byteOffset, refB.length / 4);
+  const { data, frames } = jsFbank(int16ToFloat(fixPcm('2035_0')));
+  let maxd = 0;
+  for (let i = 0; i < ref.length; i++) maxd = Math.max(maxd, Math.abs(ref[i] - data[i]));
+  check("voice features match Python's (kaldi fbank)", frames === 298 && maxd < 2e-3, `${frames} frames, max diff ${maxd.toExponential(2)}`);
+}
+check('persona lists the voices he knows', /recognize these people by their voice: Sam \(your person\), Ana\./.test(
+  buildSystemInstruction(CAPABILITIES, {}, { voices: [{ name: 'Sam', owner: true }, { name: 'Ana', owner: false }] })));
+check('persona says voices can be saved when none are', /once they save voices in Settings/.test(prompt));
+check('persona: quiet mode', /they're typing to you/.test(buildSystemInstruction(CAPABILITIES, {}, { quiet: true })) && !/Quiet mode/.test(prompt));
+check('GitHub tools explain when GitHub is not connected',
+  /GitHub is not connected/.test((await runTool('github_overview', {}, { github: { connected: false } })).response.error));
+check("the repo's Claude workflow matches the one Fletcher installs",
+  readFileSync(new URL('../.github/workflows/claude.yml', import.meta.url), 'utf8') === CLAUDE_WORKFLOW);
+const t0s = Date.now();
+const iso = (ms) => new Date(ms).toISOString();
+check('errand waiting before Claude answers', readErrandStatus([], { sentAt: t0s }).status === 'waiting');
+check('errand stuck if nothing happens for minutes', readErrandStatus([], { sentAt: t0s - 10 * 60000 }).status === 'stuck');
+const working = [{ user: { login: 'claude[bot]' }, created_at: iso(t0s + 1000), body: '**Claude is working…** <img src="x.gif">\n- [ ] Read the code' }];
+check('errand working when Claude posts', readErrandStatus(working, { sentAt: t0s }).status === 'working');
+const finished = [{ user: { login: 'claude[bot]' }, created_at: iso(t0s + 1000), updated_at: iso(t0s + 60000),
+  body: "**Claude finished @fox's task in 1m** —— [View job](https://github.com/a/b/actions/runs/1) • [Create PR ➔](https://github.com/a/b/compare/main...claude/issue-3?quick_pull=1)\n\nAdded it.\n- [x] Add toggle" },
+{ user: { login: 'github-actions[bot]' }, created_at: iso(t0s + 61000), body: "Fletcher errand update: Claude's run finished with result: success." }];
+const fin = readErrandStatus(finished, { sentAt: t0s });
+check('errand done when Claude finishes', fin.status === 'done' && fin.prUrl === 'https://github.com/a/b/compare/main...claude/issue-3?quick_pull=1', JSON.stringify(fin));
+check('errand failed when the run fails', readErrandStatus([{ created_at: iso(t0s + 5000), body: "Fletcher errand update: Claude's run finished with result: failure." }], { sentAt: t0s }).status === 'failed');
+check('old comments from before the errand are ignored', readErrandStatus(finished, { sentAt: t0s + 10 * 60000 }).status !== 'done');
+check('reads the branch from Claude\'s "Create PR" link',
+  JSON.stringify(branchFromCompare('https://github.com/a/b/compare/main...claude/issue-3-20261212?quick_pull=1')) === '{"base":"main","head":"claude/issue-3-20261212"}');
+check('test status: waiting, running, passed, failed',
+  runState([], 'Tests') === 'waiting'
+  && runState([{ name: 'Tests', status: 'in_progress' }], 'Tests') === 'running'
+  && runState([{ name: 'Tests', status: 'completed', conclusion: 'success' }], 'Tests') === 'passed'
+  && runState([{ name: 'Tests', status: 'completed', conclusion: 'failure' }, { name: 'Other', status: 'completed', conclusion: 'success' }], 'Tests') === 'failed');
+check('test status uses the newest run', runState([
+  { name: 'Tests', status: 'completed', conclusion: 'failure', created_at: '2026-12-12T10:00:00Z' },
+  { name: 'Tests', status: 'completed', conclusion: 'success', created_at: '2026-12-12T11:00:00Z' }], 'Tests') === 'passed');
+check('works out his own repo from the web address',
+  selfRepoFromLocation({ hostname: 'theagentredstone-cell.github.io', pathname: '/Flecture-Vidk-anymore-/' }) === 'theagentredstone-cell/Flecture-Vidk-anymore-'
+  && selfRepoFromLocation({ hostname: 'localhost', pathname: '/' }) === '');
+check('upgrade brief asks Claude to follow CLAUDE.md, keep tests passing, and keep the tap',
+  /Follow CLAUDE\.md/.test(upgradeBrief('x')) && /npm test/.test(upgradeBrief('x')) && /Never remove the on-screen tap/.test(upgradeBrief('x')));
+const wf = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8');
+check('the workflow names Fletcher looks for exist', /^name: Tests$/m.test(wf('test.yml')) && /run: npm test/.test(wf('test.yml'))
+  && /^name: Deploy Fletcher$/m.test(wf('pages.yml')));
+check('comments become plain text', cleanMarkdown('**Hi** [docs](http://x) <img src=y>\n- [x] one\n- [ ] two') === 'Hi docs \n- done: one\n- to do: two');
 check('Google Search is added only when wanted',
   buildTools({ search: true }).some((t) => t.googleSearch) && !buildTools({ search: false }).some((t) => t.googleSearch));
 const withNotes = buildSystemInstruction(CAPABILITIES, { screenShare: false }, { now: new Date('2026-12-12T15:04:00'), notes: [{ text: 'Their name is Sam.' }] });
@@ -122,10 +183,109 @@ await context.addInitScript(() => {
     return c.captureStream(5);
   };
 });
+// A fake GitHub, so errands can be tested without touching real projects.
+const now0 = Date.now();
+const gh = {
+  repos: [
+    { full_name: 'fox-owner/fletcher', name: 'fletcher', description: 'Fletcher', pushed_at: iso(now0), archived: false },
+    { full_name: 'fox-owner/my-site', name: 'my-site', description: 'My website', pushed_at: iso(now0 - 86400000), archived: false },
+    { full_name: 'fox-owner/old-thing', name: 'old-thing', description: '', pushed_at: iso(now0 - 90 * 86400000), archived: false },
+  ],
+  workflows: { 'fox-owner/fletcher': ['pages.yml', 'claude.yml'], 'fox-owner/old-thing': [] },
+  pulls: { 'fox-owner/fletcher': [{ number: 5, title: 'Step 3: Fletcher can search and remember', user: { login: 'claude' }, html_url: 'https://github.com/fox-owner/fletcher/pull/5', updated_at: iso(now0), draft: false,
+    body: '## Summary\n- **Search:** Google Search with [sources](https://x).\n- **Satchel:** notes on the phone.' }] },
+  issues: [],
+  comments: {},
+  puts: [],
+  requests: [],
+  created: [], // pull requests Fletcher opened
+  merges: [],
+  runs: {}, // commit sha -> GitHub Actions runs
+};
+await context.route('https://api.github.com/**', async (route) => {
+  const req = route.request();
+  const u = new URL(req.url());
+  const p = u.pathname;
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE' };
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+  gh.requests.push(`${req.method()} ${p}`);
+  const reply = (status, body) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) });
+  if (req.headers().authorization !== 'Bearer gh-test-token') return reply(401, { message: 'Bad credentials' });
+  let m;
+  if (p === '/user') return reply(200, { login: 'fox-owner' });
+  if (p === '/user/repos') return reply(200, gh.repos);
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/\.github\/workflows$/))) {
+    const files = gh.workflows[m[1]];
+    return files ? reply(200, files.map((name) => ({ name }))) : reply(404, { message: 'Not Found' });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/)) && req.method() === 'PUT') {
+    const body = req.postDataJSON();
+    gh.puts.push({ repo: m[1], path: m[2], ...body });
+    gh.workflows[m[1]] = [...(gh.workflows[m[1]] || []), m[2].split('/').pop()];
+    return reply(201, { content: { path: m[2] } });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/pulls$/)) && req.method() === 'POST') {
+    const body = req.postDataJSON();
+    if ((gh.pulls[m[1]] || []).some((x) => x.head?.ref === body.head)) return reply(422, { message: 'A pull request already exists' });
+    const number = 20 + gh.created.length;
+    const pr = { number, title: body.title, body: body.body, user: { login: 'fox-owner' }, html_url: `https://github.com/${m[1]}/pull/${number}`,
+      updated_at: iso(Date.now()), draft: false, head: { ref: body.head, sha: `sha-up-${number}` }, base: { ref: body.base }, state: 'open', merged: false };
+    gh.created.push(pr);
+    (gh.pulls[m[1]] ||= []).push(pr);
+    return reply(201, pr);
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/pulls$/))) {
+    const head = u.searchParams.get('head');
+    const all = gh.pulls[m[1]] || [];
+    if (head) return reply(200, all.filter((x) => `${m[1].split('/')[0]}:${x.head?.ref}` === head));
+    return reply(200, all.filter((x) => !x.merged && x.state !== 'closed'));
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/merge$/)) && req.method() === 'PUT') {
+    const pr = (gh.pulls[m[1]] || []).find((x) => x.number === Number(m[2]));
+    if (!pr) return reply(404, { message: 'Not Found' });
+    Object.assign(pr, { merged: true, state: 'closed', merge_commit_sha: `sha-merge-${pr.number}` });
+    gh.merges.push({ repo: m[1], number: pr.number, ...req.postDataJSON() });
+    return reply(200, { merged: true, sha: pr.merge_commit_sha });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/))) {
+    const pr = (gh.pulls[m[1]] || []).find((x) => x.number === Number(m[2]));
+    return pr ? reply(200, { state: 'open', merged: false, ...pr }) : reply(404, { message: 'Not Found' });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/actions\/runs$/))) {
+    return reply(200, { workflow_runs: gh.runs[u.searchParams.get('head_sha')] || [] });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/issues$/)) && req.method() === 'POST') {
+    const body = req.postDataJSON();
+    const number = 10 + gh.issues.length;
+    gh.issues.push({ repo: m[1], number, ...body });
+    return reply(201, { number, html_url: `https://github.com/${m[1]}/issues/${number}` });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)\/comments$/))) {
+    const key = `${m[1]}#${m[2]}`;
+    if (req.method() === 'POST') {
+      const c = { user: { login: 'fox-owner' }, created_at: iso(Date.now()), body: req.postDataJSON().body };
+      (gh.comments[key] ||= []).push(c);
+      return reply(201, c);
+    }
+    return reply(200, gh.comments[key] || []);
+  }
+  return reply(404, { message: `fake GitHub has no ${p}` });
+});
+// Test audio clips for voice ID, served to the page.
+await context.route('**/__fixtures/**', (route) => {
+  const name = new URL(route.request().url()).pathname.replace('/__fixtures/', '');
+  route.fulfill({ status: 200, body: readFileSync(new URL(`./fixtures/${name}`, import.meta.url)), contentType: 'application/octet-stream' });
+});
 const page = await context.newPage();
+page.on('dialog', (d) => d.accept()); // "Add Claude to this repo?" and similar
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('console', (m) => {
+  if (m.type() !== 'error') return;
+  // The fake GitHub answers 401/404 on purpose (wrong token, no workflows folder).
+  if (/^Failed to load resource: .*\((Unauthorized|Not Found)\)$/.test(m.text()) && m.location().url.startsWith('https://api.github.com/')) return;
+  errors.push(m.text());
+});
 const untagged = [];
 page.on('request', (r) => {
   const u = new URL(r.url());
@@ -133,24 +293,30 @@ page.on('request', (r) => {
 });
 const st = () => page.evaluate(() => window.__fletcher.session.state);
 const S = (fn, arg) => page.evaluate(fn, arg);
+const hist = () => S(() => window.__fletcher.avatar.history);
+const cssVar = (name) => S((n) => parseFloat(getComputedStyle(document.body).getPropertyValue(n)) || 0, name);
+const opacity = (sel) => S((q) => getComputedStyle(document.querySelector(q)).opacity, sel);
 
 try {
   await page.goto(`http://localhost:${WEB_PORT}/?ws=ws://localhost:${WS_PORT}`);
   check('first run shows the add-key card', await page.isVisible('#onboard'));
   check('settings show the version', (await page.textContent('#version')) === 'test123');
+  check('asleep: Z\'s float over his head', (await opacity('.fx-zzz')) === '1');
   await shot(page, '01-first-run');
 
   // Add the key through the settings sheet.
   await page.click('#onboard-btn');
   await page.fill('#api-key', 'test-key-123');
   await shot(page, '02-settings');
-  await page.click('.sheet-head button');
+  await page.click('#settings .sheet-head button');
   check('key is saved on the device', await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).apiKey === 'test-key-123'));
   check('add-key card hides once a key is saved', !!(await waitFor(async () => !(await page.isVisible('#onboard')), 2000)));
 
   // Wake up.
   await page.click('#wake-btn');
   check('wakes up and connects', !!(await waitFor(async () => ['listening', 'speaking'].includes(await st()))), await st());
+  check('a happy face when he wakes up', !!(await waitFor(async () => (await hist()).includes('happy'))));
+  check("awake: no Z's", !!(await waitFor(async () => (await opacity('.fx-zzz')) === '0', 2000)));
   const c1 = mock.latest();
   check('skips a model the server rejects', mock.conns[0]?.setup?.model === 'models/gemini-3.8-live' && c1?.setup?.model === 'models/gemini-2.5-flash-native-audio-latest', c1?.setup?.model);
   check('sends the API key', c1.key === 'test-key-123');
@@ -158,7 +324,7 @@ try {
   check('asks for spoken replies', JSON.stringify(c1.setup.generationConfig.responseModalities) === '["AUDIO"]');
   check('sends the Fletcher persona', /You are Fletcher/.test(c1.setup.systemInstruction.parts[0].text));
   check('turns on context compression and transcripts', !!c1.setup.contextWindowCompression?.slidingWindow && !!c1.setup.inputAudioTranscription && !!c1.setup.outputAudioTranscription);
-  check('sends the satchel tools and Google Search', JSON.stringify(toolNames(c1.setup.tools || [])) === '["remember","forget"]' && c1.setup.tools.some((t) => t.googleSearch));
+  check('sends his tools and Google Search', JSON.stringify(toolNames(c1.setup.tools || [])) === ALL_TOOLS && c1.setup.tools.some((t) => t.googleSearch));
   check('says hi on wake', !!(await waitFor(() => c1.counts.text === 1)));
   check('remembers the model that worked', await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).workingModel) === 'gemini-2.5-flash-native-audio-latest');
 
@@ -177,11 +343,14 @@ try {
   await waitFor(async () => (await st()) === 'listening');
   mock.speakLong(5);
   check('talks when the server sends audio', !!(await waitFor(async () => (await st()) === 'speaking')));
+  check('his mouth moves with his voice', !!(await waitFor(async () => (await cssVar('--mouth')) > 0.05)), String(await cssVar('--mouth')));
+  check('his open mouth shows while talking', (await opacity('.fx-mouth-open')) === '1');
   const flushes = await S(() => window.__fletcher.session.player.stats.flushes);
   mock.interrupt();
   check('stops talking instantly when interrupted',
     !!(await waitFor(() => S((n) => window.__fletcher.session.player.stats.flushes > n && !window.__fletcher.session.player.talking, flushes), 1500)));
   check('marks the cut-off caption', (await page.locator('#captions li.fletcher.cut').count()) >= 1);
+  check('looks surprised when you cut him off', (await hist()).includes('surprised'));
   await shot(page, '03-talking');
 
   // Google rotating the connection (goAway) -> resume the same conversation.
@@ -287,6 +456,10 @@ try {
   check('remember saves a note', r?.response?.result === 'saved', JSON.stringify(r));
   check('the note is stored on the device', await S(() => JSON.parse(localStorage.getItem('fletcher.satchel.v1')).some((n) => n.text === 'Their name is Sam.')));
   check('shows "Saved to satchel" on screen', !!(await waitFor(async () => (await page.locator('#captions li.notice').last().textContent()) === 'Saved to satchel: Their name is Sam.')));
+  check('his satchel opens when he saves a memory', await S(() => document.getElementById('emblem').classList.contains('mood-satchel')));
+  check('...and he looks happy', (await hist()).includes('happy'));
+  check('he looks thoughtful while using a tool', (await hist()).includes('thinking'));
+  check('...and stops when the tool is done', !!(await waitFor(() => S(() => !document.getElementById('emblem').classList.contains('mood-thinking')))));
   r = await mock.callTool('remember', { note: 'their name is sam.' });
   check("saving the same note twice doesn't duplicate it", r?.response?.result === 'already in the satchel' && (await S(() => JSON.parse(localStorage.getItem('fletcher.satchel.v1')).length)) === 1);
   await mock.callTool('remember', { note: 'Science project is due Friday, December 18.' });
@@ -308,6 +481,99 @@ try {
   await waitFor(async () => (await st()) === 'listening');
   await shot(page, '07-satchel-search');
 
+  // ---------- step 4: GitHub projects and Claude errands ----------
+  const cG = mock.latest();
+  r = await mock.callTool('github_overview', {});
+  check('without a GitHub token, he says to connect it', /GitHub is not connected/.test(r?.response?.error || ''));
+  check("doesn't call GitHub without a token", gh.requests.length === 0);
+
+  await page.click('#settings-btn');
+  await page.fill('#gh-token', 'wrong-token');
+  await page.click('#gh-connect');
+  check('a wrong GitHub token shows a clear message', !!(await waitFor(async () => /GitHub rejected the token/.test(await page.textContent('#gh-status')))));
+  await page.fill('#gh-token', 'gh-test-token');
+  await page.click('#gh-connect');
+  check('connects to GitHub', !!(await waitFor(async () => (await page.textContent('#gh-status')) === 'Connected as fox-owner. Fletcher can see 3 projects.')), await page.textContent('#gh-status'));
+  check('shows which projects are ready for Claude', (await page.textContent('#gh-repos li:has-text("fletcher") .ready')) === 'Claude ready'
+    && (await page.isVisible('#gh-repos li:has-text("my-site") button')));
+  await page.click('#gh-repos li:has-text("my-site") button');
+  check('"Add Claude" commits the workflow to that project', !!(await waitFor(() => gh.puts.length === 1)));
+  const put = gh.puts[0];
+  check('...the right file with the right contents', put.path === '.github/workflows/claude.yml'
+    && Buffer.from(put.content, 'base64').toString('utf8') === CLAUDE_WORKFLOW, put.path);
+  check('...and says what is left to do', !!(await waitFor(async () => /CLAUDE_CODE_OAUTH_TOKEN/.test(await page.textContent('#gh-status')))));
+  check('...and marks it ready', !!(await waitFor(async () => (await page.textContent('#gh-repos li:has-text("my-site")')).includes('Claude ready'))));
+  await shot(page, '09-github-settings');
+  await page.click('#settings .sheet-head button');
+
+  // Watching for pull requests (like the ones Claude Code makes).
+  await S(() => window.__fletcher.github.poll());
+  gh.pulls['fox-owner/fletcher'].push({ number: 6, title: 'Step 4: errands', user: { login: 'claude' }, html_url: 'https://github.com/fox-owner/fletcher/pull/6', updated_at: iso(Date.now()), draft: false, body: 'Errands.' });
+  await S(() => window.__fletcher.github.poll());
+  check('notices a new pull request', !!(await waitFor(async () => /New pull request in fletcher: "Step 4: errands" by claude/.test(await page.locator('#captions li.notice').last().textContent()))));
+  check('...and tells Fletcher', !!(await waitFor(() => cG.texts.some((t) => /^\(GitHub update: New pull request in fletcher/.test(t)))));
+  check('...and shows a badge on the errands button', (await page.textContent('#errands-badge')) === '1');
+
+  r = await mock.callTool('github_overview', {});
+  const fl = r?.response?.projects?.find((x) => x.project === 'fletcher');
+  check('overview lists projects and pull requests', fl?.ready_for_claude_errands === true && fl.open_pull_requests.length === 2, JSON.stringify(r?.response).slice(0, 200));
+  check('overview leaves out projects not touched in a month', !r.response.projects.some((x) => x.project === 'old-thing' && x.open_pull_requests.length));
+  r = await mock.callTool('read_pull_request', { project: 'Fletcher', number: 5 });
+  check('reads what the agent wrote in a pull request', /Summary/.test(r?.response?.description || '') && !/\*\*|\]\(/.test(r.response.description), r?.response?.description);
+
+  // Sending an errand: nothing goes out until the tap.
+  r = await mock.callTool('send_errand', { project: 'old-thing', task: 'Fix it' });
+  check("won't send errands to a project without Claude", /isn't set up for Claude/.test(r?.response?.error || ''));
+  r = await mock.callTool('send_errand', { project: 'my site', task: 'Add a dark mode toggle.' });
+  check('send_errand waits for a tap', r?.response?.status === 'waiting for them to tap Send');
+  check('shows the errand card', !!(await waitFor(() => page.isVisible('#confirm-card'))));
+  check("nothing is sent before the tap", gh.issues.length === 0);
+  check('card shows the project and task', (await page.textContent('#confirm-repo')) === 'Project: fox-owner/my-site' && (await page.inputValue('#confirm-text')) === 'Add a dark mode toggle.');
+  await shot(page, '10-errand-card');
+  await page.fill('#confirm-text', 'Add a dark mode toggle to the header.');
+  await page.click('#confirm-send');
+  check('tapping Send opens a GitHub issue for Claude', !!(await waitFor(() => gh.issues.length === 1)));
+  check('...mentioning @claude with the edited task', gh.issues[0].body.startsWith('@claude Add a dark mode toggle to the header.') && gh.issues[0].repo === 'fox-owner/my-site');
+  check('...and tells Fletcher it went', !!(await waitFor(() => cG.texts.some((t) => /^\(Errand sent to Claude in my-site/.test(t)))));
+  check('card goes away', !(await page.isVisible('#confirm-card')));
+  r = await mock.callTool('send_errand', { project: 'my-site', task: 'Delete everything.' });
+  await waitFor(() => page.isVisible('#confirm-card'));
+  await page.click('#confirm-cancel');
+  check('Cancel sends nothing', gh.issues.length === 1);
+  check('...and tells Fletcher it was cancelled', !!(await waitFor(() => cG.texts.some((t) => /^\(They cancelled the errand/.test(t)))));
+
+  // Claude works on it.
+  const ekey = 'fox-owner/my-site#10';
+  const sent = Date.now();
+  gh.comments[ekey] = [{ id: 1, user: { login: 'claude[bot]' }, created_at: iso(sent + 500), updated_at: iso(sent + 500), body: '**Claude is working…** <img src="spinner.gif">\n- [ ] Read the code' }];
+  await S(() => window.__fletcher.github.poll());
+  check('notices Claude started', !!(await waitFor(() => cG.texts.some((t) => /GitHub update: Claude started the errand "Add a dark mode toggle to the header" in my-site\./.test(t)))));
+  gh.comments[ekey] = [
+    { id: 1, user: { login: 'claude[bot]' }, created_at: iso(sent + 500), updated_at: iso(sent + 60000),
+      body: "**Claude finished @fox-owner's task in 1m 2s** —— [View job](https://github.com/fox-owner/my-site/actions/runs/1) • [Create PR ➔](https://github.com/fox-owner/my-site/compare/main...claude/issue-10?quick_pull=1)\n\nAdded a dark mode toggle to the header.\n- [x] Read the code\n- [x] Add the toggle" },
+    { id: 2, user: { login: 'github-actions[bot]' }, created_at: iso(sent + 61000), body: "Fletcher errand update: Claude's run finished with result: success." },
+  ];
+  await S(() => window.__fletcher.github.poll());
+  check('notices Claude finished, with a pull request ready', !!(await waitFor(() => cG.texts.some((t) => /Claude finished the errand .* A pull request is ready to open\./.test(t)))));
+  check('a letter pops out of his satchel for good news', await S(() => window.__fletcher.avatar.history.includes('delivery')));
+  r = await mock.callTool('check_errands', {});
+  const last = r?.response?.errands?.at(-1);
+  check('check_errands says what Claude said', last?.status === 'done' && /Added a dark mode toggle/.test(last.claude_said) && /done: Add the toggle/.test(last.claude_said), JSON.stringify(last));
+
+  r = await mock.callTool('reply_to_errand', { errand: 'dark mode', message: 'Make it remember the choice.' });
+  check('reply waits for a tap', r?.response?.status === 'waiting for them to tap Send');
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check('reply card says so', (await page.textContent('#confirm-title')) === 'Send this reply to Claude?');
+  await page.click('#confirm-send');
+  check('reply posts an @claude comment on the errand', !!(await waitFor(() => (gh.comments[ekey] || []).some((c) => c.body === '@claude Make it remember the choice.'))));
+
+  await page.click('#errands-btn');
+  check('opening Errands clears the badge', !(await page.isVisible('#errands-badge')));
+  check('Errands lists the errand with a pull request link', !!(await waitFor(async () => (await page.locator('#errand-list li a:has-text("Create pull request")').count()) === 1)));
+  check('Errands lists open pull requests', (await page.locator('#pull-list li').count()) === 2);
+  await shot(page, '11-errands');
+  await page.click('#errands .sheet-head button');
+
   // End the conversation.
   const cEnd = mock.latest();
   await page.click('#wake-btn');
@@ -317,10 +583,90 @@ try {
   check('End turns the camera off', !(await S(() => window.__fletcher.session.vision.source)) && !(await page.isVisible('#viewer')));
   check('camera button is disabled while asleep', await page.isDisabled('#camera-btn'));
 
+  // ---------- step 5: upgrading himself ----------
+  await page.click('#wake-btn');
+  await waitFor(async () => (await st()) === 'listening');
+  const cU = mock.latest();
+  await page.click('#settings-btn');
+  check("his own repo is blank when served from this computer", (await page.inputValue('#gh-self')) === '');
+  await page.fill('#gh-self', 'https://github.com/fox-owner/fletcher/');
+  await page.locator('#gh-self').dispatchEvent('change');
+  check('saves his own repo (from a pasted link)', await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).selfRepo) === 'fox-owner/fletcher');
+  await page.click('#settings .sheet-head button');
+
+  r = await mock.callTool('upgrade_myself', { request: 'Make the captions bigger.' });
+  check('upgrade_myself waits for a tap', r?.response?.status === 'waiting for them to tap Send', JSON.stringify(r?.response));
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check('upgrade card says what it is', (await page.textContent('#confirm-title')) === 'Let Claude upgrade Fletcher?' && (await page.textContent('#confirm-repo')) === 'Project: fox-owner/fletcher');
+  const issuesBefore = gh.issues.length;
+  await page.click('#confirm-send');
+  check('tapping Send opens an upgrade issue on his own repo', !!(await waitFor(() => gh.issues.length === issuesBefore + 1)));
+  const up = gh.issues.at(-1);
+  check('...titled as an upgrade, with the brief for Claude', up.repo === 'fox-owner/fletcher' && up.title === 'Fletcher upgrade: Make the captions bigger.'
+    && up.body.startsWith('@claude Fletcher upgrade request: Make the captions bigger.') && /npm test/.test(up.body));
+  check('...and tells Fletcher', !!(await waitFor(() => cU.texts.some((t) => /^\(Upgrade request sent to Claude/.test(t)))));
+
+  const ukey = `fox-owner/fletcher#${up.number}`;
+  const uSent = Date.now();
+  gh.comments[ukey] = [
+    { id: 3, user: { login: 'claude[bot]' }, created_at: iso(uSent + 500), updated_at: iso(uSent + 30000),
+      body: "**Claude finished @fox-owner's task in 40s** —— [View job](https://github.com/fox-owner/fletcher/actions/runs/9) • [Create PR ➔](https://github.com/fox-owner/fletcher/compare/main...claude/issue-12-captions?quick_pull=1)\n\nMade the captions 20% bigger and added a check for it." },
+    { id: 4, user: { login: 'github-actions[bot]' }, created_at: iso(uSent + 31000), body: "Fletcher errand update: Claude's run finished with result: success." },
+  ];
+  await S(() => window.__fletcher.github.poll());
+  check('when Claude finishes, Fletcher opens a pull request for review', gh.created.length === 1
+    && gh.created[0].head.ref === 'claude/issue-12-captions' && gh.created[0].base.ref === 'main'
+    && gh.created[0].title === 'Fletcher upgrade: Make the captions bigger.' && /Closes #/.test(gh.created[0].body), JSON.stringify(gh.created[0]?.head));
+  check('...and says so', !!(await waitFor(() => cU.texts.some((t) => /Claude finished the upgrade "Make the captions bigger"\. I opened it for review/.test(t)))));
+  await S(() => window.__fletcher.github.poll());
+  check('no extra "finished the errand" message for upgrades', !cU.texts.some((t) => /Claude finished the errand "Make the captions/.test(t)));
+  check("doesn't also announce it as a random new pull request", !cU.texts.some((t) => /New pull request in fletcher: "Fletcher upgrade/.test(t)));
+  check("doesn't open a second pull request", gh.created.length === 1);
+
+  r = await mock.callTool('install_upgrade', {});
+  check("won't install before the tests finish", /haven't finished/.test(r?.response?.error || ''), JSON.stringify(r?.response));
+  const sha = gh.created[0].head.sha;
+  gh.runs[sha] = [{ name: 'Tests', status: 'in_progress', created_at: iso(Date.now()) }];
+  await S(() => window.__fletcher.github.poll());
+  check('follows the tests while they run', await S((id) => JSON.parse(localStorage.getItem('fletcher.errands.v1')).find((e) => e.id === id).tests, ukey) === 'running');
+  gh.runs[sha] = [{ name: 'Tests', status: 'completed', conclusion: 'success', created_at: iso(Date.now()) }];
+  await S(() => window.__fletcher.github.poll());
+  check('says when the tests pass', !!(await waitFor(() => cU.texts.some((t) => /Tests passed for the upgrade "Make the captions bigger"\. It's ready to install\./.test(t)))));
+
+  await page.click('#errands-btn');
+  check('Errands shows the upgrade with an Install button', !!(await waitFor(() => page.isVisible('#errand-list li:has-text("Upgrade to Fletcher") button:has-text("Install upgrade")'))));
+  check('...and a link to review the change', (await page.getAttribute('#errand-list li:has-text("Upgrade to Fletcher") a:has-text("Review the change")', 'href')) === gh.created[0].html_url);
+  await shot(page, '12-upgrade-ready');
+  await page.click('#errands .sheet-head button');
+
+  r = await mock.callTool('install_upgrade', { upgrade: 'captions' });
+  check('install_upgrade waits for a tap', r?.response?.status === 'waiting for them to tap Install');
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check('the install card has an Install button and fixed text', (await page.textContent('#confirm-send')) === 'Install' && (await page.$eval('#confirm-text', (t) => t.readOnly)));
+  check('nothing is merged before the tap', gh.merges.length === 0);
+  await page.click('#confirm-send');
+  check('tapping Install merges the upgrade', !!(await waitFor(() => gh.merges.length === 1)) && gh.merges[0].merge_method === 'squash');
+  check('...and tells Fletcher it will be live soon', !!(await waitFor(() => cU.texts.some((t) => /^\(The upgrade is installed/.test(t)))));
+  gh.runs['sha-merge-20'] = [{ name: 'Deploy Fletcher', status: 'completed', conclusion: 'success', created_at: iso(Date.now()) }];
+  await S(() => window.__fletcher.github.poll());
+  check('says when the upgrade is live', !!(await waitFor(() => cU.texts.some((t) => /The upgrade "Make the captions bigger" is live\. Reload Fletcher/.test(t)))));
+  await page.click('#errands-btn');
+  check('Errands offers a Reload button', !!(await waitFor(() => page.isVisible('#errand-list button:has-text("Reload Fletcher")'))));
+  await page.click('#errands .sheet-head button');
+  r = await mock.callTool('install_upgrade', {});
+  check('nothing left to install afterwards', /no finished upgrades/.test(r?.response?.error || ''));
+  await page.click('#wake-btn'); // end this conversation
+
+  // News that arrives while he's asleep is passed on when he wakes up.
+  gh.pulls['fox-owner/my-site'] = [{ number: 11, title: 'Dark mode toggle', user: { login: 'claude' }, html_url: 'https://github.com/fox-owner/my-site/pull/11', updated_at: iso(Date.now()), draft: false, body: '' }];
+  await S(() => window.__fletcher.github.poll());
+
   // Next conversation: he should already know what's in the satchel.
   await page.click('#wake-btn');
   await waitFor(async () => ['listening', 'speaking'].includes(await st()));
   const cNext = mock.latest();
+  check('on waking, he hears the news from while he was asleep',
+    !!(await waitFor(() => cNext.texts.some((t) => /while they were away: .*New pull request in my-site: "Dark mode toggle"/.test(t)))), JSON.stringify(cNext.texts));
   check('a new conversation starts with the satchel notes', /  - Their name is Sam\./.test(cNext.setup.systemInstruction.parts[0].text));
   await page.click('#wake-btn');
 
@@ -331,7 +677,7 @@ try {
   await shot(page, '08-satchel-settings');
   await page.click('#satchel-list li button');
   check('tapping x removes a note', !!(await waitFor(async () => (await page.textContent('#satchel-list li')) === 'Empty. Ask Fletcher to remember something.')));
-  await page.click('.sheet-head button');
+  await page.click('#settings .sheet-head button');
 
   // A model that refuses Google Search: try again without it, and remember.
   mock.config.rejectSearch = true;
@@ -346,12 +692,179 @@ try {
   await page.click('#wake-btn');
   mock.config.rejectSearch = false;
 
+  // ---------- step 6: group mode ----------
+  await page.click('#settings-btn');
+  await page.check('#opt-group');
+  await page.click('#settings .sheet-head button');
+  check('group mode setting is saved', await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).groupMode === true));
+  mock.config.proactive = 'alpha-only';
+  let before6 = mock.conns.length;
+  await page.click('#wake-btn');
+  check('wakes up in group mode', !!(await waitFor(async () => ['listening', 'speaking'].includes(await st()))), await st());
+  let g = mock.conns.slice(before6);
+  check('asks Gemini for proactive audio', g[0]?.setup?.proactivity?.proactiveAudio === true);
+  check('tries v1alpha when v1beta refuses group mode', g.length === 2 && g[0].api === 'v1beta' && g[1].api === 'v1alpha' && !!g[1].setup.proactivity,
+    g.map((c) => c.api).join(','));
+  check('tells him group mode is on', /Group mode is on/.test(g[1].setup.systemInstruction.parts[0].text) && !/mm-hm/.test(g[1].setup.systemInstruction.parts[0].text));
+  check('status shows group mode', !!(await waitFor(async () => /\(group\)$/.test(await page.textContent('#status-text')))), await page.textContent('#status-text'));
+  const gModel = g[1].setup.model.replace('models/', '');
+  check('remembers that v1alpha worked', await S((m) => JSON.parse(localStorage.getItem('fletcher.settings.v1')).proactiveVia[m], gModel) === 'v1alpha');
+  await page.click('#wake-btn');
+  before6 = mock.conns.length;
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  g = mock.conns.slice(before6);
+  check('next time it goes straight to what worked', g.length === 1 && g[0].api === 'v1alpha', g.map((c) => c.api).join(','));
+  await page.click('#wake-btn');
+
+  // A model that can't do group mode at all: he still connects.
+  mock.config.proactive = 'never';
+  await S(() => {
+    const s = JSON.parse(localStorage.getItem('fletcher.settings.v1'));
+    s.proactiveVia = {};
+    localStorage.setItem('fletcher.settings.v1', JSON.stringify(s));
+  });
+  before6 = mock.conns.length;
+  await page.click('#wake-btn');
+  check('still wakes up when group mode is refused everywhere', !!(await waitFor(async () => ['listening', 'speaking'].includes(await st()))), await st());
+  g = mock.conns.slice(before6);
+  check('...after trying v1beta, v1alpha, then without it', g.length === 3 && !!g[0].setup.proactivity && !!g[1].setup.proactivity && !g[2].setup.proactivity,
+    g.map((c) => `${c.api}:${!!c.setup?.proactivity}`).join(','));
+  check('...tells him to keep unwanted replies tiny', /mm-hm/.test(g[2].setup.systemInstruction.parts[0].text));
+  check('...and says so on screen', !!(await waitFor(async () => /Group mode isn't supported by this voice model/.test(await page.locator('#captions li.notice').last().textContent()))));
+  check("...and the status doesn't claim group mode", !/group/.test(await page.textContent('#status-text')));
+  check('...and remembers not to try again', await S((m) => JSON.parse(localStorage.getItem('fletcher.settings.v1')).proactiveVia[m], g[2].setup.model.replace('models/', '')) === 'none');
+  await page.click('#wake-btn');
+  mock.config.proactive = 'ok';
+  await page.click('#settings-btn');
+  await page.uncheck('#opt-group');
+  await page.click('#settings .sheet-head button');
+
+  // ---------- step 6: voice ID ----------
+  const vt = await page.evaluate(async () => {
+    const v = window.__fletcher.voices;
+    const load = async (n) => new Int16Array(await (await fetch(`/__fixtures/voices/${n}.i16`)).arrayBuffer());
+    const cat = (a, b) => { const o = new Int16Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+    const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+    const ref = await (await fetch('/__fixtures/voices/ref_embedding_2035_0.json')).json();
+    const t0 = performance.now();
+    const e0 = await v.embed(await load('2035_0'));
+    const firstMs = performance.now() - t0;
+    const t1 = performance.now();
+    await v.embed(await load('2035_1'));
+    const embedMs = performance.now() - t1;
+    await v.enroll('Sam', cat(await load('2035_0'), await load('2035_1')), { owner: true });
+    await v.enroll('Ana', cat(await load('2086_0'), await load('2086_1')));
+    const id = async (n) => {
+      const m = v.identify(await v.embed(await load(n)));
+      return { name: m?.profile?.name || null, score: Math.round((m?.score || 0) * 100) / 100 };
+    };
+    return {
+      refSim: dot(e0, ref), firstMs, embedMs,
+      sam: await id('2035_2'), ana: await id('2086_2'), stranger: await id('1988_0'),
+      profiles: v.profiles().map((p) => `${p.name}:${p.owner}:${p.embedding.length}`),
+    };
+  });
+  check("the browser's voiceprint matches Python's", vt.refSim > 0.999, `similarity ${vt.refSim.toFixed(5)}, load+first ${Math.round(vt.firstMs)} ms, then ${Math.round(vt.embedMs)} ms per 3 s clip`);
+  check('learns voices: only numbers are saved', JSON.stringify(vt.profiles) === '["Sam:true:192","Ana:false:192"]', JSON.stringify(vt.profiles));
+  check('recognizes Sam from a new sentence', vt.sam.name === 'Sam', JSON.stringify(vt.sam));
+  check('recognizes Ana from a new sentence', vt.ana.name === 'Ana', JSON.stringify(vt.ana));
+  check("doesn't mistake a stranger for someone it knows", vt.stranger.name === null, JSON.stringify(vt.stranger));
+
+  await page.click('#settings-btn');
+  check('Settings lists saved voices', (await page.textContent('#voice-list')).includes('Sam (you)') && (await page.textContent('#voice-list')).includes('Ana'));
+  check('"This is me" is off once someone is marked as you', !(await page.isChecked('#voice-owner')));
+  await page.click('#settings .sheet-head button');
+
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  const cV2 = mock.latest();
+  check('a new conversation tells him whose voices he knows', /recognize these people by their voice: Sam \(your person\), Ana\./.test(cV2.setup.systemInstruction.parts[0].text));
+  await page.click('#mute-btn'); // keep the fake test-tone mic out of it
+  await waitFor(async () => (await page.getAttribute('#mute-btn', 'aria-pressed')) === 'true');
+  mock.userSaid('can you check my project');
+  await waitFor(() => page.locator('#captions li.user').count());
+  await page.evaluate(async () => {
+    const pcm = new Int16Array(await (await fetch('/__fixtures/voices/2035_2.i16')).arrayBuffer());
+    const v = window.__fletcher.voices;
+    for (let i = 0; i + 800 <= pcm.length; i += 800) v.feed(pcm.slice(i, i + 800).buffer);
+    for (let i = 0; i < 12; i++) v.feed(new Int16Array(800).buffer); // a short pause ends the sentence
+  });
+  check('hears who just spoke while awake', !!(await waitFor(() => S(() => window.__fletcher.voices.recent.at(-1)?.who === 'Sam'), 10000)));
+  check('puts their name on the caption', (await page.getAttribute('#captions li.user >> nth=-1', 'data-who')) === 'Sam (you)');
+  r = await mock.callTool('who_is_talking', {});
+  check('who_is_talking tells him', r?.response?.just_now?.[0]?.who === 'Sam (your person)' && r.response.voices_you_know.length === 2, JSON.stringify(r?.response));
+  r = await mock.callTool('send_errand', { project: 'my-site', task: 'Fix the footer.' });
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check('errand cards say whose voice asked', (await page.textContent('#confirm-voice')) === 'Asked by: Sam (you)');
+  await shot(page, '13-voice-id');
+  await page.click('#confirm-cancel');
+  await page.click('#mute-btn');
+  await page.click('#settings-btn');
+  await page.fill('#voice-name', 'Visitor');
+  await page.click('#voice-record');
+  check("won't record a voice while Fletcher is listening", /Tap End first/.test(await page.textContent('#voice-status')));
+  await page.click('#settings .sheet-head button');
+  await page.click('#wake-btn');
+
+  // Recording a voice in Settings (the test mic plays a tone, so this checks
+  // the steps, not recognition).
+  await S(() => { window.__fletcher.voices.recordSeconds = 3; });
+  await page.click('#settings-btn');
+  await page.fill('#voice-name', 'Tester');
+  await page.click('#voice-record');
+  check('shows a sentence to read', !!(await waitFor(() => page.isVisible('.voice-reading'))));
+  check('records and saves a voice', !!(await waitFor(async () => (await page.textContent('#voice-status')) === "Saved Tester's voice.", 15000)), await page.textContent('#voice-status'));
+  check('...listed in Settings', (await page.textContent('#voice-list')).includes('Tester'));
+  await page.click('#voice-list li:has-text("Tester") button');
+  check('x forgets a voice', !!(await waitFor(async () => !(await page.textContent('#voice-list')).includes('Tester'))));
+  await page.click('#settings .sheet-head button');
+
+  // ---------- quiet mode: type and read ----------
+  check('no typing box while he sleeps', !(await page.isVisible('#typebar')));
+  await page.click('#settings-btn');
+  await page.check('#opt-quiet');
+  check('quiet mode turns captions on', await page.isChecked('#opt-captions'));
+  await page.click('#settings .sheet-head button');
+  await page.click('#wake-btn');
+  check('wakes up in quiet mode', !!(await waitFor(async () => ['listening', 'speaking'].includes(await st()))), await st());
+  const cQ = mock.latest();
+  check('...without turning on the mic', !(await S(() => window.__fletcher.session.mic.live)) && (await page.getAttribute('#mute-btn', 'aria-pressed')) === 'true');
+  check('...and with his voice silent', (await S(() => window.__fletcher.session.player.out.gain.value)) === 0 && (await page.getAttribute('#sound-btn', 'aria-pressed')) === 'false');
+  check('he knows they are typing', /Quiet mode/.test(cQ.setup.systemInstruction.parts[0].text));
+  check('status says Quiet mode', !!(await waitFor(async () => ['Quiet mode', 'Replying'].includes(await page.textContent('#status-text')))), await page.textContent('#status-text'));
+  check('the typing box shows', await page.isVisible('#typebar'));
+  await waitFor(async () => (await st()) === 'listening');
+  await page.fill('#type-input', 'what is the weather');
+  await page.press('#type-input', 'Enter');
+  check('typing sends the message', !!(await waitFor(() => cQ.texts.includes('what is the weather'))));
+  check('their words show in the captions', (await page.textContent('#captions li.user >> nth=-1')) === 'what is the weather');
+  check('the box clears after sending', (await page.inputValue('#type-input')) === '');
+  check('his mouth still moves while his voice is off', !!(await waitFor(async () => (await cssVar('--mouth')) > 0.05)));
+  check('his reply shows in the captions', !!(await waitFor(async () => (await page.textContent('#captions li.fletcher >> nth=-1')) === 'Hey! Fletcher here.')));
+  await shot(page, '14-quiet-mode');
+  await page.click('#sound-btn');
+  check('the speaker button turns his voice on', (await S(() => window.__fletcher.session.player.out.gain.value)) === 1 && (await page.getAttribute('#sound-btn', 'aria-pressed')) === 'true');
+  await page.click('#mute-btn');
+  check('the mic button still works for talking', !!(await waitFor(async () => (await S(() => window.__fletcher.session.mic.live)) && cQ.counts.audio > 3)));
+  await page.click('#wake-btn');
+  check('the typing box hides when he sleeps', !(await page.isVisible('#typebar')));
+  await page.click('#settings-btn');
+  await page.uncheck('#opt-quiet');
+  await page.click('#settings .sheet-head button');
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  check('without quiet mode, the mic and voice are on', (await S(() => window.__fletcher.session.mic.live)) && (await S(() => window.__fletcher.session.player.out.gain.value)) === 1);
+  check('...and you can still type', await page.isVisible('#typebar'));
+  await page.click('#wake-btn');
+
   // Bad key.
   await page.click('#settings-btn');
   await page.fill('#api-key', 'bad-key');
-  await page.click('.sheet-head button');
+  await page.click('#settings .sheet-head button');
   await page.click('#wake-btn');
   check('a bad key shows a clear error', !!(await waitFor(async () => (await st()) === 'error')));
+  check('looks worried when something goes wrong', await S(() => getComputedStyle(document.querySelector('.fx-brow-l')).transform !== 'none'));
   const msg = await page.textContent('#message');
   check('the error mentions the API key', /API key/i.test(msg), msg);
   check("doesn't keep trying models with a bad key", mock.conns.filter((c) => c.key === 'bad-key').length === 1);
