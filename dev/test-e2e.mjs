@@ -1033,6 +1033,52 @@ try {
   await page.uncheck('#opt-group');
   await page.click('#settings .sheet-head button');
 
+  // ---------- he hears how you sound (Gemini's affective dialog) ----------
+  const toneSetup = (c) => ({ on: !!c.setup.generationConfig.enableAffectiveDialog, api: c.api, told: /\nHow they sound\n/.test(c.setup.systemInstruction.parts[0].text) });
+  const viaFor = () => S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).affectiveVia?.['gemini-2.5-flash-native-audio-latest']);
+  await S(() => localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('fletcher.settings.v1')), affectiveVia: {} })));
+  let conns0 = mock.conns.length;
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  let t1 = toneSetup(mock.latest());
+  check('by default he asks to hear their tone (v1alpha), and is told how to use it', t1.on && t1.api === 'v1alpha' && t1.told, JSON.stringify(t1));
+  check('...and remembers it worked', (await viaFor()) === 'v1alpha');
+  await page.click('#wake-btn');
+  // A model that only takes it on v1beta.
+  mock.config.affective = 'beta-only';
+  await S(() => localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('fletcher.settings.v1')), affectiveVia: {} })));
+  conns0 = mock.conns.length;
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  const tries = mock.conns.slice(conns0).map(toneSetup);
+  check('if v1alpha refuses it, he tries v1beta', tries.length === 2 && tries[0].api === 'v1alpha' && tries[1].on && tries[1].api === 'v1beta' && (await viaFor()) === 'v1beta', JSON.stringify(tries));
+  await page.click('#wake-btn');
+  // A model that can't do it at all: he still connects, just without it.
+  mock.config.affective = 'never';
+  await S(() => localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('fletcher.settings.v1')), affectiveVia: {} })));
+  await page.click('#wake-btn');
+  check("a model that can't hear tone still connects without it", !!(await waitFor(async () => ['listening', 'speaking'].includes(await st()))) && !toneSetup(mock.latest()).on && !toneSetup(mock.latest()).told);
+  check('...and remembers not to try again', (await viaFor()) === 'none');
+  await page.click('#wake-btn');
+  conns0 = mock.conns.length;
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  check('...so next time it connects first try', mock.conns.length - conns0 === 1 && !toneSetup(mock.latest()).on);
+  await page.click('#wake-btn');
+  mock.config.affective = 'ok';
+  await page.click('#settings-btn');
+  check('Settings has a switch for it, on by default', await page.isChecked('#opt-tone'));
+  await page.uncheck('#opt-tone');
+  await page.click('#settings .sheet-head button');
+  await S(() => localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('fletcher.settings.v1')), affectiveVia: {} })));
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  check('with it off, he never asks for it', !toneSetup(mock.latest()).on && mock.latest().api === 'v1beta');
+  await page.click('#wake-btn');
+  await page.click('#settings-btn');
+  await page.check('#opt-tone');
+  await page.click('#settings .sheet-head button');
+
   // ---------- step 6: voice ID ----------
   const vt = await page.evaluate(async () => {
     const v = window.__fletcher.voices;

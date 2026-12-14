@@ -1252,6 +1252,10 @@ session.addEventListener('vision', (e) => {
 });
 document.addEventListener('visibilitychange', () => updateGaze());
 
+$('opt-tone').addEventListener('change', (e) => {
+  updateSettings({ hearTone: e.target.checked }); // used the next time he wakes up
+});
+
 $('opt-gaze').addEventListener('change', (e) => {
   updateSettings({ gaze: e.target.checked });
   updateGaze(); // inside this tap, so the camera can ask for permission
@@ -1631,6 +1635,7 @@ function openSettings() {
   $('opt-group').checked = s.groupMode;
   $('opt-quiet').checked = s.quietMode;
   $('opt-gaze').checked = !!s.gaze;
+  $('opt-tone').checked = s.hearTone !== false;
   fillModels(s);
   $('log').textContent = logText();
   renderSatchel();

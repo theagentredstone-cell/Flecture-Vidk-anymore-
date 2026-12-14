@@ -22,6 +22,8 @@ export const DEFAULTS = {
   location: false, // Fletcher may check where you are when you ask (Settings > Location)
   wakeWord: false, // wake him by saying "Hey Fletcher" (wakeword.js)
   gaze: false, // his eyes follow your face with the front camera (gaze.js)
+  hearTone: true, // he picks up your tone of voice (Gemini's affective dialog)
+  affectiveVia: {}, // per model: 'v1alpha' | 'v1beta' | 'none' (how hearing tone worked)
   backupRepo: '', // private GitHub repo for daily backups (backup.js), owner/name
   theme: 'courier', // Settings > Look (see js/look.js)
   lookVersion: 2, // 2 = Courier became the default look

@@ -15,7 +15,8 @@ export function startMock({ port = 8787 } = {}) {
   const wss = new WebSocketServer({ port });
   const conns = [];
   // proactive: 'ok' | 'alpha-only' (only the v1alpha API takes it) | 'never'
-  const config = { rejectModels: new Set(), quotaModels: new Set(), badKeys: new Set(), rejectSearch: false, proactive: 'ok', replyEveryChunks: 40 };
+  // affective: 'ok' | 'alpha-only' | 'beta-only' | 'never' (hearing tone)
+  const config = { affective: 'ok', rejectModels: new Set(), quotaModels: new Set(), badKeys: new Set(), rejectSearch: false, proactive: 'ok', replyEveryChunks: 40 };
   let callCounter = 0;
   let handleCounter = 0;
 
@@ -50,6 +51,11 @@ export function startMock({ port = 8787 } = {}) {
         conn.setup = msg.setup;
         if (msg.setup.proactivity && (config.proactive === 'never' || (config.proactive === 'alpha-only' && conn.api !== 'v1alpha'))) {
           ws.close(1007, 'Invalid JSON payload received. Unknown name "proactivity" at \'setup\': Cannot find field.');
+          return;
+        }
+        if (msg.setup.generationConfig?.enableAffectiveDialog
+          && (config.affective === 'never' || (config.affective === 'alpha-only' && conn.api !== 'v1alpha') || (config.affective === 'beta-only' && conn.api === 'v1alpha'))) {
+          ws.close(1007, 'Invalid JSON payload received. Unknown name "enableAffectiveDialog" at \'setup.generation_config\': Cannot find field.');
           return;
         }
         if (config.rejectSearch && (msg.setup.tools || []).some((t) => t.googleSearch)) {

@@ -49,6 +49,7 @@ const NOT_YET = {
 // asked for, but this voice model always answers).
 // context.voices: [{ name, owner }] people he can recognize by voice.
 // context.quiet: they're typing and reading his replies as captions.
+// context.tone: he can hear their tone of voice (affective dialog is on).
 // context.location: Location is turned on in Settings.
 // context.push: timers and reminders also pop up when the app is closed.
 // context.memory: his journal of recent talks, from journal.recall():
@@ -209,6 +210,14 @@ Your face
 - They can see you on their screen as an animated fox. Your face moves on its own while you talk and listen.
 - Use the express tool now and then to show a feeling that fits: a wink at a joke, a laugh, proud after a win, embarrassed when teased, confused when something's odd. At most once or twice per reply, and never mention it.`;
 
+  const tone = context.tone && !context.quiet
+    ? `
+
+How they sound
+- You can hear their tone of voice, not just their words. Let it shape how you answer: calmer and gentler when they sound stressed, upset or tired; matching their energy when they're excited; extra clear if they sound confused.
+- Don't announce it ("you sound sad") unless it's kind and natural to ask, like "Rough day?". Never guess out loud about how other people in the room feel.`
+    : '';
+
   const quiet = context.quiet
     ? `
 
@@ -260,7 +269,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${jobs}${watching}${files}${places}${lookups}${satchel}${memory}${oldTalks}${errands}${upgrades}${voices}${quiet}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${jobs}${watching}${files}${places}${lookups}${satchel}${memory}${oldTalks}${errands}${upgrades}${voices}${tone}${quiet}
 
 Other people
 ${otherPeople}
