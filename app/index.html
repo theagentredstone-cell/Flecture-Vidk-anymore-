@@ -26,6 +26,17 @@
       d.dataset.brows = s.brows || 'on';
       d.dataset.outfit = ['courier', 'tunic', 'raincloak'].includes(s.outfit) ? s.outfit : 'tunic';
     } catch (e) { /* first visit or private mode */ }
+    // Size the app to the real window. As a home-screen app, iPhones can
+    // report the screen height wrong in CSS, which left a strip at the bottom.
+    (function () {
+      var root = document.documentElement;
+      function fit() { root.style.setProperty('--app-h', window.innerHeight + 'px'); }
+      fit();
+      addEventListener('resize', fit);
+      addEventListener('pageshow', fit);
+      addEventListener('orientationchange', function () { setTimeout(fit, 300); });
+      document.addEventListener('visibilitychange', fit);
+    })();
   </script>
 </head>
 <body data-state="asleep">
@@ -525,6 +536,14 @@
         <ul class="satchel" id="satchel-list"></ul>
         <p class="hint">Things Fletcher remembers between conversations. Saved only on this phone. Tap &times; to remove one.</p>
         <button type="button" class="btn danger" id="satchel-clear">Empty the satchel</button>
+      </section>
+
+      <section>
+        <label>Recent talks <span class="count" id="talks-count"></span></label>
+        <label class="toggle"><input type="checkbox" id="opt-talks"> Remember our recent talks</label>
+        <ul class="satchel talks" id="talk-list"></ul>
+        <p class="hint">So Fletcher doesn't forget everything when you tap End. After each talk, Google sums it up in a few lines (with your key), and he gets that as background next time. Saved only on this phone: the last 12 talks from the past 3 weeks.</p>
+        <button type="button" class="btn danger" id="talks-clear">Forget recent talks</button>
       </section>
 
       <section id="voices-section">

@@ -65,6 +65,13 @@ Tips:
   that..." to remove it. A line on screen shows every note he saves or
   removes, and Settings lists everything in the satchel so you can delete
   notes yourself.
+- **Recent talks:** he remembers your last few talks, so tapping End and
+  waking him again doesn't wipe his memory. After each talk, Google's free
+  text model sums it up in a few lines (with your key), and next time he gets
+  those plus the last few lines of your last talk, as background he won't
+  bring up out of nowhere. Settings, under Recent talks, shows what he
+  remembers: tap x to delete one, or turn it off. Saved only on your phone
+  (the last 12 talks from the past 3 weeks).
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
