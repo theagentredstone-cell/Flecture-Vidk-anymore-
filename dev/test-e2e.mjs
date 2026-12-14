@@ -81,7 +81,7 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","watch_for","stop_watching","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","watch_for","stop_watching","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","report_bug","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
 check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","watch_for","stop_watching","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
 check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
@@ -1424,6 +1424,48 @@ try {
   await page.click('#watch-stop');
   check('...until Stop turns the camera off', !(await S(() => !!window.__fletcher.watch.stream)));
   mock.config.replyEveryChunks = 40;
+
+  // ---------- he catches his own bugs and offers a fix ----------
+  const bugIssues0 = gh.issues.length;
+  const bugNotices = () => page.$$eval('#captions li.notice', (els) => els.filter((e) => /Something went wrong in Fletcher's app/.test(e.textContent)).length);
+  const notices0 = await bugNotices();
+  await S(async () => {
+    const b = await import('/js/bugs.js?v=test123');
+    b.noteBug(new Error('You exceeded your current quota, please check your plan'));
+    b.noteBug(new Error('NotAllowedError: Permission denied'));
+  });
+  await sleep(200);
+  check("quota, permission and network problems aren't treated as bugs", (await bugNotices()) === notices0);
+  // A real-looking bug in his code, caught like an uncaught error.
+  await S(() => {
+    const err = new Error('Cannot read properties of undefined (reading \'frames\')');
+    err.stack = `TypeError: ${err.message}\n    at Vision.captureFrame (http://localhost/js/vision.js?v=test123:71:22)\n    at FletcherSession.#sendFrame (http://localhost/js/session.js?v=test123:640:30)`;
+    window.dispatchEvent(new ErrorEvent('error', { message: err.message, error: err }));
+  });
+  check('when something breaks, a "Fix it" button shows', !!(await waitFor(async () => (await bugNotices()) === notices0 + 1)) && /Fix it$/.test(await page.textContent('#captions li.notice >> nth=-1')));
+  await S(() => {
+    const err = new Error('Cannot read properties of undefined (reading \'frames\')');
+    err.stack = 'TypeError\n    at Vision.captureFrame (http://localhost/js/vision.js?v=test123:71:22)';
+    window.dispatchEvent(new ErrorEvent('error', { message: err.message, error: err }));
+  });
+  await sleep(200);
+  check("...only once for the same bug (he doesn't nag)", (await bugNotices()) === notices0 + 1);
+  await page.click('#captions li.notice >> nth=-1 >> button');
+  check('Fix it opens the Send card with the bug report', !!(await waitFor(() => page.isVisible('#confirm-card'))) && (await page.textContent('#confirm-title')) === 'Let Claude fix this bug in Fletcher?');
+  const report = await page.inputValue('#confirm-text');
+  check('...with the error, where it happened, and the version', /^Fix a bug in Fletcher, reported from the app\./.test(report) && report.includes("Cannot read properties of undefined (reading 'frames') (at vision.js:71 < session.js:640) [uncaught error]")
+    && /Version test123, on computer/.test(report), report.slice(0, 400));
+  check("...and nothing personal (no conversation, notes or tool answers)", !/Sam|Biscuit|treehouse|test-key-123|gh-test-token|Hey! Fletcher here/.test(report) && /tool \w+\n|tool \w+$/m.test(report), report.slice(-600));
+  await page.click('#confirm-send');
+  check('Send sends it to Claude as an upgrade on his own project', !!(await waitFor(() => gh.issues.length === bugIssues0 + 1))
+    && gh.issues.at(-1).repo === 'fox-owner/fletcher' && /^@claude/.test(gh.issues.at(-1).body) && /Fix a bug in Fletcher/.test(gh.issues.at(-1).body));
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  r = await mock.callTool('report_bug', { what_happened: 'The captions stopped showing after I turned on the camera' });
+  check('report_bug: when they say something is broken, he gets a fix ready', r?.response?.status === 'waiting for them to tap Send'
+    && !!(await waitFor(() => page.isVisible('#confirm-card'))) && /What happened: The captions stopped showing after I turned on the camera/.test(await page.inputValue('#confirm-text')));
+  await page.click('#confirm-cancel');
+  await page.click('#wake-btn');
 
   // ---------- "He looks at you": his eyes follow your face ----------
   const faces = await S(async () => {
