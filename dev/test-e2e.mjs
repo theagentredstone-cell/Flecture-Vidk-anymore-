@@ -1668,10 +1668,29 @@ try {
   check("when you come back, he notices", !!(await waitFor(() => cG2.texts.some((t) => /^\(They just came back in front of the screen after about 1 minute away\./.test(t)))), JSON.stringify(cG2.texts.slice(-1)));
   await page.click('#wake-btn');
   check("asleep, he stops looking (and the camera is off)", !!(await waitFor(() => S(() => !window.__fletcher.gaze.running))) && !(await S(() => document.getElementById('emblem').classList.contains('gazing'))));
+  // With the real (test) front camera: the video sits on the page, playing,
+  // so iPhones keep its pictures coming.
+  await S(() => window.__fletcher.gaze.useImage(null));
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  check('with the real camera, its video is on the page and playing', !!(await waitFor(() => S(() => {
+    const v = document.querySelector('.gaze-video');
+    return !!v && document.body.contains(v) && v.readyState >= 2 && !v.paused;
+  }))));
+  // iPhones run one camera at a time: his back camera or watch mode gets it,
+  // and the face camera takes it back after.
+  await page.click('#camera-btn');
+  await waitFor(() => page.isVisible('#viewer'));
+  check('with his back camera on, the face camera steps aside', !!(await waitFor(() => S(() => !window.__fletcher.gaze.running && !document.querySelector('.gaze-video')))));
+  r = await mock.callTool('watch_for', { what: 'the toast pops up' });
+  check('...and stays aside while watch mode has the camera', r?.response?.status === 'watching' && !(await S(() => window.__fletcher.gaze.running || !!document.querySelector('.gaze-video'))));
+  await page.click('#watch-stop');
+  check('...and comes back when watching stops', !!(await waitFor(() => S(() => window.__fletcher.gaze.running && !!document.querySelector('.gaze-video')))));
+  await page.click('#wake-btn');
+  check('...and is gone (camera off) when he sleeps', !!(await waitFor(() => S(() => !document.querySelector('.gaze-video')))));
   await page.click('#settings-btn');
   await page.uncheck('#opt-gaze');
   await page.click('#settings .sheet-head button');
-  await S(() => window.__fletcher.gaze.useImage(null));
   mock.config.replyEveryChunks = 40;
 
   // ---------- recent talks: he remembers them after End ----------

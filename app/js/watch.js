@@ -26,6 +26,8 @@ export class Watch extends EventTarget {
     this.what = '';
     this.stream = null;
     this.video = null;
+    this.facing = 'environment';
+    this.claimed = false; // about to start (the camera is changing hands)
     this.image = null; // the tests' picture
     this.timer = null;
     this.until = 0;
@@ -44,10 +46,22 @@ export class Watch extends EventTarget {
     return !!this.timer;
   }
 
+  // Watching, or about to. iPhones run one camera at a time, so "He looks at
+  // you" keeps off the camera meanwhile (or shares it, if it's the front one).
+  get usingCamera() {
+    return this.watching || this.claimed;
+  }
+
+  claim(on) {
+    this.claimed = on;
+    this.dispatchEvent(new CustomEvent('camera'));
+  }
+
   // video: the <video> to show the camera in. facing: 'environment' | 'user'.
   async start({ what, minutes = 30, facing = 'environment', video = null }) {
     this.stop('restart', { quiet: true });
     this.what = String(what || '').trim().slice(0, 200);
+    this.facing = facing;
     if (!this.image) {
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 5, max: 10 } },
