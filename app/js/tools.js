@@ -279,6 +279,27 @@ const JOB_TOOLS = [
   },
 ];
 
+const WATCH_TOOLS = [
+  {
+    name: 'watch_for',
+    description:
+      'Watch mode: keep an eye on something with their camera and alert them when it happens ("tell me when the water boils", "when the delivery truck shows up", "when the dog gets off the couch"). Their camera must be on and pointed at it. It keeps watching even after the conversation ends, and stops when it sees it, when they tap Stop, or after the minutes given.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        what: { type: 'STRING', description: 'What to watch for, as something you could see in a picture, like "the water in the pot is boiling".' },
+        minutes: { type: 'NUMBER', description: 'How long to keep watching, 1 to 120. Default 30.' },
+      },
+      required: ['what'],
+    },
+  },
+  {
+    name: 'stop_watching',
+    description: 'Stop watch mode.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+];
+
 const MEMORY_TOOLS = [
   {
     name: 'search_old_talks',
@@ -298,7 +319,7 @@ const MEMORY_TOOLS = [
 // The `tools` list for the voice brain's setup.
 export function buildTools({ search, github = true, voices = true }) {
   const declarations = [
-    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...JOB_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
+    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...JOB_TOOLS, ...WATCH_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
     ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : []),
   ];
   const tools = [{ functionDeclarations: declarations }];
@@ -325,6 +346,8 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'search_old_talks': return searchOldTalks(args);
     case 'look_closer': return lookCloser(ctx, args);
     case 'start_job': return startJobTool(ctx, args);
+    case 'watch_for': return watchFor(ctx, args);
+    case 'stop_watching': return stopWatching(ctx);
     case 'check_jobs': return checkJobs();
     case 'read_report': return readReport(args);
     case 'set_timer': return setTimer(ctx, args);
@@ -461,6 +484,39 @@ Answer in plain spoken English, under 120 words, no formatting. Quote any text e
   } catch (e) {
     return { response: { error: `Couldn't look closer: ${e.message}` } };
   }
+}
+
+// ---------- watch mode (watch.js) ----------
+
+async function watchFor(ctx, args) {
+  const what = String(args.what || '').trim();
+  if (!what) return { response: { error: 'What should you watch for?' } };
+  if (!ctx.watch) return { response: { error: 'Watch mode is not available.' } };
+  const camera = ctx.camera?.();
+  if (!camera && !ctx.watch.image) {
+    return { response: { error: 'Their camera is off. Ask them to turn it on (the camera button) and point it at what to watch, then try again.' } };
+  }
+  const minutes = Math.max(1, Math.min(120, Number(args.minutes) || 30));
+  // Watch mode takes over the camera, so it can keep going after the talk.
+  if (camera) await ctx.cameraOff?.();
+  try {
+    await ctx.watch.start({ what, minutes, facing: camera?.facing || 'environment', video: document.getElementById('watch-video') });
+  } catch (e) {
+    return { response: { error: `Couldn't start watching: ${e.message}` } };
+  }
+  return {
+    response: {
+      status: 'watching',
+      for_minutes: minutes,
+      note: "Tell them you're on it and they can keep the phone pointed at it. They can end the conversation; you keep watching and they'll get an alarm when it happens. Your camera view now shows in the watch bar.",
+    },
+  };
+}
+
+function stopWatching(ctx) {
+  if (!ctx.watch?.watching) return { response: { result: "You weren't watching anything." } };
+  ctx.watch.stop('stopped');
+  return { response: { result: 'stopped' } };
 }
 
 // ---------- jobs (jobs.js) ----------

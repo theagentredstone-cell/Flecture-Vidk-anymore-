@@ -81,9 +81,9 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","watch_for","stop_watching","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","watch_for","stop_watching","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
 check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
   && cleanUrl('not a link') === null && cleanUrl('javascript:alert(1)') === null);
 {
@@ -383,7 +383,7 @@ await context.route('https://api.github.com/**', async (route) => {
 });
 // A fake Google text model, for summing up talks (journal.js). Tests must
 // never reach the real Google.
-const google = { summaries: [], lists: 0, web: [], math: [], search: [], files: [], jobs: [] };
+const google = { summaries: [], lists: 0, web: [], math: [], search: [], files: [], jobs: [], watch: [], watchAnswers: [] };
 await context.route('https://generativelanguage.googleapis.com/**', async (route) => {
   const req = route.request();
   const u = new URL(req.url());
@@ -422,6 +422,10 @@ await context.route('https://generativelanguage.googleapis.com/**', async (route
       }] });
     }
     const file = sent.contents[0].parts.find((x) => x.inlineData)?.inlineData;
+    if (file && /You're keeping watch through a phone camera/.test(prompt)) {
+      google.watch.push({ prompt, mime: file.mimeType });
+      return reply(200, { candidates: [{ content: { parts: [{ text: google.watchAnswers.shift() || 'NO - nothing yet' }] } }] });
+    }
     if (file) {
       google.files.push({ mime: file.mimeType, size: file.data.length, prompt: sent.contents[0].parts.at(-1).text, key: req.headers()['x-goog-api-key'] });
       const text = file.mimeType === 'application/pdf'
@@ -1365,6 +1369,61 @@ try {
     { id: 'jstuck', task: 'Find a good beginner skateboard.', status: 'working', started: Date.now() - 600000, tries: 1 }])));
   await page.reload();
   check('a job cut off when the app closed runs again on the next start', !!(await waitFor(async () => (await S(() => JSON.parse(localStorage.getItem('fletcher.jobs.v1')).find((j) => j.id === 'jstuck')?.status)) === 'done')));
+
+  // ---------- watch mode: he keeps an eye on something with the camera ----------
+  mock.config.replyEveryChunks = 1e9;
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  const cWt = mock.latest();
+  check('he knows about watch mode', /\nWatch mode\n/.test(cWt.setup.systemInstruction.parts[0].text));
+  r = await mock.callTool('watch_for', { what: 'the kettle is boiling' });
+  check('with the camera off, he asks them to turn it on first', /camera is off/.test(r?.response?.error || ''), JSON.stringify(r?.response));
+  // A stand-in camera picture we can change.
+  await S(() => {
+    const c = document.createElement('canvas');
+    c.width = 320;
+    c.height = 240;
+    const g = c.getContext('2d');
+    window.__scene = (color) => { g.fillStyle = color; g.fillRect(0, 0, 320, 240); g.fillStyle = '#222'; g.fillRect(100, 80, 120, 100); };
+    window.__scene('#cfd8e3');
+    const w = window.__fletcher.watch;
+    w.timing = { change: 0.02, gap: 200, slow: 1e9, every: 200 };
+    w.useImage(c);
+  });
+  google.watchAnswers.push('NO - a kettle on the stove, no steam', 'YES - **steam** is pouring out of the kettle');
+  r = await mock.callTool('watch_for', { what: 'the kettle is boiling', minutes: 10 });
+  check('watch_for starts watching', r?.response?.status === 'watching' && r.response.for_minutes === 10);
+  check('...with a bar saying what for', (await page.isVisible('#watch-bar')) && (await page.textContent('#watch-what')) === 'the kettle is boiling');
+  await sleep(500);
+  check("...and doesn't ask Google while nothing changes", google.watch.length === 0);
+  await S(() => window.__scene('#7a6a5a'));
+  check('when the picture changes, Google is asked if it happened', !!(await waitFor(() => google.watch.length === 1)) && /They asked to be told when this happens: "the kettle is boiling"/.test(google.watch[0].prompt) && google.watch[0].mime === 'image/jpeg');
+  check('...and the bar shows what it saw', !!(await waitFor(async () => (await page.textContent('#watch-status')) === 'Last look: a kettle on the stove, no steam')));
+  await S(() => window.__scene('#f4f4f4'));
+  check('when it happens: the alarm', !!(await waitFor(async () => (await page.isVisible('#alarm-card')) && (await page.textContent('#alarm-title')) === 'Fletcher saw it!'))
+    && (await page.textContent('#alarm-label')) === 'the kettle is boiling: steam is pouring out of the kettle');
+  check('...he says so', !!(await waitFor(() => cWt.texts.some((t) => /^\(Watch mode: it happened! You were watching for "the kettle is boiling", and now: steam is pouring out of the kettle\./.test(t)))));
+  check('...and watching stops', !(await page.isVisible('#watch-bar')) && !(await S(() => window.__fletcher.watch.watching)));
+  await page.click('#alarm-dismiss');
+  await mock.callTool('watch_for', { what: 'the mail arrives' });
+  check('Stop stops watching', await page.isVisible('#watch-bar'));
+  await page.click('#watch-stop');
+  check('...right away', !(await page.isVisible('#watch-bar')) && !(await S(() => window.__fletcher.watch.watching)));
+  await mock.callTool('watch_for', { what: 'the bus comes', minutes: 1 });
+  await S(() => { window.__fletcher.watch.until = Date.now() - 1; });
+  check('when the time is up, it stops and says so', !!(await waitFor(async () => /^Stopped watching for "the bus comes": the time's up\.$/.test(await page.textContent('#captions li.notice >> nth=-1')))));
+  // With the real camera: watch mode takes it over from his camera view.
+  await S(() => window.__fletcher.watch.useImage(null));
+  await page.click('#camera-btn');
+  await waitFor(() => page.isVisible('#viewer'));
+  r = await mock.callTool('watch_for', { what: 'the cat jumps down' });
+  check('with the camera on, watch mode takes it over (and keeps it after the talk)', r?.response?.status === 'watching'
+    && !!(await waitFor(async () => !(await page.isVisible('#viewer')))) && (await S(() => !!window.__fletcher.watch.stream?.active)));
+  await page.click('#wake-btn');
+  check('...still watching after End', await S(() => window.__fletcher.watch.watching));
+  await page.click('#watch-stop');
+  check('...until Stop turns the camera off', !(await S(() => !!window.__fletcher.watch.stream)));
+  mock.config.replyEveryChunks = 40;
 
   // ---------- "He looks at you": his eyes follow your face ----------
   const faces = await S(async () => {
