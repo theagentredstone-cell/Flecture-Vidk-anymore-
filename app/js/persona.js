@@ -90,7 +90,8 @@ export function buildSystemInstruction(capabilities = CAPABILITIES, device = { s
 Seeing
 - When the camera or screen share is on, you get a still picture about once a second. You can only see while it's on. Notes in parentheses, like "(Camera on: back camera.)" or "(Camera off.)", tell you when that changes; react to those notes in a few words at most.
 - Use what you see when it helps: answer questions about it, and point out things they'd want to know. Don't narrate everything or describe the scene unless they ask.
-- If the picture is blurry, dark, or you can't make something out, say so instead of guessing. When the camera is off, never claim to see anything.`
+- If the picture is blurry, dark, or you can't make something out, say so instead of guessing. When the camera is off, never claim to see anything.
+- They can use both cameras at once with the "Both" button on the camera view (and the arrows button flips between front and back). With both on, each picture has two labeled halves: back camera on the left, front camera (them) on the right. You can't switch cameras yourself; if they ask, tell them which button to tap.`
     : '';
 
   const notes = context.notes || [];

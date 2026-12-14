@@ -5,14 +5,18 @@
 // copy of the camera picture goes to the face model (face/worker.js, Google's
 // BlazeFace), and only "where's the face" comes back. Nothing is kept or sent.
 // If his camera is already on and facing you, it uses that picture; if it's
-// facing away, he just looks ahead.
+// facing away, he just looks ahead. None of this goes to Fletcher's brain:
+// he only turns his eyes.
 
 const SIZE = 128;
 const EVERY_MS = 200;
 const FACE = 0.6; // how sure the model must be that it's a face
 const MODEL_URL = new URL('../models/blazeface-short-range.onnx', import.meta.url).href;
 
-// Events: 'look' { x, y, present } (-1..1, where to look), 'back' { awayMs }.
+const NO_PICTURE_MS = 2500; // how long without a picture before it says so
+
+// Events: 'look' { x, y, present } (-1..1, where to look), 'back' { awayMs },
+// 'status' { status, message } (see setStatus), 'lost' (the camera stopped).
 export class Gaze extends EventTarget {
   constructor({ log } = {}) {
     super();
@@ -22,7 +26,10 @@ export class Gaze extends EventTarget {
     this.calls = new Map();
     this.nextId = 1;
     this.stream = null;
-    this.video = null; // our own front-camera <video>, when the main camera is off
+    this.video = null; // our own front-camera <video> (made once, kept on the page)
+    this.status = 'off';
+    this.statusMessage = '';
+    this.noPictureSince = 0;
     this.borrowed = null; // { video } from the main camera, when it faces them
     this.image = null; // the tests' picture
     this.timer = null;
@@ -101,13 +108,15 @@ export class Gaze extends EventTarget {
     // opening doesn't open another camera.
     this.on = true;
     this.borrowed = borrow;
+    this.noPictureSince = 0;
     const turn = this.turn;
+    this.setStatus('starting');
     try {
       await this.load();
       if (turn !== this.turn) return; // stopped while loading
       if (!borrow && !this.image && !this.stream) {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 10, max: 15 } },
+          video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 10 } },
           audio: false,
         });
         if (turn !== this.turn) {
@@ -116,21 +125,24 @@ export class Gaze extends EventTarget {
           return;
         }
         this.stream = stream;
-        // iPhones only keep a video's pictures coming if it's on the page, so
-        // it sits there, tiny and invisible.
-        const video = document.createElement('video');
-        video.setAttribute('playsinline', '');
-        video.setAttribute('muted', '');
-        video.muted = true;
-        video.className = 'gaze-video';
-        document.body.append(video);
+        const track = stream.getVideoTracks()[0];
+        // iPhones end it when another camera starts (or the app is put away).
+        track?.addEventListener('ended', () => {
+          if (turn !== this.turn || this.stream !== stream) return;
+          this.log('face camera stopped');
+          this.dispatchEvent(new Event('lost'));
+        });
+        const video = this.videoElement();
         video.srcObject = stream;
-        this.video = video;
-        await video.play().catch((e) => this.log(`face camera: ${e.message}`));
-        if (turn !== this.turn) return;
+        // Not awaited: if the phone holds it back, the tick says so and a tap
+        // (unlock) starts it.
+        video.play().catch((e) => this.log(`face camera: ${e.message} (a tap starts it)`));
       }
     } catch (e) {
-      if (turn === this.turn) this.stop(); // so the next try starts fresh
+      if (turn === this.turn) {
+        this.stop(); // so the next try starts fresh
+        this.setStatus('error', e.message);
+      }
       throw e;
     }
     if (!this.timer) {
@@ -146,9 +158,10 @@ export class Gaze extends EventTarget {
     this.timer = null;
     for (const t of this.stream?.getTracks() || []) t.stop();
     this.stream = null;
-    this.video?.remove();
-    this.video = null;
+    if (this.video) this.video.srcObject = null; // the video stays on the page, empty
     this.found = false;
+    this.noPictureSince = 0;
+    this.setStatus('off');
     this.borrowed = null;
     this.present = false;
     this.look = { x: 0, y: 0 };
@@ -160,9 +173,60 @@ export class Gaze extends EventTarget {
     this.image = image;
   }
 
+  // The face camera's <video>. iPhones only keep a video's pictures coming if
+  // it's on the page, so it sits there, tiny and invisible, from the start.
+  videoElement() {
+    if (!this.video) {
+      const video = document.createElement('video');
+      video.setAttribute('playsinline', '');
+      video.setAttribute('muted', '');
+      video.setAttribute('autoplay', '');
+      video.muted = true;
+      video.className = 'gaze-video';
+      video.setAttribute('aria-hidden', 'true');
+      document.body.append(video);
+      this.video = video;
+    }
+    return this.video;
+  }
+
+  // Call inside a tap. iPhones (Low Power Mode especially) only let a video
+  // start playing from a tap; once it has, it can play later on its own.
+  unlock() {
+    const video = this.videoElement();
+    if (!video.paused || (this.unlocked && !this.stream)) return; // nothing to start
+    this.unlocked = true;
+    video.play().catch(() => { /* no picture in it yet: that's fine */ });
+  }
+
+  // status: 'off' | 'starting' | 'no-picture' | 'looking' | 'seeing' | 'error'
+  setStatus(status, message = '') {
+    if (status === this.status && message === this.statusMessage) return;
+    this.status = status;
+    this.statusMessage = message;
+    this.dispatchEvent(new CustomEvent('status', { detail: { status, message } }));
+  }
+
+  // Our own camera's picture, or null if it isn't coming (and says so).
+  #ownPicture(now) {
+    const v = this.video;
+    if (!this.stream || !v) return null;
+    if (v.readyState >= 2 && v.videoWidth && !v.paused) {
+      this.noPictureSince = 0;
+      return v;
+    }
+    if (!this.noPictureSince) this.noPictureSince = now;
+    if (now - this.noPictureSince > NO_PICTURE_MS && this.status !== 'no-picture') {
+      this.log(`face camera: no picture (ready ${v.readyState}, ${v.paused ? 'paused' : 'playing'})`);
+      this.setStatus('no-picture');
+      v.play().catch(() => {}); // one more try; a tap (unlock) does the rest
+    }
+    return null;
+  }
+
   async #tick() {
     if (this.busy) return;
-    const source = this.image || this.borrowed?.video || this.video;
+    const source = this.image || this.borrowed?.video || this.#ownPicture(Date.now());
     if (!source) return;
     // A front camera sees you the other way round, so the picture is
     // mirrored: if you're to the right of the screen, he looks right.
@@ -204,6 +268,7 @@ export class Gaze extends EventTarget {
       this.look = { x: 0, y: 0 };
     }
     this.present = seen;
+    this.setStatus(seen ? 'seeing' : 'looking');
     this.dispatchEvent(new CustomEvent('look', { detail: { ...this.look, present: seen } }));
   }
 }

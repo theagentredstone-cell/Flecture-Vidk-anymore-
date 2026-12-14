@@ -64,6 +64,13 @@ export class FletcherSession extends EventTarget {
     this.lastVisionSource = null;
     this.vision = video ? new Vision({ video, log }) : null;
     this.vision?.addEventListener('ended', () => this.#onVisionEnded());
+    // Both cameras take turns; iOS can drop the mic while a camera starts.
+    this.visionSwapping = false;
+    this.vision?.addEventListener('swapstart', () => { this.visionSwapping = true; });
+    this.vision?.addEventListener('swapend', () => {
+      this.visionSwapping = false;
+      this.#checkMicAfterCamera();
+    });
     // GitHub news while he's awake: tell him so he can pass it on.
     this.github?.addEventListener('update', () => {
       if (!this.brain?.connected) return; // kept as unread until he wakes up
@@ -243,16 +250,26 @@ export class FletcherSession extends EventTarget {
     } finally {
       this.visionStarting = false;
     }
-    if (!this.muted && this.mic && !this.mic.live) {
-      log('microphone dropped while the camera started; restarting it');
-      try { await this.mic.start(); } catch (e) { log(`microphone error: ${e.message}`); }
-    }
+    await this.#checkMicAfterCamera();
     this.#visionChanged();
   }
 
+  async #checkMicAfterCamera() {
+    if (!this.muted && this.mic && !this.mic.live && this.#isAwake()) {
+      log('microphone dropped while the camera started; restarting it');
+      try { await this.mic.start(); } catch (e) { log(`microphone error: ${e.message}`); }
+    }
+  }
+
   async flipCamera() {
-    if (this.vision?.source !== 'camera') return;
+    if (this.vision?.source !== 'camera' || this.vision.facing === 'both') return;
     await this.setVision('camera', { facing: this.vision.facing === 'user' ? 'environment' : 'user' });
+  }
+
+  // Both cameras on or off (back to the one camera they had before).
+  async toggleBothCameras() {
+    if (this.vision?.source !== 'camera') return;
+    await this.setVision('camera', { facing: this.vision.facing === 'both' ? this.vision.lastSingle : 'both' });
   }
 
   levels() {
@@ -288,7 +305,7 @@ export class FletcherSession extends EventTarget {
         if (!this.muted && this.#isAwake()) this.voices?.feed(e.detail.pcm, this.player?.talking);
       });
       this.mic.addEventListener('ended', () => {
-        if (this.visionStarting) return; // setVision restarts the mic
+        if (this.visionStarting || this.visionSwapping) return; // the mic is restarted after the camera
         if (this.#isAwake() && !this.muted) this.#setState('paused');
       });
     }
@@ -693,7 +710,9 @@ export class FletcherSession extends EventTarget {
   #sendVisionNote() {
     const v = this.vision;
     let note;
-    if (v.source === 'camera') {
+    if (v.source === 'camera' && v.facing === 'both') {
+      note = '(Camera on: both cameras. Each picture has two halves: the left half is the back camera (what they are looking at), the right half is the front camera (them). The phone switches between the two every few seconds, so each half is a few seconds old at most.)';
+    } else if (v.source === 'camera') {
       note = v.facing === 'user'
         ? '(Camera on: front camera, pointed at them.)'
         : '(Camera on: back camera, pointed at what they are looking at.)';

@@ -7,7 +7,7 @@
 // cloud sessions; screenshots land in dev/screenshots/)
 
 import { createRequire } from 'node:module';
-import { mkdirSync, mkdtempSync, cpSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, cpSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stampFolder } from './stamp-version.mjs';
@@ -678,6 +678,51 @@ try {
   check('...with the time, so he can tell a sunset from a sunrise', cV.texts.some((t) => /front camera.*It's \d{1,2}:\d\d [AP]M now/.test(t)));
   await waitFor(async () => (await st()) === 'listening');
   await shot(page, '06-camera');
+
+  // Both cameras: they take turns (iPhones can't run two at once), and each
+  // picture he gets has two halves.
+  await S(() => {
+    const v = window.__fletcher.session.vision;
+    v.bothTiming = { back: 700, front: 700 };
+    window.__lives = [];
+    v.addEventListener('live', (e) => window.__lives.push(e.detail.live));
+  });
+  const tB = cV.texts.length;
+  await page.click('#both-btn');
+  check('the Both button turns on both cameras', !!(await waitFor(() => S(() => window.__fletcher.session.vision.facing === 'both'))));
+  check('...and tells him how the two halves work', !!(await waitFor(() => cV.texts.slice(tB).some((t) => /^\(Camera on: both cameras\. Each picture has two halves: the left half is the back camera/.test(t)))));
+  check('...the cameras take turns, back and front', !!(await waitFor(() => S(() => window.__lives.includes('user') && window.__lives.includes('environment') && window.__fletcher.session.vision.stats.swaps >= 2), 8000)),
+    JSON.stringify(await S(() => ({ lives: window.__lives, stats: window.__fletcher.session.vision.stats }))));
+  check('...each keeps its last picture', await S(() => window.__fletcher.session.vision.sidePicture('user').width > 0 && window.__fletcher.session.vision.sidePicture('environment').width > 0));
+  const fB = cV.counts.video;
+  await waitFor(() => cV.counts.video >= fB + 2); // a picture sent after both cameras had one
+  // The fake camera is green: both halves of what he got should be too.
+  const halves = await S(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/jpeg;base64,${b64}`;
+    await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const green = (x) => { const [r, gr, b] = g.getImageData(x, Math.round(img.height * 0.6), 1, 1).data; return gr > 90 && gr > r + 40 && gr > b + 40; };
+    return { width: img.width, back: green(Math.round(img.width * 0.25)), front: green(Math.round(img.width * 0.75)) };
+  }, cV.lastVideo);
+  check('...and he gets one picture with both halves', halves.width === 768 && halves.back && halves.front, JSON.stringify(halves));
+  check('...the preview is split the same way', await S(() => {
+    const v = document.getElementById('viewer');
+    return v.classList.contains('both') && ['back', 'front'].includes(v.dataset.live)
+      && document.getElementById('viewer-back').width > 1 && document.getElementById('viewer-front').width > 1;
+  }));
+  check('...the flip button hides, and Both shows as on', (await page.isHidden('#flip-btn')) && (await page.getAttribute('#both-btn', 'aria-pressed')) === 'true');
+  check('...the mic stays on while they switch', (await S(() => window.__fletcher.session.mic.live)) && (await st()) !== 'paused');
+  await shot(page, '06b-both-cameras');
+  writeFileSync(new URL('./screenshots/06c-both-frame.jpg', import.meta.url), Buffer.from(cV.lastVideo, 'base64')); // what he got
+  await page.click('#both-btn');
+  check('tapping Both again goes back to the one camera they had', !!(await waitFor(() => S(() => window.__fletcher.session.vision.facing === 'user'))) && !(await S(() => document.getElementById('viewer').classList.contains('both'))));
+  const swapsAfter = await S(() => window.__fletcher.session.vision.stats.swaps);
+  await sleep(1600);
+  check('...and they stop taking turns', (await S(() => window.__fletcher.session.vision.stats.swaps)) === swapsAfter);
+  await waitFor(async () => (await st()) === 'listening');
 
   await page.click('#screen-btn');
   check('screen sharing replaces the camera', !!(await waitFor(() => S(() => window.__fletcher.session.vision.source === 'screen'))));
@@ -1658,6 +1703,7 @@ try {
   check('awake, he looks at you', !!(await waitFor(() => S(() => document.getElementById('emblem').classList.contains('gazing')))) && (await S(() => window.__fletcher.gaze.running)),
     JSON.stringify(await S(() => ({ running: window.__fletcher.gaze.running, present: window.__fletcher.gaze.present, look: window.__fletcher.gaze.look }))));
   check("...to the screen's right when you're on that side (the camera sees you mirrored)", !!(await waitFor(async () => (await gazeX()) > 0.3)), String(await gazeX()));
+  check('Settings says he sees you', (await page.textContent('#gaze-status')) === 'He sees you.');
   await S(() => window.__fletcher.gaze.useImage(window.__faceRight));
   check('...and follows you to the other side', !!(await waitFor(async () => (await gazeX()) < -0.3)), String(await gazeX()));
   await S(() => { window.__fletcher.gaze.timing = { gone: 300, worthSaying: 700, cooldown: 0 }; window.__fletcher.gaze.useImage(window.__blank); });
@@ -1677,17 +1723,38 @@ try {
     const v = document.querySelector('.gaze-video');
     return !!v && document.body.contains(v) && v.readyState >= 2 && !v.paused;
   }))));
+  check('...and Settings says it is looking (no face in the test camera)', !!(await waitFor(async () => (await page.textContent('#gaze-status')) === 'Looking for you...')));
+  // If the phone holds the video back (Low Power Mode), Settings says to tap,
+  // and any tap starts it.
+  await S(() => {
+    const v = document.querySelector('.gaze-video');
+    v.pause();
+    v.play = () => Promise.reject(new DOMException('needs a tap', 'NotAllowedError'));
+  });
+  check('if the phone holds the face camera back, Settings says to tap', !!(await waitFor(async () => /no picture is coming yet\. Tap the screen once/.test(await page.textContent('#gaze-status')))));
+  await S(() => { delete document.querySelector('.gaze-video').play; });
+  await page.dispatchEvent('#captions', 'pointerdown');
+  check('...and a tap starts it', !!(await waitFor(async () => (await page.textContent('#gaze-status')) === 'Looking for you...')) && (await S(() => !document.querySelector('.gaze-video').paused)));
   // iPhones run one camera at a time: his back camera or watch mode gets it,
   // and the face camera takes it back after.
   await page.click('#camera-btn');
   await waitFor(() => page.isVisible('#viewer'));
-  check('with his back camera on, the face camera steps aside', !!(await waitFor(() => S(() => !window.__fletcher.gaze.running && !document.querySelector('.gaze-video')))));
+  check('with his back camera on, the face camera steps aside', !!(await waitFor(() => S(() => !window.__fletcher.gaze.running && !window.__fletcher.gaze.stream && !document.querySelector('.gaze-video').srcObject)))
+    && (await page.textContent('#gaze-status')) === 'Resting while the back camera is on.');
+  await S(() => { window.__fletcher.session.vision.bothTiming = { back: 700, front: 700 }; });
+  await page.click('#both-btn');
+  check("with both cameras on, it uses the front camera's half", !!(await waitFor(() => S(() => window.__fletcher.gaze.running
+    && window.__fletcher.gaze.borrowed?.video === window.__fletcher.session.vision.sidePicture('user')))));
+  await page.click('#both-btn');
+  check('...and steps aside again with just the back camera', !!(await waitFor(() => S(() => window.__fletcher.session.vision.facing === 'environment' && !window.__fletcher.gaze.running))));
   r = await mock.callTool('watch_for', { what: 'the toast pops up' });
-  check('...and stays aside while watch mode has the camera', r?.response?.status === 'watching' && !(await S(() => window.__fletcher.gaze.running || !!document.querySelector('.gaze-video'))));
+  check('...and stays aside while watch mode has the camera', r?.response?.status === 'watching' && !(await S(() => window.__fletcher.gaze.running || !!window.__fletcher.gaze.stream))
+    && (await page.textContent('#gaze-status')) === 'Resting while watch mode uses the camera.');
   await page.click('#watch-stop');
-  check('...and comes back when watching stops', !!(await waitFor(() => S(() => window.__fletcher.gaze.running && !!document.querySelector('.gaze-video')))));
+  check('...and comes back when watching stops', !!(await waitFor(() => S(() => window.__fletcher.gaze.running && !!window.__fletcher.gaze.stream?.active))));
   await page.click('#wake-btn');
-  check('...and is gone (camera off) when he sleeps', !!(await waitFor(() => S(() => !document.querySelector('.gaze-video')))));
+  check('...and the camera is off when he sleeps', !!(await waitFor(() => S(() => !window.__fletcher.gaze.stream && !document.querySelector('.gaze-video').srcObject)))
+    && (await page.textContent('#gaze-status')) === "Starts when he's awake.");
   await page.click('#settings-btn');
   await page.uncheck('#opt-gaze');
   await page.click('#settings .sheet-head button');
