@@ -37,6 +37,11 @@ export function rankLiveModels(models) {
 }
 
 export async function discoverLiveModels(apiKey, { signal } = {}) {
+  return rankLiveModels(await listModels(apiKey, { signal }));
+}
+
+// Every model the key can use (GET /v1beta/models, all pages).
+export async function listModels(apiKey, { signal } = {}) {
   const found = [];
   let pageToken = '';
   for (let page = 0; page < 5; page++) {
@@ -56,7 +61,7 @@ export async function discoverLiveModels(apiKey, { signal } = {}) {
     pageToken = body.nextPageToken || '';
     if (!pageToken) break;
   }
-  return rankLiveModels(found);
+  return found;
 }
 
 // Order to try models in: the user's pick (if not "auto"), then the last model
@@ -65,4 +70,33 @@ export function candidateModels({ chosen, working, discovered }) {
   if (chosen && chosen !== 'auto') return [chosen];
   const list = [working, ...(discovered || []), ...FALLBACK_MODELS].filter(Boolean);
   return [...new Set(list)];
+}
+
+// ---------- text models (for summing up talks; see journal.js) ----------
+
+// Used only if Google's list can't be fetched or none of it works.
+export const FALLBACK_TEXT_MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+
+const TEXT_EXCLUDE = /tts|image|embed|live|audio|robotic|computer|gemma|aqa|learnlm|thinking|veo|imagen|vision|translat|music/i;
+
+// Flash models that write text, newest first. "Lite" ones come first: summing
+// up a talk is an easy job, and they have the most free uses per day.
+export function rankTextModels(models) {
+  const score = (id) => {
+    const m = id.match(/gemini-(\d+(?:\.\d+)?)/i);
+    let s = (m ? parseFloat(m[1]) : 0) * 100;
+    if (/latest/i.test(id)) s += 400; // aliases follow Google's newest model
+    if (/lite/i.test(id)) s += 30;
+    if (/preview|exp/i.test(id)) s -= 50;
+    return s;
+  };
+  return (models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map((m) => String(m.name || '').replace(/^models\//, ''))
+    .filter((id) => /flash/i.test(id) && !TEXT_EXCLUDE.test(id))
+    .sort((a, b) => score(b) - score(a));
+}
+
+export async function discoverTextModels(apiKey) {
+  return rankTextModels(await listModels(apiKey));
 }

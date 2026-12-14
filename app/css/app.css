@@ -164,13 +164,16 @@
 
 * { box-sizing: border-box; }
 
+/* --app-h is the real window height, measured in index.html. On iPhone, a
+   home-screen app can get 100dvh wrong by about the status bar's height,
+   which left a strip at the bottom (or pushed the buttons off it). */
 html, body { height: 100%; }
 
 body {
   margin: 0;
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  min-height: var(--app-h, 100dvh);
   background: var(--bg);
   color: var(--text);
   font: 16px/1.45 var(--font);
@@ -214,7 +217,10 @@ button { font: inherit; color: inherit; }
 
 .scenery {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-h, 100%); /* all the way down, even when the screen size is reported wrong */
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
@@ -424,9 +430,9 @@ body[data-state="reconnecting"] .status .dot { animation: pulse 0.8s ease-in-out
 
 .emblem-wrap {
   position: relative;
-  width: min(62vw, 250px, 34dvh);
+  width: min(62vw, 250px, calc(var(--app-h, 100dvh) * 0.34));
   aspect-ratio: 1;
-  margin-top: 3vh;
+  margin-top: calc(var(--app-h, 100vh) * 0.03);
 }
 
 /* A solid circle behind the fox, for themes where he'd blend in (Orange Crush). */
@@ -681,7 +687,7 @@ body[data-state="error"] .message { color: var(--danger-text); }
   position: relative;
   width: 100%;
   max-width: 440px;
-  height: 42dvh;
+  height: calc(var(--app-h, 100dvh) * 0.42);
   margin-top: 6px;
   border-radius: var(--r-lg);
   overflow: hidden;
@@ -1023,6 +1029,8 @@ body[data-captions="off"] .captions { visibility: hidden; }
 
 .satchel li span { flex: 1; }
 .satchel li.empty { color: var(--muted); border: 0; }
+.talks li span { white-space: pre-line; font-size: 14px; color: var(--muted); }
+.talks li strong { color: var(--text); font-weight: 600; }
 
 .satchel button {
   flex-shrink: 0;
@@ -1231,8 +1239,8 @@ body[data-captions="off"] .captions { visibility: hidden; }
 .sheet {
   width: 100%;
   max-width: 560px;
-  height: 100dvh;
-  max-height: 100dvh;
+  height: var(--app-h, 100dvh);
+  max-height: var(--app-h, 100dvh);
   margin: 0 auto;
   padding: 0;
   border: 0;

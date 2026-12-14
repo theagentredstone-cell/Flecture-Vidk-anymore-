@@ -286,6 +286,35 @@ await context.route('https://api.github.com/**', async (route) => {
   }
   return reply(404, { message: `fake GitHub has no ${p}` });
 });
+// A fake Google text model, for summing up talks (journal.js). Tests must
+// never reach the real Google.
+const google = { summaries: [], lists: 0 };
+await context.route('https://generativelanguage.googleapis.com/**', async (route) => {
+  const req = route.request();
+  const u = new URL(req.url());
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST' };
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+  const reply = (status, body) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) });
+  if (u.pathname === '/v1beta/models') {
+    google.lists++;
+    return reply(200, { models: [
+      { name: 'models/gemini-2.5-flash-native-audio-latest', supportedGenerationMethods: ['bidiGenerateContent'] },
+      { name: 'models/gemini-9-flash-preview-tts', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-9-flash-lite', supportedGenerationMethods: ['generateContent', 'countTokens'] },
+    ] });
+  }
+  const m = u.pathname.match(/^\/v1beta\/models\/([^/:]+):generateContent$/);
+  if (m && req.method() === 'POST') {
+    if (m[1] !== 'gemini-9-flash-lite') return reply(404, { error: { message: `models/${m[1]} is not found` } });
+    const prompt = req.postDataJSON().contents[0].parts[0].text;
+    google.summaries.push({ model: m[1], key: req.headers()['x-goog-api-key'], prompt });
+    const text = /treehouse/.test(prompt)
+      ? '* They are building a treehouse with their dad this weekend.\n* I offered to help draw **plans**.'
+      : '- Just a quick chat.';
+    return reply(200, { candidates: [{ content: { parts: [{ text }] } }] });
+  }
+  return reply(404, { error: { message: `fake Google has no ${u.pathname}` } });
+});
 // Test audio clips for voice ID, served to the page.
 await context.route('**/__fixtures/**', (route) => {
   const name = new URL(route.request().url()).pathname.replace('/__fixtures/', '');
@@ -298,7 +327,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => {
   if (m.type() !== 'error') return;
   // The fake GitHub answers 401/404 on purpose (wrong token, no workflows folder).
-  if (/^Failed to load resource: .*\((Unauthorized|Forbidden|Not Found)\)$/.test(m.text()) && m.location().url.startsWith('https://api.github.com/')) return;
+  if (/^Failed to load resource: .*\((Unauthorized|Forbidden|Not Found)\)$/.test(m.text()) && /^https:\/\/(api\.github\.com|generativelanguage\.googleapis\.com)\//.test(m.location().url)) return;
   errors.push(m.text());
 });
 const untagged = [];
@@ -317,6 +346,18 @@ try {
   check('first run shows the add-key card', await page.isVisible('#onboard'));
   check('settings show the version', (await page.textContent('#version')) === 'test123');
   check('asleep: Z\'s float over his head', (await opacity('.fx-zzz')) === '1');
+  // Home-screen apps on iPhone can get the screen height wrong in CSS, so the
+  // app sizes itself to the real window.
+  const appH = () => S(() => getComputedStyle(document.documentElement).getPropertyValue('--app-h').trim());
+  const fits = () => S(() => document.documentElement.scrollHeight <= innerHeight
+    && document.querySelector('.controls').getBoundingClientRect().bottom <= innerHeight + 0.5
+    && Math.abs(document.querySelector('.scenery').getBoundingClientRect().bottom - innerHeight) < 1);
+  check('the app is sized to the real window', (await appH()) === '844px', await appH());
+  check('...nothing hangs off the bottom, and the background reaches it', await fits());
+  await page.setViewportSize({ width: 390, height: 797 }); // a phone that reports a shorter screen
+  check('when the window size changes, the app follows', !!(await waitFor(async () => (await appH()) === '797px')) && (await fits()), await appH());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await waitFor(async () => (await appH()) === '844px');
   await shot(page, '01-first-run');
 
   // Add the key through the settings sheet.
@@ -928,6 +969,101 @@ try {
   check('without quiet mode, the mic and voice are on', (await S(() => window.__fletcher.session.mic.live)) && (await S(() => window.__fletcher.session.player.out.gain.value)) === 1);
   check('...and you can still type', await page.isVisible('#typebar'));
   await page.click('#wake-btn');
+
+  // ---------- recent talks: he remembers them after End ----------
+  const journalNow = () => S(() => JSON.parse(localStorage.getItem('fletcher.journal.v1') || '{"talks":[]}'));
+  const sysText = (c) => c.setup.systemInstruction.parts[0].text;
+  const awake = () => waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  await S(() => {
+    localStorage.removeItem('fletcher.journal.v1');
+    const s = JSON.parse(localStorage.getItem('fletcher.settings.v1'));
+    localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...s, textModel: '' }));
+  });
+  await page.reload();
+  await sleep(300);
+  const sums0 = google.summaries.length;
+  const lists0 = google.lists;
+  mock.config.replyEveryChunks = 1e9; // no automatic "testing one two" in this part
+  await page.click('#wake-btn');
+  await awake();
+  const cJ = mock.latest();
+  check('with no talks yet, there are no recent talks to remember', !/Recent talks/.test(sysText(cJ)));
+  await waitFor(() => cJ.texts.length === 1 && !cJ.speaking);
+  mock.userSaid('I am building a treehouse this weekend with my dad');
+  await sleep(100);
+  mock.speakText('Ooh, a treehouse! Want help drawing plans?');
+  await waitFor(() => !cJ.speaking);
+  await waitFor(async () => (await st()) === 'listening');
+  await page.fill('#type-input', 'Yes please, with a rope ladder');
+  await page.press('#type-input', 'Enter');
+  await waitFor(() => cJ.texts.includes('Yes please, with a rope ladder') && !cJ.speaking);
+  await sleep(200);
+  await page.click('#wake-btn'); // End
+  let jr = await journalNow();
+  check('ending a talk files it in his journal', jr.talks.length === 1 && !jr.current, JSON.stringify(jr).slice(0, 300));
+  check('...with what you said, what he said, and what you typed',
+    JSON.stringify(jr.talks[0].lines.map((l) => [l.who, l.text])) === JSON.stringify([['fletcher', 'Hey! Fletcher here.'], ['user', 'I am building a treehouse this weekend with my dad'], ['fletcher', 'Ooh, a treehouse! Want help drawing plans?'], ['user', 'Yes please, with a rope ladder'], ['fletcher', 'Hey! Fletcher here.']]),
+    JSON.stringify(jr.talks[0].lines));
+  check('Google sums it up, with your key', !!(await waitFor(() => google.summaries.length === sums0 + 1)) && google.summaries[sums0].key === 'test-key-123'
+    && /Them: I am building a treehouse/.test(google.summaries[sums0].prompt) && /Fletcher: Ooh, a treehouse!/.test(google.summaries[sums0].prompt));
+  check('...picking a text model from Google\'s list', google.summaries[sums0].model === 'gemini-9-flash-lite' && (await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).textModel)) === 'gemini-9-flash-lite');
+  check('...and the summary is saved, tidied up', !!(await waitFor(async () => (await journalNow()).talks[0]?.summary === '- They are building a treehouse with their dad this weekend.\n- I offered to help draw plans.')),
+    (await journalNow()).talks[0]?.summary);
+  await page.click('#wake-btn');
+  await awake();
+  const cJ2 = mock.latest();
+  check('waking again, he remembers the last talk', /\nRecent talks\n/.test(sysText(cJ2)) && /Just now:\n    - They are building a treehouse with their dad this weekend\./.test(sysText(cJ2)));
+  check('...and how it ended, word for word', /How your last talk ended \(just now\), word for word:\n(  .*\n)*  Them: I am building a treehouse.*\n  You: Ooh, a treehouse! Want help drawing plans\?\n  Them: Yes please, with a rope ladder/.test(sysText(cJ2)));
+  check("...as background he shouldn't bring up out of the blue", /Don't recap it, list it, or bring it up out of the blue/.test(sysText(cJ2)));
+  check('he says welcome back instead of a fresh hello', !!(await waitFor(() => cJ2.texts.some((t) => /woke up again/.test(t)))), JSON.stringify(cJ2.texts));
+  await waitFor(() => !cJ2.speaking);
+  await page.click('#wake-btn');
+  check("a talk where only he spoke isn't filed", (await journalNow()).talks.length === 1);
+  check("Google's model list is only asked once", google.lists === lists0 + 1, `${google.lists - lists0}`);
+
+  // If the connection drops and can't pick up the conversation, the new one
+  // gets the talk so far.
+  check('a fresh reconnect brings the talk so far', await S(async () => {
+    const j = await import('/js/journal.js?v=test123');
+    j.heard('user', 'remember the blue paint');
+    const got = j.recall({ withCurrent: true })?.current;
+    j.finish('');
+    return got?.[0]?.text === 'remember the blue paint';
+  }));
+
+  // Recent talks in Settings.
+  await page.click('#settings-btn');
+  check('Settings lists recent talks', (await page.locator('#talk-list li').count()) === 1
+    && /Just now\s*\u2022 They are building a treehouse/.test(await page.textContent('#talk-list li')), await page.textContent('#talk-list li'));
+  await page.click('#talk-list li button');
+  check('...and the \u00d7 forgets one', (await journalNow()).talks.length === 0 && /Nothing yet/.test(await page.textContent('#talk-list')));
+  await page.uncheck('#opt-talks');
+  await page.click('#settings .sheet-head button');
+  await page.click('#wake-btn');
+  await awake();
+  const cJ3 = mock.latest();
+  mock.userSaid('this one should not be remembered at all, it is a secret');
+  await sleep(100);
+  mock.speakText('My lips are sealed, satchel closed.');
+  await waitFor(() => !cJ3.speaking);
+  await page.click('#wake-btn');
+  check('with the switch off, talks are not kept', (await journalNow()).talks.length === 0 && !(await journalNow()).current);
+  await page.click('#wake-btn');
+  await awake();
+  check('...and he gets no recent talks', !/Recent talks/.test(sysText(mock.latest())));
+  await page.click('#wake-btn');
+  await page.click('#settings-btn');
+  await page.check('#opt-talks');
+  await page.click('#settings .sheet-head button');
+
+  // A talk left open when the app was closed is filed on the next start.
+  await S(() => localStorage.setItem('fletcher.journal.v1', JSON.stringify({ current: { start: Date.now() - 600000, end: Date.now() - 300000,
+    lines: [{ who: 'user', text: 'Can you help me plan the treehouse roof?' }, { who: 'fletcher', text: 'Sure, a slanted roof keeps the rain off.' }] }, talks: [] })));
+  await page.reload();
+  check('a talk left open when the app closed is filed on the next start', !!(await waitFor(async () => (await journalNow()).talks[0]?.summary)) && !(await journalNow()).current);
+  await S(() => localStorage.removeItem('fletcher.journal.v1'));
+  await page.reload();
+  mock.config.replyEveryChunks = 40;
 
   // ---------- Look: themes and styles ----------
   const rootVar = (n) => S((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), n);

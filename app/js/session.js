@@ -17,7 +17,8 @@ import { candidateModels, discoverLiveModels } from './brain/models.js';
 import { Mic } from './audio/mic.js';
 import { Player } from './audio/player.js';
 import { Vision } from './vision.js';
-import { buildSystemInstruction, CAPABILITIES, WAKE_GREETING } from './persona.js';
+import { buildSystemInstruction, CAPABILITIES, WAKE_GREETING, WAKE_AGAIN_GREETING } from './persona.js';
+import * as journal from './journal.js';
 import { loadSettings, updateSettings } from './settings.js';
 import { buildTools, runTool } from './tools.js';
 import { loadNotes } from './satchel.js';
@@ -113,6 +114,7 @@ export class FletcherSession extends EventTarget {
     const t = String(text || '').trim();
     if (!t || !this.brain?.connected) return false;
     this.brain.sendText(t);
+    journal.typed(t);
     log('typed a message');
     return true;
   }
@@ -134,6 +136,7 @@ export class FletcherSession extends EventTarget {
 
   sleep() {
     this.#teardown();
+    journal.finish(loadSettings().apiKey); // files this talk so he remembers it next time
     this.#setState('asleep');
     log('Fletcher went to sleep');
   }
@@ -259,7 +262,16 @@ export class FletcherSession extends EventTarget {
       systemInstruction: buildSystemInstruction(
         capabilities,
         { screenShare: Vision.screenShareSupported() },
-        { now: new Date(), notes: loadNotes(), group, quiet: this.quiet, voices: (this.voices?.profiles() || []).map((p) => ({ name: p.name, owner: p.owner })) },
+        {
+          now: new Date(),
+          notes: loadNotes(),
+          group,
+          quiet: this.quiet,
+          voices: (this.voices?.profiles() || []).map((p) => ({ name: p.name, owner: p.owner })),
+          // Recent talks. If this connection can't pick up the conversation
+          // (no resumption handle), the talk so far comes along too.
+          memory: journal.recall({ withCurrent: !this.handle }),
+        },
       ),
       tools: buildTools({ search: capabilities.webSearch, github: true, voices: true }),
       proactive,
@@ -365,7 +377,7 @@ export class FletcherSession extends EventTarget {
       if (greet && news.length) {
         brain.sendText(`(Fletcher just woke up. Say hi in one short sentence, then briefly pass on this news from while they were away: ${news.join(' ')})`);
       } else if (greet) {
-        brain.sendText(WAKE_GREETING);
+        brain.sendText(journal.minutesSinceLastTalk() < 30 ? WAKE_AGAIN_GREETING : WAKE_GREETING);
       } else if (news.length) {
         brain.sendText(`(GitHub update: ${news.join(' ')})`);
       }
@@ -383,10 +395,17 @@ export class FletcherSession extends EventTarget {
     brain.addEventListener('audio', (e) => this.player.enqueue(e.detail.pcm, e.detail.rate));
     brain.addEventListener('interrupted', () => {
       this.player.flush();
+      journal.turnEnded();
       this.#emit('turnend', { interrupted: true });
     });
-    brain.addEventListener('transcript', (e) => this.#emit('transcript', e.detail));
-    brain.addEventListener('turncomplete', () => this.#emit('turnend', { interrupted: false }));
+    brain.addEventListener('transcript', (e) => {
+      journal.heard(e.detail.who, e.detail.text);
+      this.#emit('transcript', e.detail);
+    });
+    brain.addEventListener('turncomplete', () => {
+      journal.turnEnded();
+      this.#emit('turnend', { interrupted: false });
+    });
     brain.addEventListener('resumehandle', (e) => { this.handle = e.detail.handle; });
     brain.addEventListener('goaway', (e) => this.#onGoAway(e.detail.timeLeft));
     brain.addEventListener('closed', (e) => {
@@ -522,6 +541,7 @@ export class FletcherSession extends EventTarget {
   #fail(message) {
     log(`error: ${message}`);
     this.#teardown();
+    journal.finish(loadSettings().apiKey);
     this.#setState('error', message);
   }
 

@@ -31,6 +31,8 @@ const NOT_YET = {
 // asked for, but this voice model always answers).
 // context.voices: [{ name, owner }] people he can recognize by voice.
 // context.quiet: they're typing and reading his replies as captions.
+// context.memory: his journal of recent talks, from journal.recall():
+// { talks: [{ when, summary }], last: { ago, lines }, current: lines }.
 export function buildSystemInstruction(capabilities = CAPABILITIES, device = { screenShare: false }, context = {}) {
   const missing = Object.entries(NOT_YET)
     .filter(([key]) => !capabilities[key])
@@ -67,13 +69,15 @@ Seeing
     ? `
 
 Your satchel (memory)
-- Your satchel holds notes from earlier conversations. Use them naturally; don't recite them.
+- Your satchel holds notes from earlier conversations. Use them naturally; don't recite them, and don't bring one up just because it's there. Mention a note only when it fits what you're talking about.
 - Use the remember tool when they ask you to remember something, or share something lasting that will help later (their name, likes, important dates, ongoing projects). Don't save small talk, and don't save private or sensitive details (passwords, addresses, health, other people's secrets) unless they clearly ask you to.
 - Use the forget tool when they ask you to forget something, or a note is out of date.
 - When you save or remove a note, say so in a few words ("Got it, it's in the satchel.").
 - In your satchel right now:
 ${notes.length ? notes.map((n) => `  - ${n.text}`).join('\n') : '  - Nothing yet.'}`
     : '';
+
+  const memory = context.memory ? describeMemory(context.memory) : '';
 
   const searching = capabilities.webSearch
     ? `
@@ -173,7 +177,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${face}${timers}${seeing}${searching}${satchel}${errands}${upgrades}${voices}${quiet}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${face}${timers}${seeing}${searching}${satchel}${memory}${errands}${upgrades}${voices}${quiet}
 
 Other people
 ${otherPeople}
@@ -185,6 +189,26 @@ Staying in character
 // Sent as text right after he wakes up so he says hello first.
 export const WAKE_GREETING =
   '(Fletcher just woke up because his person tapped the wake button. Say hi in one short, upbeat sentence.)';
+
+// Sent instead when he wakes up again soon after the last talk.
+export const WAKE_AGAIN_GREETING =
+  "(Fletcher just woke up again, a few minutes after your last talk. Say a quick welcome back in one short sentence. Don't recap the last talk.)";
+
+function describeMemory({ talks = [], last = null, current = null }) {
+  const said = (lines) => lines.map((l) => `  ${l.who === 'user' ? 'Them' : 'You'}: ${l.text}`).join('\n');
+  let text = `
+
+Recent talks
+- This is your memory of your last few talks with them, so you don't come back acting like you forgot everything. It's background, not a script.
+- Don't recap it, list it, or bring it up out of the blue. Use it when it fits: when they pick up where you left off, mention something from before, or when it clearly helps. If they ask what you talked about, tell them.
+- It came from speech recognition, so a word here and there may be wrong. If something seems off, ask instead of insisting.`;
+  if (talks.length) {
+    text += `\n- Earlier talks, oldest first:\n${talks.map((t) => `  ${t.when[0].toUpperCase()}${t.when.slice(1)}:\n${t.summary.split('\n').map((l) => `    ${l}`).join('\n')}`).join('\n')}`;
+  }
+  if (last) text += `\n- How your last talk ended (${last.ago}), word for word:\n${said(last.lines)}`;
+  if (current) text += `\n- This same conversation so far, word for word (the connection dropped and came back, so just carry on):\n${said(current)}`;
+  return text;
+}
 
 function describeNow(date) {
   const day = date.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });

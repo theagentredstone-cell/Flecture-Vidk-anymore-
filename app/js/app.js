@@ -5,6 +5,7 @@ import { FletcherSession } from './session.js';
 import { Vision } from './vision.js';
 import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './settings.js';
 import { discoverLiveModels } from './brain/models.js';
+import { catchUp as journalCatchUp, listTalks, forgetTalk, forgetAllTalks, onJournalChange, describeWhen } from './journal.js';
 import { log, logText, onLog } from './log.js';
 import { VERSION } from './version.js';
 import { loadNotes, removeNote, clearNotes, onSatchelChange } from './satchel.js';
@@ -671,6 +672,51 @@ function renderSatchel() {
 
 onSatchelChange(() => { if (dialog.open) renderSatchel(); });
 
+// ---------- recent talks (journal.js) ----------
+
+function renderTalks() {
+  const list = $('talk-list');
+  const talks = listTalks();
+  list.innerHTML = '';
+  $('talks-count').textContent = talks.length ? `(${talks.length})` : '';
+  $('talks-clear').hidden = !talks.length;
+  if (!talks.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = loadSettings().rememberTalks ? 'Nothing yet. Talk to Fletcher, then tap End.' : 'Off.';
+    list.append(li);
+    return;
+  }
+  for (const t of talks) {
+    const li = document.createElement('li');
+    const text = document.createElement('span');
+    const when = document.createElement('strong');
+    const ago = describeWhen(t.end);
+    when.textContent = ago[0].toUpperCase() + ago.slice(1);
+    let gist = t.summary;
+    if (!gist) gist = t.tries >= 3 ? "Couldn't sum this one up, so he only has the last few lines." : 'Summing it up...';
+    text.append(when, document.createElement('br'), gist.replace(/^- /gm, '\u2022 '));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.textContent = '\u00d7';
+    del.setAttribute('aria-label', `Forget the talk from ${when.textContent}`);
+    del.addEventListener('click', () => forgetTalk(t.id));
+    li.append(text, del);
+    list.append(li);
+  }
+}
+
+onJournalChange(() => { if (dialog.open) renderTalks(); });
+
+$('opt-talks').addEventListener('change', (e) => {
+  updateSettings({ rememberTalks: e.target.checked });
+  renderTalks();
+});
+
+$('talks-clear').addEventListener('click', () => {
+  if (confirm('Forget all your recent talks? Fletcher will start fresh next time.')) forgetAllTalks();
+});
+
 $('satchel-clear').addEventListener('click', () => {
   if (confirm('Take everything out of Fletcher\'s satchel? He will forget all of it.')) clearNotes();
 });
@@ -894,6 +940,8 @@ function openSettings() {
   fillModels(s);
   $('log').textContent = logText();
   renderSatchel();
+  $('opt-talks').checked = s.rememberTalks !== false;
+  renderTalks();
   renderVoices();
   renderLook();
   $('gh-token').value = s.githubToken;
@@ -985,6 +1033,7 @@ onLog((line) => {
   if (OLD_BACKGROUNDS[s.background]) updateSettings({ background: OLD_BACKGROUNDS[s.background] });
 }
 applyLook(currentLook());
+journalCatchUp(loadSettings().apiKey); // files a talk left open when the app closed, sums up any that missed it
 renderTimers();
 setInterval(renderTimers, 1000);
 timers.start();

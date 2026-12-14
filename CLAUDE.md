@@ -85,6 +85,19 @@ has the user-facing overview and the step-by-step roadmap.
   (`avatar.fromWords`), and picks faces with the `express` tool (keep its
   list in sync: `EXPRESSIONS` in avatar.js, the tool enum in tools.js, the
   check in session.js, and the `.mood-*` CSS).
+- Recent talks (`journal.js`): session.js feeds it the transcripts (and
+  typed messages); `sleep()`/`#fail()` file the talk and a Gemini text model
+  (`generateContent`, picked by `rankTextModels`, remembered in
+  `settings.textModel`) sums it up in the background. `recall()` goes into
+  the system instruction: summaries plus the end of the last talk word for
+  word, and the talk so far when a reconnect can't resume. It's background:
+  the persona tells him not to recap it or bring it up out of the blue. Talks
+  left open when the app closed are filed on the next start (`catchUp`).
+  Tests fake Google with `context.route('https://generativelanguage.googleapis.com/**')`.
+- Screen size: an inline script in `index.html` sets `--app-h` to
+  `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
+  the scenery from it instead of `dvh`. iPhone home-screen apps can get
+  `dvh` wrong by about the status bar, which left a strip at the bottom.
 - Typing: `session.say(text)` sends typed messages as `realtimeInput.text`.
   Quiet mode wakes with the mic off (no permission prompt) and the player's
   volume at 0. The player measures his voice *before* the volume, so his
