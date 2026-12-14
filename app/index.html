@@ -22,6 +22,7 @@
       d.dataset.corners = s.corners || 'round';
       d.dataset.font = s.font || 'system';
       d.dataset.bg = s.background || 'glow';
+      d.dataset.brows = s.brows || 'on';
     } catch (e) { /* first visit or private mode */ }
   </script>
 </head>
@@ -83,49 +84,59 @@
               <rect x="69" y="187" width="10" height="7" rx="2" fill="#e2b04a"/>
             </g>
           </g>
-          <g transform="translate(20,13) scale(0.8)">
+          <g transform="translate(18,10) scale(0.82)">
             <g class="fx-head">
               <g class="fx-ear fx-ear-l">
-                <path d="M46,88 L56,22 L98,58 Z" fill="#f28c38"/>
-                <path d="M58,76 L62,40 L86,60 Z" fill="#5a2e1a"/>
+                <path d="M40,90 L50,8 L96,52 Z" fill="#f28c38"/>
+                <path d="M53,78 L56,27 L84,54 Z" fill="#5a2e1a"/>
               </g>
               <g class="fx-ear fx-ear-r">
-                <path d="M154,88 L144,22 L102,58 Z" fill="#f28c38"/>
-                <path d="M142,76 L138,40 L114,60 Z" fill="#5a2e1a"/>
+                <path d="M160,90 L150,8 L104,52 Z" fill="#f28c38"/>
+                <path d="M147,78 L144,27 L116,54 Z" fill="#5a2e1a"/>
               </g>
-              <path d="M34,106 C38,82 60,58 100,56 C140,58 162,82 166,106 C152,122 126,140 100,166 C74,140 48,122 34,106 Z" fill="#f28c38"/>
-              <path d="M34,106 C58,106 78,112 89,128 C95,121 105,121 111,128 C122,112 142,106 166,106 C152,122 126,140 100,166 C74,140 48,122 34,106 Z" fill="#f6e7d0"/>
-              <path class="fx-brow fx-brow-l" d="M63,84 Q75,77 87,82" fill="none" stroke="#5a2e1a" stroke-width="4.5" stroke-linecap="round"/>
-              <path class="fx-brow fx-brow-r" d="M137,84 Q125,77 113,82" fill="none" stroke="#5a2e1a" stroke-width="4.5" stroke-linecap="round"/>
+              <!-- a teen fox: longer snout than a cub, a messy tuft on top -->
+              <path d="M32,104 C34,78 60,54 100,53 C140,54 166,78 168,104 C162,124 134,146 100,163 C66,146 38,124 32,104 Z" fill="#f28c38"/>
+              <path d="M82,58 C86,44 96,40 102,30 C103,40 108,42 113,36 C113,46 118,52 120,58 Z" fill="#e06a1e"/>
+              <path d="M32,104 C54,104 76,110 89,125 C95,119 105,119 111,125 C124,110 146,104 168,104 C162,124 134,146 100,163 C66,146 38,124 32,104 Z" fill="#f6e7d0"/>
+              <ellipse class="fx-blush" cx="56" cy="119" rx="8" ry="4.5" fill="#ff8f80"/>
+              <ellipse class="fx-blush" cx="144" cy="119" rx="8" ry="4.5" fill="#ff8f80"/>
+              <path class="fx-brow fx-brow-l" d="M61,83 Q73,75 87,80" fill="none" stroke="#5a2e1a" stroke-width="4.4" stroke-linecap="round"/>
+              <path class="fx-brow fx-brow-r" d="M139,83 Q127,75 113,80" fill="none" stroke="#5a2e1a" stroke-width="4.4" stroke-linecap="round"/>
               <g class="fx-eyes">
-                <ellipse cx="76" cy="98" rx="6.5" ry="8" fill="#1d1410"/>
-                <ellipse cx="124" cy="98" rx="6.5" ry="8" fill="#1d1410"/>
-                <circle cx="78.5" cy="95" r="2.2" fill="#fff"/>
-                <circle cx="126.5" cy="95" r="2.2" fill="#fff"/>
+                <ellipse cx="75" cy="98" rx="7.6" ry="9" fill="#1d1410"/>
+                <ellipse cx="125" cy="98" rx="7.6" ry="9" fill="#1d1410"/>
+                <circle cx="78" cy="94" r="2.8" fill="#fff"/>
+                <circle cx="128" cy="94" r="2.8" fill="#fff"/>
+                <circle cx="72" cy="101.5" r="1.1" fill="#fff" opacity="0.7"/>
+                <circle cx="122" cy="101.5" r="1.1" fill="#fff" opacity="0.7"/>
               </g>
               <g class="fx-eyes-happy">
-                <path d="M68,101 Q76,90 84,101" fill="none" stroke="#1d1410" stroke-width="4.5" stroke-linecap="round"/>
-                <path d="M116,101 Q124,90 132,101" fill="none" stroke="#1d1410" stroke-width="4.5" stroke-linecap="round"/>
+                <path d="M66,101 Q75,89 84,101" fill="none" stroke="#1d1410" stroke-width="4.6" stroke-linecap="round"/>
+                <path d="M116,101 Q125,89 134,101" fill="none" stroke="#1d1410" stroke-width="4.6" stroke-linecap="round"/>
               </g>
-              <path d="M91,137 Q100,132 109,137 Q105,147 100,148 Q95,147 91,137 Z" fill="#1d1410"/>
-              <path class="fx-mouth-closed" d="M92,153 Q96,157 100,153 Q104,157 108,153" fill="none" stroke="#1d1410" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M92,131 Q100,126 108,131 Q104,139 100,140 Q96,139 92,131 Z" fill="#1d1410"/>
+              <ellipse cx="97.8" cy="130" rx="2" ry="1" fill="#fff" opacity="0.5"/>
+              <!-- mouth: a sideways smirk, or open (its height and width follow his voice) -->
+              <path d="M100,139.5 L100,144.5" stroke="#1d1410" stroke-width="2.2" stroke-linecap="round"/>
+              <path class="fx-mouth-closed" d="M90,145 Q95,149 100,144.5 Q106,149.5 113,142.5" fill="none" stroke="#1d1410" stroke-width="2.4" stroke-linecap="round"/>
               <g class="fx-mouth-open">
-                <ellipse cx="100" cy="158" rx="9" ry="9" fill="#3b1512"/>
-                <ellipse cx="100" cy="163" rx="6" ry="3.5" fill="#e0707a"/>
+                <path d="M89,145 Q100,149 111,145 Q111,157 100,159 Q89,157 89,145 Z" fill="#3b1512"/>
+                <path d="M93,153 Q100,149 107,153 Q105,159 100,159 Q95,159 93,153 Z" fill="#e0707a"/>
+                <path d="M91.5,146.3 Q100,149.3 108.5,146.3" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>
               </g>
             </g>
           </g>
-          <!-- thinking dots, and Z's when he's asleep -->
-          <g class="fx-think">
-            <circle cx="56" cy="62" r="4" fill="#9fb0bf"/>
-            <circle cx="44" cy="49" r="6" fill="#9fb0bf"/>
-            <circle cx="52" cy="32" r="8.5" fill="#9fb0bf"/>
-          </g>
-          <g class="fx-zzz" fill="#9fb0bf" font-family="-apple-system, system-ui, sans-serif" font-weight="800">
-            <text class="fx-z fx-z1" x="146" y="64" font-size="14">z</text>
-            <text class="fx-z fx-z2" x="158" y="48" font-size="19">z</text>
-            <text class="fx-z fx-z3" x="171" y="30" font-size="24">z</text>
-          </g>
+        </g>
+        <!-- thinking dots, and Z's when he's asleep (outside the circle, so they never get cut off) -->
+        <g class="fx-think">
+          <circle cx="34" cy="66" r="4" fill="#9fb0bf"/>
+          <circle cx="24" cy="52" r="6" fill="#9fb0bf"/>
+          <circle cx="31" cy="33" r="8.5" fill="#9fb0bf"/>
+        </g>
+        <g class="fx-zzz" fill="#9fb0bf" font-family="-apple-system, system-ui, sans-serif" font-weight="800">
+          <text class="fx-z fx-z1" x="166" y="54" font-size="13">z</text>
+          <text class="fx-z fx-z2" x="176" y="38" font-size="16">z</text>
+          <text class="fx-z fx-z3" x="185" y="22" font-size="20">z</text>
         </g>
       </svg>
     </div>
@@ -221,6 +232,7 @@
         <div class="style-row"><span>Corners</span><div class="seg" id="look-corners" role="radiogroup" aria-label="Corners"></div></div>
         <div class="style-row"><span>Font</span><div class="seg" id="look-font" role="radiogroup" aria-label="Font"></div></div>
         <div class="style-row"><span>Background</span><div class="seg" id="look-background" role="radiogroup" aria-label="Background"></div></div>
+        <div class="style-row"><span>Eyebrows</span><div class="seg" id="look-brows" role="radiogroup" aria-label="Eyebrows"></div></div>
         <div class="row look-actions">
           <button type="button" class="btn" id="look-surprise">Surprise me</button>
           <button type="button" class="btn" id="look-reset">Back to normal</button>

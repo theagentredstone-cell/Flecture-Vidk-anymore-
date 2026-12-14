@@ -69,7 +69,8 @@ Tips:
 - **Look** (Settings, top): pick a color theme (Night Courier, Fox Fire,
   Orange Crush, Sunset Run, Autumn Day, Forest Path, Neon Arcade), then mix
   in corners (round, soft, sharp), a font (normal, bubbly, typewriter,
-  storybook) and a background (glow, plain, map grid, stars). It changes
+  storybook), a background (glow, plain, map grid, stars), and whether
+  Fletcher has eyebrows. It changes
   right away. **Surprise me** picks a random combo, and **Back to normal**
   undoes it all.
 - **Quiet mode** (Settings): for when you can't talk out loud. He wakes up
