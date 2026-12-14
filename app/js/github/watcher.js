@@ -175,6 +175,7 @@ export class GitHubWatcher extends EventTarget {
         description: r.description || '',
         pushed_at: r.pushed_at,
         active: Date.parse(r.pushed_at) > cutoff,
+        private: !!r.private,
         claudeReady,
       };
     }));

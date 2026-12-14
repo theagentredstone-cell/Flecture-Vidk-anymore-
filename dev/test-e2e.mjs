@@ -267,7 +267,9 @@ const gh = {
     { full_name: 'fox-owner/fletcher', name: 'fletcher', description: 'Fletcher', pushed_at: iso(now0), archived: false },
     { full_name: 'fox-owner/my-site', name: 'my-site', description: 'My website', pushed_at: iso(now0 - 86400000), archived: false },
     { full_name: 'fox-owner/old-thing', name: 'old-thing', description: '', pushed_at: iso(now0 - 90 * 86400000), archived: false },
+    { full_name: 'fox-owner/fletcher-backup', name: 'fletcher-backup', description: '', pushed_at: iso(now0 - 3 * 86400000), archived: false, private: true },
   ],
+  files: {}, // 'owner/repo:path' -> { text, sha } (backups)
   workflows: { 'fox-owner/fletcher': ['pages.yml', 'claude.yml'], 'fox-owner/old-thing': [] },
   pulls: { 'fox-owner/fletcher': [{ number: 5, title: 'Step 3: Fletcher can search and remember', user: { login: 'claude' }, html_url: 'https://github.com/fox-owner/fletcher/pull/5', updated_at: iso(now0), draft: false,
     body: '## Summary\n- **Search:** Google Search with [sources](https://x).\n- **Satchel:** notes on the phone.' }] },
@@ -295,9 +297,28 @@ await context.route('https://api.github.com/**', async (route) => {
     const files = gh.workflows[m[1]];
     return files ? reply(200, files.map((name) => ({ name }))) : reply(404, { message: 'Not Found' });
   }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)$/)) && req.method() === 'GET') {
+    const repo = gh.repos.find((r) => r.full_name === m[1]);
+    return repo ? reply(200, { full_name: repo.full_name, private: !!repo.private }) : reply(404, { message: 'Not Found' });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents(?:\/(talks))?$/)) && req.method() === 'GET') {
+    const dir = m[2] ? `${m[2]}/` : '';
+    const list = Object.entries(gh.files).filter(([k]) => k.startsWith(`${m[1]}:${dir}`) && !k.slice(m[1].length + 1 + dir.length).includes('/'))
+      .map(([k, f]) => ({ path: k.slice(m[1].length + 1), sha: f.sha, type: 'file' }));
+    const anyBelow = Object.keys(gh.files).some((k) => k.startsWith(`${m[1]}:talks/`));
+    if (!dir && anyBelow) list.push({ path: 'talks', type: 'dir', sha: 'dir' });
+    return list.length ? reply(200, list) : reply(404, { message: dir ? 'Not Found' : 'This repository is empty.' });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/)) && req.method() === 'GET' && gh.files[`${m[1]}:${m[2]}`]) {
+    // Backups are read back "raw" (the file itself, not wrapped in JSON).
+    return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: gh.files[`${m[1]}:${m[2]}`].text });
+  }
   if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/)) && req.method() === 'PUT') {
     if (m[1] === 'fox-owner/old-thing') return reply(403, { message: 'Resource not accessible by personal access token' });
     const body = req.postDataJSON();
+    const key = `${m[1]}:${m[2]}`;
+    if (gh.files[key] && body.sha !== gh.files[key].sha) return reply(409, { message: 'sha does not match' });
+    gh.files[key] = { text: Buffer.from(body.content, 'base64').toString('utf8'), sha: `sha${Object.keys(gh.files).length}-${Date.now()}` };
     gh.puts.push({ repo: m[1], path: m[2], ...body });
     gh.workflows[m[1]] = [...(gh.workflows[m[1]] || []), m[2].split('/').pop()];
     return reply(201, { content: { path: m[2] } });
@@ -717,7 +738,7 @@ try {
   check('a wrong GitHub token shows a clear message', !!(await waitFor(async () => /GitHub rejected the token/.test(await page.textContent('#gh-status')))));
   await page.fill('#gh-token', 'gh-test-token');
   await page.click('#gh-connect');
-  check('connects to GitHub', !!(await waitFor(async () => (await page.textContent('#gh-status')) === 'Connected as fox-owner. Fletcher can see 3 projects.')), await page.textContent('#gh-status'));
+  check('connects to GitHub', !!(await waitFor(async () => (await page.textContent('#gh-status')) === 'Connected as fox-owner. Fletcher can see 4 projects.')), await page.textContent('#gh-status'));
   check('shows which projects are ready for Claude', (await page.textContent('#gh-repos li:has-text("fletcher") .ready')) === 'Claude ready'
     && (await page.isVisible('#gh-repos li:has-text("my-site") button')));
   await page.click('#gh-repos li:has-text("my-site") button');
@@ -1336,6 +1357,68 @@ try {
   await page.click('#talks-clear');
   check('"Forget all talks" empties the archive too', !!(await waitFor(async () => (await archived()).length === 0)));
   await page.click('#settings .sheet-head button');
+
+  // ---------- backups ----------
+  await S(async () => {
+    const a = await import('/js/archive.js?v=test123');
+    await a.saveTalk({ id: 'bk1', start: Date.now() - 3600e3, end: Date.now() - 3000e3, summary: '- They told me about the treehouse ladder.', lines: [{ who: 'user', text: 'The ladder is done' }, { who: 'fletcher', text: 'Nice work!' }] });
+    localStorage.setItem('fletcher.satchel.v1', JSON.stringify([{ id: 'n1', text: 'Their dog is named Biscuit.', at: Date.now() }]));
+  });
+  await page.click('#settings-btn');
+  check('Settings has Backup, offering only private repos', !!(await waitFor(async () => (await page.$$eval('#backup-repo option', (o) => o.map((x) => x.value))).join() === ',fox-owner/fletcher-backup')),
+    (await page.$$eval('#backup-repo option', (o) => o.map((x) => x.value))).join());
+  const putsBefore = gh.puts.length;
+  await page.selectOption('#backup-repo', 'fox-owner/fletcher-backup');
+  check('picking a repo backs up right away', !!(await waitFor(async () => /^Backed up to fox-owner\/fletcher-backup \(2 files updated\)/.test(await page.textContent('#backup-status')))), await page.textContent('#backup-status'));
+  const mainFile = () => gh.files['fox-owner/fletcher-backup:fletcher.json']?.text || '';
+  const month = new Date(Date.now() - 3000e3);
+  const talksFile = gh.files[`fox-owner/fletcher-backup:talks/${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}.json`]?.text || '';
+  check('...with his memory and the talks by month', /Their dog is named Biscuit/.test(mainFile()) && /treehouse ladder/.test(talksFile) && gh.puts.length === putsBefore + 2);
+  check('...but never the Gemini key or GitHub token', !/test-key-123|gh-test-token/.test(mainFile() + talksFile));
+  await page.click('#backup-now');
+  check("backing up again with nothing changed doesn't rewrite anything", !!(await waitFor(async () => /Nothing had changed/.test(await page.textContent('#backup-status')))) && gh.puts.length === putsBefore + 2);
+  // A file backup (headless Chromium has no share sheet, so it downloads).
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#backup-file')]);
+  const filePath = path.join(os.tmpdir(), download.suggestedFilename());
+  await download.saveAs(filePath);
+  const fileBackup = JSON.parse(readFileSync(filePath, 'utf8'));
+  check('Save a backup file makes one file with everything', /^fletcher-backup-\d{4}-\d\d-\d\d\.json$/.test(download.suggestedFilename()) && fileBackup.format === 'fletcher-backup'
+    && fileBackup.talks.some((t) => t.id === 'bk1') && !/test-key-123|gh-test-token/.test(JSON.stringify(fileBackup)));
+  await page.click('#settings .sheet-head button');
+  // Lose the memory, then restore it from GitHub.
+  await S(async () => {
+    localStorage.setItem('fletcher.satchel.v1', '[]');
+    await (await import('/js/archive.js?v=test123')).clearArchive();
+  });
+  await page.click('#settings-btn');
+  await page.click('#restore-github');
+  await page.waitForEvent('load');
+  check('Restore from GitHub brings his memory back', (await S(() => JSON.parse(localStorage.getItem('fletcher.satchel.v1'))[0]?.text)) === 'Their dog is named Biscuit.'
+    && (await S(async () => (await (await import('/js/archive.js?v=test123')).allTalks()).some((t) => t.id === 'bk1'))));
+  check('...and keeps the key and token on this phone', (await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).apiKey)) === 'test-key-123'
+    && (await S(() => JSON.parse(localStorage.getItem('fletcher.settings.v1')).githubToken)) === 'gh-test-token');
+  // And from the file.
+  await S(() => localStorage.setItem('fletcher.satchel.v1', '[]'));
+  await page.click('#settings-btn');
+  await page.setInputFiles('#restore-input', filePath);
+  await page.waitForEvent('load');
+  check('Restore from a file works too', (await S(() => JSON.parse(localStorage.getItem('fletcher.satchel.v1'))[0]?.text)) === 'Their dog is named Biscuit.');
+  // A public repo is refused: the backup has their talks in it.
+  await S(() => localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('fletcher.settings.v1')), backupRepo: 'fox-owner/my-site' })));
+  await page.click('#settings-btn');
+  await page.click('#backup-now');
+  check('a public repo is refused', !!(await waitFor(async () => /fox-owner\/my-site is public, so anyone could read your talks/.test(await page.textContent('#backup-status')))), await page.textContent('#backup-status'));
+  await page.selectOption('#backup-repo', '');
+  // Once a day on its own: an old "last backup" plus a change gets backed up after opening.
+  await S(() => {
+    localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('fletcher.settings.v1')), backupRepo: 'fox-owner/fletcher-backup' }));
+    localStorage.setItem('fletcher.backup.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('fletcher.backup.v1')), repo: 'fox-owner/fletcher-backup', last: Date.now() - 25 * 3600e3, problem: '' }));
+    localStorage.setItem('fletcher.satchel.v1', JSON.stringify([{ id: 'n1', text: 'Their dog is named Biscuit.', at: 1 }, { id: 'n2', text: 'Their favorite color is teal.', at: 2 }]));
+  });
+  await page.reload();
+  check('the daily backup runs by itself', !!(await waitFor(() => /favorite color is teal/.test(mainFile()), 12000)));
+  await S(() => localStorage.setItem('fletcher.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('fletcher.settings.v1')), backupRepo: '' })));
+  await page.click('#settings .sheet-head button').catch(() => {});
 
   // ---------- "Hey Fletcher" (the algorithm itself is in dev/test-wake.mjs) ----------
   // Recorded speech stands in for "Hey Fletcher": a phrase from a LibriSpeech clip.

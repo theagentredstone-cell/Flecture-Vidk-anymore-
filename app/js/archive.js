@@ -46,6 +46,16 @@ export async function saveTalk(talk) {
   await prune();
 }
 
+// Many at once (restoring a backup), keeping the newest version of each.
+export async function saveTalks(talks) {
+  await run('readwrite', (s) => {
+    for (const t of talks) {
+      if (t?.id && t.end) s.put({ id: t.id, start: t.start, end: t.end, lines: t.lines || [], summary: t.summary || null });
+    }
+  });
+  await prune();
+}
+
 export async function setSummary(id, summary) {
   await run('readwrite', (s) => {
     const req = s.get(id);

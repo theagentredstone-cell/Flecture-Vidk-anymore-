@@ -21,6 +21,7 @@ export const DEFAULTS = {
   textModels: {}, // per job ('summary', 'web', 'math'): the Google text model that worked last
   location: false, // Fletcher may check where you are when you ask (Settings > Location)
   wakeWord: false, // wake him by saying "Hey Fletcher" (wakeword.js)
+  backupRepo: '', // private GitHub repo for daily backups (backup.js), owner/name
   theme: 'courier', // Settings > Look (see js/look.js)
   lookVersion: 2, // 2 = Courier became the default look
   corners: 'round',
