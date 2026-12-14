@@ -101,6 +101,12 @@ Tips:
   full size. PDFs are read by Google's text model, so he knows what they say
   and can check details. This is also how to show him your phone's screen:
   take a screenshot and share it.
+- **Jobs:** give him a bigger task, like "find the best budget mic under
+  $50" or "make study notes from this PDF". His research helper (Google's
+  text model with Google Search) works on it in the background for a minute
+  or two while you keep talking, then he tells you the answer and a **Report
+  ready** line shows up. Tap **Open** for the full report with its sources.
+  Reports are kept in Errands, under Reports.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -300,6 +306,7 @@ app/                     the web app (this is what gets hosted)
   js/wakeword.js         "Hey Fletcher": learns the phrase, listens while he sleeps
   js/backup.js           backups to a file or a private GitHub repo, and restoring
   js/attach.js           sharing pictures, screenshots and files (the + button)
+  js/jobs.js             bigger jobs done in the background, and their reports
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper

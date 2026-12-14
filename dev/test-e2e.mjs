@@ -80,9 +80,9 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
 check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
   && cleanUrl('not a link') === null && cleanUrl('javascript:alert(1)') === null);
 {
@@ -372,7 +372,7 @@ await context.route('https://api.github.com/**', async (route) => {
 });
 // A fake Google text model, for summing up talks (journal.js). Tests must
 // never reach the real Google.
-const google = { summaries: [], lists: 0, web: [], math: [], search: [], files: [] };
+const google = { summaries: [], lists: 0, web: [], math: [], search: [], files: [], jobs: [] };
 await context.route('https://generativelanguage.googleapis.com/**', async (route) => {
   const req = route.request();
   const u = new URL(req.url());
@@ -385,13 +385,23 @@ await context.route('https://generativelanguage.googleapis.com/**', async (route
       { name: 'models/gemini-2.5-flash-native-audio-latest', supportedGenerationMethods: ['bidiGenerateContent'] },
       { name: 'models/gemini-9-flash-preview-tts', supportedGenerationMethods: ['generateContent'] },
       { name: 'models/gemini-9-flash-lite', supportedGenerationMethods: ['generateContent', 'countTokens'] },
+      { name: 'models/gemini-9-flash', supportedGenerationMethods: ['generateContent'] },
     ] });
   }
   const m = u.pathname.match(/^\/v1beta\/models\/([^/:]+):generateContent$/);
   if (m && req.method() === 'POST') {
-    if (m[1] !== 'gemini-9-flash-lite') return reply(404, { error: { message: `models/${m[1]} is not found` } });
+    if (!['gemini-9-flash-lite', 'gemini-9-flash'].includes(m[1])) return reply(404, { error: { message: `models/${m[1]} is not found` } });
     const sent = req.postDataJSON();
-    const prompt = sent.contents[0].parts[0].text;
+    const prompt = sent.contents[0].parts.at(-1).text;
+    if (/You are the research helper of Fletcher/.test(prompt)) {
+      google.jobs.push({ model: m[1], prompt, tools: (sent.tools || []).map((t) => Object.keys(t)[0]), file: sent.contents[0].parts.find((x) => x.inlineData)?.inlineData?.mimeType });
+      if (google.jobFail) return reply(429, { error: { code: 429, message: 'You exceeded your current quota. limit: 250', details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '250' }] }] } });
+      await new Promise((r) => setTimeout(r, 300));
+      return reply(200, { candidates: [{
+        content: { parts: [{ text: 'Best budget mics under $50\nThe **Fifine K669** is the best pick for voice under $50. The Maono AU-PM421 is a close second.\n\n## Top picks\n- **Fifine K669**: about $30, clear voice, USB.\n- Maono AU-PM421: about $45, includes an arm.\n\n## Tips\nUse a pop filter.' }] },
+        groundingMetadata: { groundingChunks: [{ web: { uri: 'https://mics.example.com/budget', title: 'Budget mic roundup' } }, { web: { uri: 'https://reviews.example.org/fifine', title: 'Fifine K669 review' } }] },
+      }] });
+    }
     if (sent.tools?.some((t) => t.urlContext)) {
       google.web.push({ prompt, key: req.headers()['x-goog-api-key'] });
       const ok = !/private/.test(prompt);
@@ -1275,6 +1285,49 @@ try {
   await shot(page, '17-shared');
   await page.click('#wake-btn');
   r = await mock.callTool('look_closer', { question: 'x' });
+
+  // ---------- jobs: bigger tasks done in the background, with a report ----------
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  const cJb = mock.latest();
+  check('he knows he can hand off bigger jobs', /\nJobs\n- For bigger tasks/.test(cJb.setup.systemInstruction.parts[0].text));
+  r = await mock.callTool('start_job', { task: 'Find the best budget microphone under $50 for recording voice on an iPhone.' });
+  check('start_job starts it in the background and answers right away', r?.response?.status === 'started', JSON.stringify(r?.response));
+  check('...the helper searches the web and reads pages, with a full Flash model', !!(await waitFor(() => google.jobs.length === 1)) && google.jobs[0].tools.join() === 'googleSearch,urlContext'
+    && google.jobs[0].model === 'gemini-9-flash' && /Find the best budget microphone under \$50/.test(google.jobs[0].prompt), JSON.stringify(google.jobs[0]));
+  check('when the report is ready, he is told the main answer', !!(await waitFor(() => cJb.texts.some((t) => /^\(Your job is done: "Best budget mics under \$50"\. In short: The Fifine K669 is the best pick for voice under \$50\./.test(t)))), JSON.stringify(cJb.texts.slice(-1)));
+  check('...and a "Report ready" line with an Open button shows', !!(await waitFor(async () => /^Report ready: Best budget mics under \$50Open$/.test(await page.textContent('#captions li.notice >> nth=-1')))));
+  await page.click('#captions li.notice >> nth=-1 >> button');
+  check('Open shows the report, nicely laid out', (await page.isVisible('#report')) && (await page.textContent('#report-title')) === 'Best budget mics under $50'
+    && (await page.textContent('#report-body h3 >> nth=0')) === 'Top picks' && (await page.textContent('#report-body li strong >> nth=0')) === 'Fifine K669'
+    && (await page.locator('#report-body li').count()) === 2);
+  check('...with its sources as links', (await page.getAttribute('#report-sources a >> nth=0', 'href')) === 'https://mics.example.com/budget');
+  await page.click('#report .sheet-head button');
+  r = await mock.callTool('check_jobs', {});
+  check('check_jobs says how jobs are going', r?.response?.jobs?.[0]?.status === 'done' && r.response.jobs[0].job === 'Best budget mics under $50');
+  r = await mock.callTool('read_report', { which: 'microphone' });
+  check('read_report lets him talk about it', /Fifine K669/.test(r?.response?.report || '') && r.response.sources.join() === 'Budget mic roundup,Fifine K669 review');
+  // From a shared file.
+  await page.setInputFiles('#attach-input', { name: 'chapter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
+  await waitFor(() => cJb.texts.some((t) => /"chapter\.pdf"/.test(t)));
+  await mock.callTool('start_job', { task: 'Make study notes from this chapter.', use_shared_file: true });
+  check('a job can work from a shared file', !!(await waitFor(() => google.jobs.length === 2)) && google.jobs[1].file === 'application/pdf');
+  await waitFor(() => cJb.texts.filter((t) => /^\(Your job is done/.test(t)).length === 2);
+  // A job that runs out of free uses says why.
+  google.jobFail = true;
+  await mock.callTool('start_job', { task: 'Plan a trip to the moon.' });
+  check("a job that doesn't work says why", !!(await waitFor(() => cJb.texts.some((t) => /^\(The job "Plan a trip to the moon\." didn't work: Google's free daily limit for jobs is used up/.test(t)))));
+  google.jobFail = false;
+  await page.click('#wake-btn');
+  await page.click('#errands-btn');
+  check('Errands lists the reports', !!(await waitFor(async () => (await page.locator('#job-list li').count()) === 3)) && /Didn't work/.test(await page.textContent('#job-list li >> nth=0')));
+  await shot(page, '18-reports');
+  await page.click('#errands .sheet-head button');
+  // A job that was still running when the app closed starts again.
+  await S(() => localStorage.setItem('fletcher.jobs.v1', JSON.stringify([...JSON.parse(localStorage.getItem('fletcher.jobs.v1')),
+    { id: 'jstuck', task: 'Find a good beginner skateboard.', status: 'working', started: Date.now() - 600000, tries: 1 }])));
+  await page.reload();
+  check('a job cut off when the app closed runs again on the next start', !!(await waitFor(async () => (await S(() => JSON.parse(localStorage.getItem('fletcher.jobs.v1')).find((j) => j.id === 'jstuck')?.status)) === 'done')));
 
   // ---------- recent talks: he remembers them after End ----------
   const journalNow = () => S(() => JSON.parse(localStorage.getItem('fletcher.journal.v1') || '{"talks":[]}'));

@@ -17,6 +17,7 @@ export const CAPABILITIES = {
   voiceId: true, // stage 6 (needs voices saved in Settings)
   oldTalks: true, // search_old_talks (up to a year of talks, archive.js)
   files: true, // pictures, screenshots and documents from the + button, and look_closer
+  jobs: true, // start_job: background research reports (jobs.js)
   location: true, // where_am_i and open_map (location needs turning on in Settings)
   webPages: true, // read_web_page (Google's text model with URL context)
   math: true, // calculate (Google's text model runs code)
@@ -31,6 +32,7 @@ const NOT_YET = {
   selfEditing: 'upgrade your own code',
   oldTalks: 'look through your older talks with them',
   files: 'look at pictures or files they share',
+  jobs: 'hand bigger research jobs to a helper',
   location: 'check where they are',
   webPages: 'open and read web pages',
   math: 'run code to work out exact math',
@@ -62,6 +64,7 @@ export function buildSystemInstruction(capabilities = CAPABILITIES, device = { s
   if (capabilities.claudeErrands) has.push('check on their GitHub projects and send errands to Claude Code');
   if (capabilities.selfEditing) has.push('get Claude Code to upgrade your own app');
   if (capabilities.oldTalks) has.push('look through up to a year of your past talks with them');
+  if (capabilities.jobs) has.push('hand bigger jobs (research, comparisons, plans) to your research helper, who writes them a report');
   if (capabilities.files) has.push('look at pictures, screenshots and documents they share with the + button');
   if (capabilities.location) has.push('check where they are (when they allow it) and put Apple Maps directions on their screen');
   if (capabilities.webPages) has.push('open and read a web page they give you');
@@ -98,6 +101,15 @@ ${notes.length ? notes.map((n) => `  - ${n.text}`).join('\n') : '  - Nothing yet
     : '';
 
   const memory = context.memory ? describeMemory(context.memory) : '';
+
+  const jobs = capabilities.jobs
+    ? `
+
+Jobs
+- For bigger tasks that need lots of searching, reading and comparing (what to buy, planning a project or trip, a study guide from a PDF, gathering info on a topic), use start_job. Your research helper works in the background and writes a finished report. Say it'll take a minute or two, then keep chatting.
+- When a note says a job is done, tell them the main answer in a sentence or two; the full report is on their screen. Use read_report to answer questions about it.
+- For quick questions, just search instead.`
+    : '';
 
   const files = capabilities.files
     ? `
@@ -235,7 +247,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${files}${places}${lookups}${satchel}${memory}${oldTalks}${errands}${upgrades}${voices}${quiet}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${jobs}${files}${places}${lookups}${satchel}${memory}${oldTalks}${errands}${upgrades}${voices}${quiet}
 
 Other people
 ${otherPeople}
