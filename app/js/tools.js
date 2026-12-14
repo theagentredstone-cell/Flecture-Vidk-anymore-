@@ -14,6 +14,7 @@ import { loadSettings } from './settings.js';
 import { whereAmI, directionsLink, searchLink } from './places.js';
 import { generate, plain } from './textmodel.js';
 import { pushOn } from './push.js';
+import { search as searchArchive } from './archive.js';
 
 const SATCHEL_TOOLS = [
   {
@@ -236,10 +237,26 @@ const LOOKUP_TOOLS = [
   },
 ];
 
+const MEMORY_TOOLS = [
+  {
+    name: 'search_old_talks',
+    description:
+      "Look through up to a year of your past talks with them: what was said, and when. Use it when they ask about something from an earlier conversation that isn't in what you already remember, like \"what did I tell you about the treehouse?\" or \"what did we talk about last Tuesday?\". Takes a second.",
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        query: { type: 'STRING', description: 'What to look for, in a few words, like "treehouse" or "science fair". Empty to just list talks from the dates given.' },
+        from: { type: 'STRING', description: 'Optional: only talks on or after this local date, "YYYY-MM-DD".' },
+        to: { type: 'STRING', description: 'Optional: only talks on or before this local date, "YYYY-MM-DD".' },
+      },
+    },
+  },
+];
+
 // The `tools` list for the voice brain's setup.
 export function buildTools({ search, github = true, voices = true }) {
   const declarations = [
-    ...SATCHEL_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
+    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
     ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : []),
   ];
   const tools = [{ functionDeclarations: declarations }];
@@ -263,6 +280,7 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'open_map': return openMap(args);
     case 'read_web_page': return readWebPage(args);
     case 'calculate': return calculate(args);
+    case 'search_old_talks': return searchOldTalks(args);
     case 'set_timer': return setTimer(ctx, args);
     case 'remind': return remind(ctx, args);
     case 'list_timers': return listTimers(ctx);
@@ -378,6 +396,38 @@ Problem: ${problem}`;
     };
   } catch (e) {
     return { response: { error: `Couldn't work it out: ${e.message}` } };
+  }
+}
+
+// ---------- old talks (archive.js) ----------
+
+async function searchOldTalks(args) {
+  const s = loadSettings();
+  if (s.rememberTalks === false) {
+    return { response: { error: "Remembering talks is turned off in Settings (Recent talks), so there's nothing to look through." } };
+  }
+  const date = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '').trim()) ? String(d).trim() : '');
+  try {
+    const r = await searchArchive({ query: String(args.query || ''), from: date(args.from), to: date(args.to), apiKey: s.apiKey });
+    if (!r.kept) return { response: { found: 0, note: 'There are no saved talks yet.' } };
+    if (!r.talks.length) {
+      return {
+        response: {
+          found: 0,
+          note: `Nothing about that in the ${r.searched} talk${r.searched === 1 ? '' : 's'} searched (talks are kept back to ${r.oldest}).${r.problem ? ` ${r.problem}` : ''} Say you can't find it; don't guess.`,
+        },
+      };
+    }
+    return {
+      response: {
+        found: r.talks.length,
+        talks: r.talks,
+        note: 'From speech recognition, so a word may be wrong. "Them" is your person and "You" is you. Answer what they asked in a sentence or two, with when it was; don\'t read it all out.',
+      },
+      notice: `Looked through old talks: found ${r.talks.length}`,
+    };
+  } catch (e) {
+    return { response: { error: `Couldn't look through old talks: ${e.message}` } };
   }
 }
 

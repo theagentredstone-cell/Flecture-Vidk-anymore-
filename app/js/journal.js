@@ -12,6 +12,7 @@
 // delete them or turn the journal off.
 
 import { generate } from './textmodel.js';
+import * as archive from './archive.js';
 import { loadSettings } from './settings.js';
 import { log } from './log.js';
 
@@ -101,7 +102,9 @@ export function finish(apiKey) {
     const bothTalked = talk.lines.some((l) => l.who === 'user') && talk.lines.some((l) => l.who === 'fletcher');
     // Just "hi" and "bye" isn't worth remembering.
     if (bothTalked && words >= 8) {
-      state.talks.push({ id: `t${talk.start.toString(36)}`, start: talk.start, end: talk.end || Date.now(), lines: tidy(talk.lines), summary: null, tries: 0 });
+      const filed = { id: `t${talk.start.toString(36)}`, start: talk.start, end: talk.end || Date.now(), lines: tidy(talk.lines), summary: null, tries: 0 };
+      state.talks.push(filed);
+      keepForGood(filed); // the archive keeps it for a year (archive.js)
     }
   }
   prune();
@@ -112,8 +115,20 @@ export function finish(apiKey) {
 // On start-up: file a talk left over from when the app was closed, and sum
 // up any talk that didn't get summed up last time (no internet, say).
 export function catchUp(apiKey) {
+  copyToArchiveOnce();
   if (state.current) finish(apiKey);
   else if (apiKey) summarizeWaiting(apiKey);
+}
+
+function keepForGood(talk) {
+  archive.saveTalk(talk).then(() => changes.dispatchEvent(new Event('change')), (e) => log(`archive: ${e.message}`));
+}
+
+// Talks filed before the archive existed go into it once.
+function copyToArchiveOnce() {
+  if (localStorage.getItem('fletcher.archive.copied')) return;
+  localStorage.setItem('fletcher.archive.copied', '1');
+  for (const t of state.talks) if (t.lines?.length || t.summary) keepForGood(t);
 }
 
 function tidy(lines) {
@@ -144,6 +159,7 @@ async function summarizeWaiting(apiKey) {
       try {
         talk.summary = await summarize(talk.lines, apiKey);
         log(`journal: summed up a talk (${talk.summary.length} characters)`);
+        archive.setSummary(talk.id, talk.summary).catch((e) => log(`archive: ${e.message}`));
         prune();
         save();
       } catch (e) {
@@ -250,12 +266,19 @@ export function listTalks() {
 export function forgetTalk(id) {
   state.talks = state.talks.filter((t) => t.id !== id);
   save();
+  archive.removeTalk(id).then(() => changes.dispatchEvent(new Event('change')), (e) => log(`archive: ${e.message}`));
+}
+
+// How many talks the archive keeps (for Settings).
+export function archivedCount() {
+  return archive.countTalks().catch(() => 0);
 }
 
 export function forgetAllTalks() {
   state = { current: null, talks: [] };
   open = null;
   save();
+  archive.clearArchive().then(() => changes.dispatchEvent(new Event('change')), (e) => log(`archive: ${e.message}`));
 }
 
 export function onJournalChange(fn) {
