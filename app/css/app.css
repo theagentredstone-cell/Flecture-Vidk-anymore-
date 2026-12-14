@@ -314,8 +314,9 @@ body[data-state="error"] .ring { opacity: 0.25; box-shadow: none; }
 .fx-brow-l { transform-origin: 100% 50%; }
 .fx-brow-r { transform-origin: 0% 50%; }
 .fx-mouth-open { opacity: 0; transform-origin: 50% 0%; transform: scale(var(--mouth-w, 1), calc(0.15 + var(--mouth, 0) * 0.85)); }
-.fx-blush { opacity: 0.38; transition: opacity 0.3s; }
-.mood-happy .fx-blush { opacity: 0.7; }
+/* He only blushes when he's happy (he's a teen, not a little kid). */
+.fx-blush { opacity: 0; transition: opacity 0.3s; }
+.mood-happy .fx-blush { opacity: 0.55; }
 :root[data-brows="off"] .fx-brow { display: none; }
 .fx-mouth-closed { transition: opacity 0.1s; }
 .fx-tail { transform-origin: 15% 100%; }
