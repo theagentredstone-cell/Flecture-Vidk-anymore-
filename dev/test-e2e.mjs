@@ -1366,6 +1366,69 @@ try {
   await page.reload();
   check('a job cut off when the app closed runs again on the next start', !!(await waitFor(async () => (await S(() => JSON.parse(localStorage.getItem('fletcher.jobs.v1')).find((j) => j.id === 'jstuck')?.status)) === 'done')));
 
+  // ---------- "He looks at you": his eyes follow your face ----------
+  const faces = await S(async () => {
+    const img = new Image();
+    img.src = '/__fixtures/face/astronaut.png'; // NASA portrait, public domain
+    await img.decode();
+    window.__astro = img;
+    const g = window.__fletcher.gaze;
+    await g.load();
+    const blank = document.createElement('canvas');
+    blank.width = blank.height = 256;
+    const bg = blank.getContext('2d');
+    bg.fillStyle = '#8899aa';
+    bg.fillRect(0, 0, 256, 256);
+    window.__blank = blank;
+    // "Camera pictures" with the face to the left or right of the frame.
+    const framed = (x) => {
+      const c = document.createElement('canvas');
+      c.width = 640;
+      c.height = 480;
+      const cg = c.getContext('2d');
+      cg.fillStyle = '#8899aa';
+      cg.fillRect(0, 0, 640, 480);
+      // Close up, like a selfie: the face region of the portrait, large.
+      cg.drawImage(img, 64, 8, 96, 104, x, 130, 200, 216);
+      return c;
+    };
+    window.__faceLeft = framed(90);
+    window.__faceRight = framed(350);
+    window.__check = { left: await g.find(window.__faceLeft, { mirror: true }), right: await g.find(window.__faceRight, { mirror: true }) };
+    return { plain: await g.find(img), mirrored: await g.find(img, { mirror: true }), none: await g.find(blank) };
+  });
+  check("the face model finds the astronaut's face", faces.plain.score > 0.8 && Math.abs(faces.plain.x - 0.44) < 0.05 && Math.abs(faces.plain.y - 0.25) < 0.05, JSON.stringify(faces.plain));
+  check('...mirrored too', faces.mirrored.score > 0.8 && Math.abs(faces.mirrored.x - 0.56) < 0.05, JSON.stringify(faces.mirrored));
+  check('...and none in a blank picture', faces.none.score < 0.5, JSON.stringify(faces.none));
+  check('...and a close-up face to either side of a camera picture', await S(() => window.__check.left.score > 0.6 && window.__check.right.score > 0.6 && window.__check.left.x > 0.5 && window.__check.right.x < 0.5), JSON.stringify(await S(() => window.__check)));
+  mock.config.replyEveryChunks = 1e9;
+  await page.click('#settings-btn');
+  await page.check('#opt-gaze');
+  await page.click('#settings .sheet-head button');
+  await S(() => window.__fletcher.gaze.useImage(window.__faceLeft)); // instead of the real front camera
+  await page.click('#wake-btn');
+  await waitFor(async () => ['listening', 'speaking'].includes(await st()));
+  const cG2 = mock.latest();
+  const gazeX = () => S(() => parseFloat(document.getElementById('emblem').style.getPropertyValue('--gaze-x')) || 0);
+  check('awake, he looks at you', !!(await waitFor(() => S(() => document.getElementById('emblem').classList.contains('gazing')))) && (await S(() => window.__fletcher.gaze.running)),
+    JSON.stringify(await S(() => ({ running: window.__fletcher.gaze.running, present: window.__fletcher.gaze.present, look: window.__fletcher.gaze.look }))));
+  check("...to the screen's right when you're on that side (the camera sees you mirrored)", !!(await waitFor(async () => (await gazeX()) > 0.3)), String(await gazeX()));
+  await S(() => window.__fletcher.gaze.useImage(window.__faceRight));
+  check('...and follows you to the other side', !!(await waitFor(async () => (await gazeX()) < -0.3)), String(await gazeX()));
+  await S(() => { window.__fletcher.gaze.timing = { gone: 300, worthSaying: 700, cooldown: 0 }; window.__fletcher.gaze.useImage(window.__blank); });
+  check('when you walk away, he looks ahead', !!(await waitFor(() => S(() => !document.getElementById('emblem').classList.contains('gazing')))));
+  await sleep(1500);
+  await waitFor(async () => (await st()) === 'listening');
+  await S(() => window.__fletcher.gaze.useImage(window.__faceLeft));
+  check("when you come back, he notices", !!(await waitFor(() => cG2.texts.some((t) => /^\(They just came back in front of the screen after about 1 minute away\./.test(t)))), JSON.stringify(cG2.texts.slice(-1)));
+  await page.click('#wake-btn');
+  check("asleep, he stops looking (and the camera is off)", !!(await waitFor(() => S(() => !window.__fletcher.gaze.running))) && !(await S(() => document.getElementById('emblem').classList.contains('gazing'))));
+  await page.click('#settings-btn');
+  await page.uncheck('#opt-gaze');
+  await page.click('#settings .sheet-head button');
+  await S(() => window.__fletcher.gaze.useImage(null));
+  mock.config.replyEveryChunks = 40;
+
   // ---------- recent talks: he remembers them after End ----------
   const journalNow = () => S(() => JSON.parse(localStorage.getItem('fletcher.journal.v1') || '{"talks":[]}'));
   const sysText = (c) => c.setup.systemInstruction.parts[0].text;

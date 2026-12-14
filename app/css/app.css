@@ -556,7 +556,9 @@ body[data-state="error"] .ring { opacity: 0.25; }
 .fx-ear-l { transform-origin: 80% 100%; }
 .fx-ear-r { transform-origin: 20% 100%; }
 .fx-head { transform-origin: 50% 90%; transition: transform 0.25s, rotate 0.35s, translate 0.3s; }
-.fx-eye { transform-origin: center; transition: opacity 0.12s, scale 0.2s; }
+.fx-eye { transform-origin: center; transition: opacity 0.12s, scale 0.2s, translate 0.25s; }
+/* "He looks at you" (gaze.js): his eyes follow their face. */
+#emblem.gazing .fx-eye { translate: calc(var(--gaze-x, 0) * 5px) calc(var(--gaze-y, 0) * 3.5px); }
 .fx-wink { opacity: 0; transition: opacity 0.12s; }
 .fx-eyes { transform-origin: center; animation: blink 5s infinite; transition: translate 0.3s, scale 0.2s, opacity 0.15s; }
 .fx-eyes-happy { opacity: 0; transition: opacity 0.15s; }

@@ -169,6 +169,15 @@ has the user-facing overview and the step-by-step roadmap.
   all ignored when `data-weatherfx="off"` (Look > Weather). The falling
   rain/snow is `.weather-fx`: SVG masks so colors follow the theme, moved by
   transform only. `data-night` (clock.isNight) makes him yawn sometimes.
+- "He looks at you" (`gaze.js`, `face/worker.js`): BlazeFace short-range
+  (`app/models/blazeface-short-range.onnx`, converted from MediaPipe's
+  tflite) on the vendored ONNX Runtime, 5 times a second on a mirrored
+  128x128 center square; anchors are decoded in the worker. Own front-camera
+  stream unless the main camera faces them (then it borrows that video);
+  never runs while asleep. Sets `--gaze-x/--gaze-y` and `.gazing` on
+  #emblem (eyes only; look-* fidgets pause), and a 'back' note after 30 s
+  away, at most every 2 min. Camera pictures never leave the phone. The
+  e2e test feeds it the astronaut fixture (NASA, public domain).
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

@@ -93,7 +93,9 @@ export class Avatar {
       if (list && !busy && !reduce?.matches && document.visibilityState === 'visible') {
         // Late at night (clock.js marks the page), now and then a yawn.
         const sleepy = document.documentElement.dataset.night === '1' && state !== 'speaking' && Math.random() < 0.2;
-        const fidget = sleepy ? 'yawn' : list[Math.floor(Math.random() * list.length)];
+        // While his eyes follow their face (gaze.js), no looking around.
+        const choices = this.lookingAtYou ? list.filter((f) => !f.startsWith('look')) : list;
+        const fidget = sleepy ? 'yawn' : choices[Math.floor(Math.random() * choices.length)];
         this.#note(`idle-${fidget}`);
         this.el.classList.add(`idle-${fidget}`);
         setTimeout(() => this.el.classList.remove(`idle-${fidget}`), { tail: 1400, yawn: 1650 }[fidget] || 900);
