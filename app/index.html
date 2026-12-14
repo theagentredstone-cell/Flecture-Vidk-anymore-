@@ -22,8 +22,9 @@
       d.dataset.theme = (!s.lookVersion && s.theme === 'night') ? 'courier' : (s.theme || 'courier');
       d.dataset.corners = s.corners || 'round';
       d.dataset.font = s.font || 'system';
-      d.dataset.bg = s.background || 'glow';
+      d.dataset.bg = !s.background || s.background === 'glow' ? 'plain' : s.background;
       d.dataset.brows = s.brows || 'on';
+      d.dataset.outfit = ['courier', 'tunic', 'raincloak'].includes(s.outfit) ? s.outfit : 'courier';
     } catch (e) { /* first visit or private mode */ }
   </script>
 </head>
@@ -58,7 +59,9 @@
     <div class="emblem-wrap" id="emblem">
       <div class="ring"></div>
       <svg class="emblem" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Fletcher the fox courier">
-        <defs><clipPath id="fx-clip"><circle cx="100" cy="100" r="100"/></clipPath></defs>
+        <defs>
+          <clipPath id="fx-clip"><circle cx="100" cy="100" r="100"/></clipPath>
+        </defs>
         <g clip-path="url(#fx-clip)">
           <!-- tail, peeking out behind him; wags on good news -->
           <g class="fx-tail">
@@ -66,23 +69,74 @@
             <path d="M174,118 C182,107 197,109 195,124 C190,130 180,128 174,118 Z" fill="#f6e7d0"/>
           </g>
           <g class="fx-body">
-            <path d="M22,204 C28,170 60,150 100,148 C140,150 172,170 178,204 Z" fill="#2f5f66"/>
-            <path d="M100,150 L88,204 L112,204 Z" fill="#24494f"/>
-            <path d="M82,128 L118,128 L122,154 L78,154 Z" fill="#e9782c"/>
+            <!-- neck (the head covers most of it) -->
+            <path d="M84,128 L116,128 L118,160 L82,160 Z" fill="#e9782c"/>
+
+            <!-- Outfits: plain, practical medieval courier clothes in his teal
+                 and red. No gold or trims: he's a messenger, not a general. -->
+
+            <!-- Courier (default): wool tunic, linen shirt with a drawstring,
+                 a red kerchief knotted at the side, and a soft hooded mantle. -->
+            <g class="fx-outfit fx-outfit-courier">
+              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#2f5f66"/>
+              <path d="M100,154 C150,156 178,176 182,206 L128,206 C130,184 122,166 100,160 Z" fill="#284f55"/>
+              <path d="M86,152 Q100,166 114,152 L113,159 Q100,172 87,159 Z" fill="#efe3c8"/>
+              <path d="M98,165 L95,175 M102,165 L105,175" stroke="#8a5426" stroke-width="1.4" stroke-linecap="round"/>
+              <path d="M82,148 Q100,157 118,148 L118,153 Q100,162 82,153 Z" fill="#c8463a"/>
+              <circle cx="115" cy="155" r="3.4" fill="#a83a30"/>
+              <path d="M115,155 L122,168 L118,169.5 Z M115,155 L112,169 L108.5,167.5 Z" fill="#b13f34"/>
+              <path d="M54,167 C54,148 76,137 100,137 C124,137 146,148 146,167 C134,158 118,154 100,154 C82,154 66,158 54,167 Z" fill="#24494f"/>
+              <path d="M60,162 C66,150 82,143 100,143" fill="none" stroke="#1d3b40" stroke-width="2" stroke-linecap="round"/>
+              <path d="M84,153 C66,153 44,163 26,186 C42,194 64,190 82,176 Z" fill="#24494f"/>
+              <path d="M116,153 C134,153 156,163 174,186 C158,194 136,190 118,176 Z" fill="#1f4045"/>
+              <path d="M34,184 C48,188 64,184 78,174" fill="none" stroke="#1d3b40" stroke-width="1.5" stroke-linecap="round"/>
+            </g>
+
+            <!-- Tunic: just the wool tunic, a laced linen collar and the red kerchief. -->
+            <g class="fx-outfit fx-outfit-tunic">
+              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#2f5f66"/>
+              <path d="M100,154 C150,156 178,176 182,206 L128,206 C130,184 122,166 100,160 Z" fill="#284f55"/>
+              <path d="M84,152 L116,152 L100,180 Z" fill="#efe3c8"/>
+              <path d="M95,160 L105,165 M105,160 L95,165 M96,168 L104,172 M104,168 L96,172" stroke="#8a5426" stroke-width="1.4" stroke-linecap="round"/>
+              <path d="M82,148 Q100,157 118,148 L118,153 Q100,162 82,153 Z" fill="#c8463a"/>
+              <path d="M93,156 L107,156 L100,166 Z" fill="#b13f34"/>
+              <path d="M40,190 C52,180 66,174 80,172 M160,190 C148,180 134,174 120,172" fill="none" stroke="#284f55" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+
+            <!-- Rain cloak: a deep-blue traveling cloak wrapped over his shoulders,
+                 closed with a wooden toggle, hood down. -->
+            <g class="fx-outfit fx-outfit-raincloak">
+              <path d="M18,206 C22,176 50,156 100,154 C150,156 178,176 182,206 Z" fill="#24494f"/>
+              <path d="M100,154 C150,156 178,176 182,206 L120,206 C122,184 116,168 104,162 Z" fill="#1f4045"/>
+              <path d="M94,170 L106,170 L110,206 L90,206 Z" fill="#2f5f66"/>
+              <path d="M104,160 C108,174 106,190 104,206" fill="none" stroke="#1a363b" stroke-width="1.6"/>
+              <path d="M70,180 C74,190 76,198 76,206 M140,184 C136,192 134,200 134,206" fill="none" stroke="#1d3b40" stroke-width="1.5" stroke-linecap="round"/>
+              <path d="M52,168 C52,148 76,136 100,136 C124,136 148,148 148,168 C136,158 118,154 100,154 C82,154 64,158 52,168 Z" fill="#2a545a"/>
+              <path d="M58,163 C64,150 80,142 100,142" fill="none" stroke="#1d3b40" stroke-width="2" stroke-linecap="round"/>
+              <path d="M92,162 L108,162" stroke="#8a5426" stroke-width="2" stroke-linecap="round"/>
+              <rect x="96" y="159" width="8" height="6" rx="3" fill="#a87a4a"/>
+            </g>
+
             <!-- satchel strap: right shoulder down to the bag -->
-            <path d="M130,150 L146,157 L92,204 L70,204 Z" fill="#8a5426"/>
-            <rect x="104" y="166" width="13" height="11" rx="2" transform="rotate(-40 110 171)" fill="#e2b04a"/>
-            <rect x="107" y="169" width="7" height="5" rx="1" transform="rotate(-40 110 171)" fill="#8a5426"/>
-            <path d="M62,145 Q100,166 138,145 L134,160 Q100,180 66,160 Z" fill="#c8463a"/>
+            <path d="M134,157 L148,164 L90,198 L72,192 Z" fill="#8a5426"/>
+            <path d="M148,164 L90,198" stroke="#6f421c" stroke-width="2"/>
+            <rect x="106" y="173" width="13" height="11" rx="2" transform="rotate(-38 112 178)" fill="#b8954f"/>
+            <rect x="109" y="176" width="7" height="5" rx="1" transform="rotate(-38 112 178)" fill="#8a5426"/>
             <!-- the satchel: a letter hides inside; the flap opens for memories and deliveries -->
             <g class="fx-letter">
-              <rect x="58" y="166" width="30" height="20" rx="2" fill="#f6efe3"/>
-              <path d="M58,166 L73,177 L88,166" fill="none" stroke="#c9b89b" stroke-width="2"/>
+              <rect x="56" y="176" width="28" height="19" rx="2" fill="#f6efe3"/>
+              <path d="M56,176 L70,186 L84,176" fill="none" stroke="#c9b89b" stroke-width="2"/>
             </g>
-            <path d="M48,182 Q48,176 54,176 L94,176 Q100,176 100,182 L100,206 L48,206 Z" fill="#7a4a22"/>
+            <g class="fx-scroll" transform="rotate(-16 56 186)">
+              <rect x="51" y="164" width="10" height="28" rx="2" fill="#efe3c8"/>
+              <ellipse cx="56" cy="164" rx="5" ry="2" fill="#d9c9a6"/>
+              <path d="M51,174 L61,174" stroke="#c8463a" stroke-width="1.6"/>
+              <circle cx="56" cy="174" r="2.8" fill="#b8352b"/>
+            </g>
+            <path d="M44,192 Q44,186 50,186 L90,186 Q96,186 96,192 L96,208 L44,208 Z" fill="#7a4a22"/>
             <g class="fx-flap">
-              <path d="M46,175 L102,175 L102,188 Q74,199 46,188 Z" fill="#5e3818"/>
-              <rect x="69" y="187" width="10" height="7" rx="2" fill="#e2b04a"/>
+              <path d="M42,185 L98,185 L98,197 Q70,207 42,197 Z" fill="#5e3818"/>
+              <rect x="65" y="196" width="10" height="7" rx="2" fill="#b8954f"/>
             </g>
           </g>
           <g transform="translate(18,10) scale(0.82)">
@@ -148,6 +202,7 @@
     </div>
 
     <p class="message" id="message">Tap <strong>Wake</strong> to start talking.</p>
+    <ul class="timer-chips" id="timer-chips" aria-label="Timers and reminders"></ul>
   </div>
 
   <main class="stage">
@@ -188,6 +243,15 @@
       </svg>
     </button>
   </footer>
+
+  <div class="alarm-card" id="alarm-card" role="alertdialog" aria-labelledby="alarm-title" hidden>
+    <svg class="alarm-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm-1 2v4.4l3.3 2 1-1.7-2.3-1.4V8h-2zM5.3 2.6 2 5.4l1.3 1.5 3.3-2.8-1.3-1.5zm13.4 0-1.3 1.5 3.3 2.8L22 5.4l-3.3-2.8z"/></svg>
+    <div class="alarm-text">
+      <p class="alarm-title" id="alarm-title">Timer done</p>
+      <p class="alarm-label" id="alarm-label"></p>
+    </div>
+    <button class="btn primary" id="alarm-dismiss">OK</button>
+  </div>
 
   <div class="confirm-card" id="confirm-card" role="dialog" aria-labelledby="confirm-title" hidden>
     <p class="confirm-title" id="confirm-title">Send this errand to Claude?</p>
@@ -241,6 +305,7 @@
         <div class="style-row"><span>Corners</span><div class="seg" id="look-corners" role="radiogroup" aria-label="Corners"></div></div>
         <div class="style-row"><span>Font</span><div class="seg" id="look-font" role="radiogroup" aria-label="Font"></div></div>
         <div class="style-row"><span>Background</span><div class="seg" id="look-background" role="radiogroup" aria-label="Background"></div></div>
+        <div class="style-row"><span>Outfit</span><div class="seg" id="look-outfit" role="radiogroup" aria-label="Outfit"></div></div>
         <div class="style-row"><span>Eyebrows</span><div class="seg" id="look-brows" role="radiogroup" aria-label="Eyebrows"></div></div>
         <div class="row look-actions">
           <button type="button" class="btn" id="look-surprise">Surprise me</button>

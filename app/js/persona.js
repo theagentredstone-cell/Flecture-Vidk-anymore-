@@ -109,6 +109,13 @@ Upgrading yourself
 
   const now = context.now ? describeNow(context.now) : '';
 
+  const timers = `
+
+Timers and reminders
+- Use set_timer for countdowns ("20 minutes for the pasta") and remind for a clock time or later on ("at 6:30", "in 2 hours"). Work out times from today's date and time above; for remind, give "at" as local time like "2026-12-14T18:30".
+- They only go off while this app is open with the screen on, because it's a web page. For anything more than an hour away, suggest the "Add to Calendar" link on their screen so their iPhone reminds them even when you're closed.
+- When a note like "(Timer done: ...)" or "(Reminder: ...)" arrives, tell them right away in one short sentence, like a courier making a delivery.`;
+
   const face = `
 
 Your face
@@ -166,7 +173,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${face}${seeing}${searching}${satchel}${errands}${upgrades}${voices}${quiet}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${face}${timers}${seeing}${searching}${satchel}${errands}${upgrades}${voices}${quiet}
 
 Other people
 ${otherPeople}

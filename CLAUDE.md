@@ -91,12 +91,23 @@ has the user-facing overview and the step-by-step roadmap.
   mouth still moves when he's silent.
 - Look: all colors and corner sizes are CSS variables in `:root` (Night
   Courier values). The default theme is **Courier** (flat teal `.hero` top,
-  warm paper below, no glows or colored shadows). Keep it flat: the owner
-  found glows and gradients looked AI-made. Themes override them in `:root[data-theme=...]`, and styles
+  warm paper below, no glows or colored shadows). Every theme has its own
+  flat `--hero-*` colors for the top section. Keep it flat in all themes: the
+  owner found glows and gradients looked AI-made. Fletcher's outfits are
+  plain medieval courier clothes in his own palette (teal #2f5f66, red
+  #c8463a, leather #8a5426). The owner doesn't want brown or green clothes,
+  and gold trims, brooches or stiff collars read as a general or soldier. Keep
+  him a humble messenger; gear like the sealed scroll says "courier".
+- Only animated `.fx-*` parts get `transform-box: fill-box`. Never apply it to
+  every SVG element: it shifts parts drawn with `transform="rotate()/scale()"`. Themes override them in `:root[data-theme=...]`, and styles
   use `data-corners`, `data-font` and `data-bg`. Use variables, not
   hard-coded colors, so every theme keeps working. A new theme needs an entry
   in `look.js` too. An inline script in `index.html` applies the saved look
   before the page draws.
+- Timers (`timers.js`): saved in localStorage and checked every second while
+  the page is open. Ones missed while closed fire as "missed" on the next
+  open. A web page can't run in the background on iPhone, so reminders offer
+  an `.ics` "Add to Calendar" link for real phone alerts.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).

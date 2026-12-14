@@ -30,10 +30,10 @@
   --pressed-line: #4a5f70;
   --overlay: rgba(10, 16, 22, 0.88);
   --log-bg: #0b1117;
-  --hero-bg: transparent;      /* the top section (Courier paints it teal) */
-  --hero-ink: var(--text);
-  --hero-muted: var(--muted);
-  --hero-chip: var(--bg-2);
+  --hero-bg: #18242f;          /* the flat top section behind Fletcher */
+  --hero-ink: #f3ece2;
+  --hero-muted: #9fb0bf;
+  --hero-chip: rgba(255, 255, 255, 0.07);
   --bubble-user-ink: var(--text);
   --bubble-fox-ink: var(--text);
   --bubble-fox-line: transparent;
@@ -75,10 +75,12 @@
   --ok-ink: #17784e; --warn-ink: #8a5a0c;
   --pressed-line: #b9ad9d; --overlay: rgba(246, 241, 234, 0.95); --log-bg: #efe8de;
   --hero-bg: #234f55; --hero-ink: #f7f1e8; --hero-muted: #b8cfcd; --hero-chip: rgba(255, 255, 255, 0.1);
+  --emblem-bg: #d9c39b; /* an old-parchment circle behind him, like a portrait on a letter */
   color-scheme: light;
 }
 
 :root[data-theme="foxfire"] {
+  --hero-bg: #2b170c; --hero-ink: #fff0e0; --hero-muted: #d0a283; --hero-chip: rgba(255, 255, 255, 0.07);
   --bg: #170d07; --bg-2: #24140b; --card: #2b170c; --line: #4a2a15;
   --text: #fff0e0; --muted: #d0a283; --fox: #ff8a2a;
   --listen: #ffcf6b; --talk: #ff7b2a; --warn: #ff9e7a; --stop: #ff4d4d;
@@ -91,6 +93,7 @@
 }
 
 :root[data-theme="sunset"] {
+  --hero-bg: #2c1638; --hero-ink: #ffeef2; --hero-muted: #d4a5c4; --hero-chip: rgba(255, 255, 255, 0.08);
   --bg: #1b0f24; --bg-2: #2a1634; --card: #321a3c; --line: #52305e;
   --text: #ffeef2; --muted: #d4a5c4; --fox: #ff7a45;
   --listen: #ffc46b; --talk: #ff7a45; --warn: #ff9ec4; --stop: #ff5470;
@@ -103,6 +106,7 @@
 }
 
 :root[data-theme="autumn"] {
+  --hero-bg: #efe0cc; --hero-ink: #2d1b0e; --hero-muted: #8a6a52; --hero-chip: rgba(45, 27, 14, 0.07);
   --bg: #fbf3e8; --bg-2: #f3e4d2; --card: #fffaf3; --line: #e5cdb2;
   --text: #2d1b0e; --muted: #8a6a52; --fox: #e8701f;
   --listen: #2f9e6e; --talk: #e8701f; --warn: #c98a00; --stop: #d64545;
@@ -117,11 +121,11 @@
 }
 
 :root[data-theme="crush"] {
+  --hero-bg: #2a1608; --hero-ink: #ffe9d2; --hero-muted: #f0b27a; --hero-chip: rgba(255, 255, 255, 0.08);
   --bg: #ff8a2b; --bg-2: #ffa04f; --card: #ffb067; --line: #e06d10;
   --text: #2a1205; --muted: #6a3510; --fox: #2a1205;
   --listen: #0f6e4e; --talk: #2a1205; --warn: #7a2d00; --stop: #b3001b;
   --glow: #ffd08a; --pattern: rgba(90, 40, 5, 0.1);
-  --emblem-bg: #2a1608;
   --on-accent: #ffe9d2; --accent-shadow: rgba(42, 18, 5, 0.35);
   --bubble-user: #ffb878; --bubble-fox: #ffd0a0;
   --notice-bg: #ffe0b8; --notice-line: #d96a10; --notice-text: #5a2a05;
@@ -132,6 +136,7 @@
 }
 
 :root[data-theme="forest"] {
+  --hero-bg: #16231b; --hero-ink: #eef5ea; --hero-muted: #9fb8a5; --hero-chip: rgba(255, 255, 255, 0.07);
   --bg: #0e1712; --bg-2: #16231b; --card: #1b2b21; --line: #2b4234;
   --text: #eef5ea; --muted: #9fb8a5; --fox: #ff8c3a;
   --listen: #7ee0a1; --talk: #ff8c3a; --warn: #e8c45a; --stop: #ef5b5b;
@@ -143,6 +148,7 @@
 }
 
 :root[data-theme="neon"] {
+  --hero-bg: #11111b; --hero-ink: #f5f5ff; --hero-muted: #9a9ac8; --hero-chip: rgba(255, 255, 255, 0.07);
   --bg: #07070c; --bg-2: #11111b; --card: #141424; --line: #2a2a48;
   --text: #f5f5ff; --muted: #9a9ac8; --fox: #ff8a1f;
   --listen: #29f0ff; --talk: #ff8a1f; --warn: #ffe14d; --stop: #ff3b6b;
@@ -172,9 +178,7 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  background:
-    radial-gradient(120% 60% at 50% 30%, var(--glow) 0%, transparent 60%),
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
   font: 16px/1.45 var(--font);
   -webkit-tap-highlight-color: transparent;
@@ -185,18 +189,16 @@ body {
 
 button { font: inherit; color: inherit; }
 
-/* Backgrounds (Settings > Look): glow (default), plain, map grid, stars */
+/* Backgrounds (Settings > Look): plain (default), map grid, stars. Flat, no glow. */
 :root[data-bg="plain"] body { background: var(--bg); }
 :root[data-bg="map"] body {
   background:
-    radial-gradient(120% 60% at 50% 30%, var(--glow) 0%, transparent 60%),
     linear-gradient(var(--pattern) 1px, transparent 1px) 0 0 / 28px 28px,
     linear-gradient(90deg, var(--pattern) 1px, transparent 1px) 0 0 / 28px 28px,
     var(--bg);
 }
 :root[data-bg="stars"] body {
   background:
-    radial-gradient(120% 60% at 50% 30%, var(--glow) 0%, transparent 60%),
     radial-gradient(circle at 20% 30%, var(--pattern) 0 1.5px, transparent 2px) 0 0 / 90px 90px,
     radial-gradient(circle at 70% 65%, var(--pattern) 0 1px, transparent 1.5px) 0 0 / 60px 60px,
     radial-gradient(circle at 45% 80%, var(--pattern) 0 2px, transparent 2.5px) 0 0 / 140px 140px,
@@ -347,7 +349,11 @@ body[data-state="error"] .ring { opacity: 0.25; }
    satchel, delivery, alert) are classes on #emblem set by js/avatar.js.
    --level: whoever is talking; --mouth: his voice; --mic: your voice. */
 
-.emblem * { transform-box: fill-box; }
+/* Only the parts that animate measure transforms from their own box. Applying
+   this to every part shifted things drawn with rotate()/scale() in the SVG. */
+.fx-ear, .fx-head, .fx-eyes, .fx-eye, .fx-eyes-happy, .fx-wink, .fx-brow,
+.fx-mouth-open, .fx-mouth-closed, .fx-tail, .fx-body, .fx-flap, .fx-letter,
+.fx-think, .fx-zzz, .fx-z, .fx-blush { transform-box: fill-box; }
 .fx-ear { transition: transform 0.3s, rotate 0.15s; }
 .fx-ear-l { transform-origin: 80% 100%; }
 .fx-ear-r { transform-origin: 20% 100%; }
@@ -364,6 +370,13 @@ body[data-state="error"] .ring { opacity: 0.25; }
 .fx-blush { opacity: 0; transition: opacity 0.3s; }
 .mood-happy .fx-blush { opacity: 0.55; }
 :root[data-brows="off"] .fx-brow { display: none; }
+/* Outfits (Settings > Look > Outfit): plain medieval courier clothes.
+   Courier unless another is picked. */
+.fx-outfit { display: none; }
+:root:not([data-outfit]) .fx-outfit-courier,
+:root[data-outfit="courier"] .fx-outfit-courier,
+:root[data-outfit="tunic"] .fx-outfit-tunic,
+:root[data-outfit="raincloak"] .fx-outfit-raincloak { display: inline; }
 .fx-mouth-closed { transition: opacity 0.1s; }
 .fx-tail { transform-origin: 15% 100%; }
 .fx-body { transform-origin: 50% 100%; }
@@ -907,6 +920,76 @@ body[data-captions="off"] .captions { visibility: hidden; }
 }
 
 .count { color: var(--muted); font-weight: 500; }
+
+/* ---------- timers and reminders ---------- */
+
+.timer-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.timer-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--hero-chip);
+  color: var(--hero-ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-chips .left { font-weight: 700; }
+.timer-chips button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--hero-muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.alarm-card {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 10px);
+  left: 12px;
+  right: 12px;
+  z-index: 25;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--card);
+  color: var(--text);
+  border: 2px solid var(--fox);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  animation: drop-in 0.3s ease-out;
+}
+
+.alarm-card[hidden] { display: none; }
+.alarm-icon { color: var(--fox); flex-shrink: 0; animation: ring 0.5s ease-in-out 4; }
+.alarm-text { flex: 1; min-width: 0; }
+.alarm-title { margin: 0; font-weight: 800; }
+.alarm-label { margin: 2px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.captions li.notice a { color: inherit; font-weight: 700; margin-left: 6px; }
+
+@keyframes drop-in { from { transform: translateY(-20px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes ring { 0%, 100% { rotate: 0deg; } 25% { rotate: -14deg; } 75% { rotate: 14deg; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .alarm-card, .alarm-icon { animation: none; }
+}
 
 /* ---------- typing (quiet mode, or any time he's awake) ---------- */
 

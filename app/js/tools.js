@@ -9,6 +9,7 @@
 
 import { addNote, forgetMatching, loadNotes } from './satchel.js';
 import { cleanMarkdown, shortTitle } from './github/watcher.js';
+import { parseWhen, timeLeft, clockTime } from './timers.js';
 
 const SATCHEL_TOOLS = [
   {
@@ -131,6 +132,48 @@ const FACE_TOOLS = [
   },
 ];
 
+const TIMER_TOOLS = [
+  {
+    name: 'set_timer',
+    description: 'Start a countdown timer, like "20 minutes for the pasta". It goes off while this app is open.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        minutes: { type: 'NUMBER', description: 'How many minutes (can be a fraction, like 0.5).' },
+        seconds: { type: 'NUMBER', description: 'Extra seconds, if they asked for seconds.' },
+        label: { type: 'STRING', description: 'What it is for, in a few words, like "pasta".' },
+      },
+      required: ['minutes'],
+    },
+  },
+  {
+    name: 'remind',
+    description: 'Set a reminder at a clock time ("at 6:30") or after a while ("in 2 hours"). It goes off while this app is open; for later on, a link to add it to their iPhone Calendar shows on screen.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        text: { type: 'STRING', description: 'What to remind them about, like "feed the dog".' },
+        at: { type: 'STRING', description: 'Local date and time, "YYYY-MM-DDTHH:MM", or just "HH:MM" for the next time it comes around.' },
+        in_minutes: { type: 'NUMBER', description: 'Or: how many minutes from now.' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'list_timers',
+    description: 'The timers and reminders that are set, with how long is left.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'cancel_timer',
+    description: 'Cancel a timer or reminder: words from its label, or "all".',
+    parameters: {
+      type: 'OBJECT',
+      properties: { which: { type: 'STRING', description: 'Words from its label, or "all". Empty cancels the next one.' } },
+    },
+  },
+];
+
 const VOICE_TOOLS = [
   {
     name: 'who_is_talking',
@@ -141,7 +184,7 @@ const VOICE_TOOLS = [
 
 // The `tools` list for the voice brain's setup.
 export function buildTools({ search, github = true, voices = true }) {
-  const declarations = [...SATCHEL_TOOLS, ...FACE_TOOLS, ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : [])];
+  const declarations = [...SATCHEL_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : [])];
   const tools = [{ functionDeclarations: declarations }];
   if (search) tools.push({ googleSearch: {} });
   return tools;
@@ -159,6 +202,10 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'upgrade_myself': return withGitHub(ctx, () => upgradeMyself(ctx, args));
     case 'install_upgrade': return withGitHub(ctx, () => installUpgrade(ctx, args));
     case 'who_is_talking': return whoIsTalking(ctx);
+    case 'set_timer': return setTimer(ctx, args);
+    case 'remind': return remind(ctx, args);
+    case 'list_timers': return listTimers(ctx);
+    case 'cancel_timer': return cancelTimer(ctx, args);
     case 'express':
       return ctx.express?.(args.expression)
         ? { response: { result: 'shown' } }
@@ -399,6 +446,62 @@ async function installUpgrade(ctx, args) {
       status: 'waiting for them to tap Install',
       upgrade: errandBrief(pick),
     },
+  };
+}
+
+// ---------- timers and reminders ----------
+
+function setTimer(ctx, args) {
+  if (!ctx.timers) return { response: { error: 'Timers are not available.' } };
+  const ms = (Number(args.minutes) || 0) * 60000 + (Number(args.seconds) || 0) * 1000;
+  if (!(ms >= 1000) || ms > 7 * 86400000) return { response: { error: 'Give a time between 1 second and 7 days.' } };
+  const item = ctx.timers.add({ kind: 'timer', label: args.label || 'Timer', due: Date.now() + ms });
+  return {
+    response: { result: 'timer started', label: item.label, goes_off_at: clockTime(item.due), note: 'It only goes off while this app is open.' },
+    notice: `Timer set: ${item.label} (${timeLeft(ms)})`,
+  };
+}
+
+function remind(ctx, args) {
+  if (!ctx.timers) return { response: { error: 'Reminders are not available.' } };
+  const text = String(args.text || '').trim();
+  if (!text) return { response: { error: 'What should the reminder say?' } };
+  let due = null;
+  if (args.in_minutes != null && Number(args.in_minutes) > 0) due = Date.now() + Number(args.in_minutes) * 60000;
+  else if (args.at) due = parseWhen(args.at);
+  if (!due) return { response: { error: 'Give a time: "at" like "2026-12-14T18:30" or "18:30", or "in_minutes".' } };
+  if (due <= Date.now()) return { response: { error: 'That time has already passed.' } };
+  const item = ctx.timers.add({ kind: 'reminder', label: text, due });
+  const later = due - Date.now() > 60 * 60000;
+  return {
+    response: {
+      result: 'reminder set',
+      at: new Date(due).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }),
+      note: later
+        ? 'It only goes off while this app is open. An "Add to Calendar" link is on their screen; suggest tapping it so their iPhone reminds them even if you are closed.'
+        : 'It only goes off while this app is open.',
+    },
+    notice: `Reminder set for ${clockTime(due)}: ${text}`,
+    reminder: item,
+  };
+}
+
+function listTimers(ctx) {
+  const items = ctx.timers?.list() || [];
+  if (!items.length) return { response: { result: 'No timers or reminders are set.' } };
+  return {
+    response: {
+      set: items.map((i) => ({ kind: i.kind, label: i.label, goes_off_at: clockTime(i.due), time_left: timeLeft(i.due - Date.now()) })),
+    },
+  };
+}
+
+function cancelTimer(ctx, args) {
+  const gone = ctx.timers?.cancelMatching(args.which) || [];
+  if (!gone.length) return { response: { result: 'nothing matched', set: (ctx.timers?.list() || []).map((i) => i.label) } };
+  return {
+    response: { result: 'cancelled', cancelled: gone.map((i) => i.label) },
+    notice: `Cancelled: ${gone.map((i) => i.label).join(', ')}`,
   };
 }
 
