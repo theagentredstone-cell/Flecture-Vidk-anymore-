@@ -71,7 +71,7 @@
   --ok-ink: #17784e; --warn-ink: #8a5a0c;
   --pressed-line: #b9ad9d; --overlay: rgba(246, 241, 234, 0.95); --log-bg: #efe8de;
   --emblem-bg: #d9c39b; /* an old-parchment circle behind him, like a portrait on a letter */
-  --day: 1; --hill-tint: #2f5f66; /* his teal */
+  --day: 1; --hill-tint: #2f5f66; /* his teal */ --snow: #9fb3c8;
   color-scheme: light;
 }
 
@@ -110,7 +110,7 @@
   --danger-text: #b3261e; --danger-line: #efb4ae;
   --chip-ok: #d9f2e6; --chip-warn: #fbedc4; --chip-bad: #fadbd8;
   --pressed-line: #c9a988; --overlay: rgba(251, 243, 232, 0.92); --log-bg: #f7ecdf;
-  --day: 1;
+  --day: 1; --snow: #9fb3c8;
   color-scheme: light;
 }
 
@@ -126,7 +126,7 @@
   --danger-text: #8a0012; --danger-line: #c8401a;
   --chip-ok: #ffd9a8; --chip-warn: #ffc98a; --chip-bad: #ffb0a0;
   --pressed-line: #7a3a08; --overlay: rgba(255, 138, 43, 0.92); --log-bg: #ffc58a;
-  --day: 1; --glow-2: rgba(255, 214, 150, 0.6); --cloud: #ffe4c4; --sun: #fff1c9;
+  --day: 1; --glow-2: rgba(255, 214, 150, 0.6); --cloud: #ffe4c4; --sun: #fff1c9; --snow: #9fb3c8;
   color-scheme: light;
 }
 
@@ -330,6 +330,81 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .scenery * { animation: none !important; }
   .glow-top { scale: none; }
+}
+
+/* ---------- real weather over the background (weather.js) ----------
+   Off with Settings > Look > Weather. Shapes come from small SVG masks, so
+   the colors can follow the theme; they fall by moving (transform) only. */
+:root {
+  --rain: color-mix(in srgb, var(--text) 32%, transparent);
+  --snow: #ffffff;
+}
+.weather-fx {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-h, 100%);
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.wx { position: absolute; left: 0; right: 0; top: -140px; bottom: 0; display: none; will-change: transform; }
+:root:not([data-weatherfx="off"])[data-weather="rain"] .wx-rain,
+:root:not([data-weatherfx="off"])[data-weather="storm"] .wx-rain,
+:root:not([data-weatherfx="off"])[data-weather="storm"] .wx-flash,
+:root:not([data-weatherfx="off"])[data-weather="snow"] .wx-snow,
+:root:not([data-weatherfx="off"])[data-weather="fog"] .wx-fog,
+:root:not([data-weatherfx="off"])[data-weather="clouds"] .wx-clouds,
+:root:not([data-weatherfx="off"])[data-weather="rain"] .wx-clouds,
+:root:not([data-weatherfx="off"])[data-weather="storm"] .wx-clouds,
+:root:not([data-weatherfx="off"])[data-weather="snow"] .wx-clouds { display: block; }
+.wx-rain {
+  background: var(--rain);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M12 2l-3 16M52 34l-3 16M92 66l-3 16M30 84l-3 16M74 102l-3 14M112 22l-3 16M66 8l-2 12M100 92l-2 12' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 120px 120px repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M12 2l-3 16M52 34l-3 16M92 66l-3 16M30 84l-3 16M74 102l-3 14M112 22l-3 16M66 8l-2 12M100 92l-2 12' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 120px 120px repeat;
+  animation: wx-fall-120 0.55s linear infinite;
+}
+.wx-rain2 { opacity: 0.6; -webkit-mask-size: 90px 90px; mask-size: 90px 90px; animation-duration: 0.8s; left: -30px; }
+.wx-snow {
+  background: var(--snow);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cg fill='black'%3E%3Ccircle cx='14' cy='20' r='2.2'/%3E%3Ccircle cx='60' cy='8' r='1.6'/%3E%3Ccircle cx='104' cy='34' r='2.6'/%3E%3Ccircle cx='38' cy='66' r='1.8'/%3E%3Ccircle cx='86' cy='82' r='2.2'/%3E%3Ccircle cx='126' cy='104' r='1.6'/%3E%3Ccircle cx='20' cy='118' r='2.6'/%3E%3Ccircle cx='70' cy='128' r='1.5'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 140px 140px repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cg fill='black'%3E%3Ccircle cx='14' cy='20' r='2.2'/%3E%3Ccircle cx='60' cy='8' r='1.6'/%3E%3Ccircle cx='104' cy='34' r='2.6'/%3E%3Ccircle cx='38' cy='66' r='1.8'/%3E%3Ccircle cx='86' cy='82' r='2.2'/%3E%3Ccircle cx='126' cy='104' r='1.6'/%3E%3Ccircle cx='20' cy='118' r='2.6'/%3E%3Ccircle cx='70' cy='128' r='1.5'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 140px 140px repeat;
+  animation: wx-fall-140 9s linear infinite;
+  opacity: 0.9;
+}
+.wx-snow2 { -webkit-mask-size: 100px 100px; mask-size: 100px 100px; animation-duration: 14s; opacity: 0.55; left: -40px; }
+.wx-fog {
+  top: 0;
+  left: -50%;
+  right: -50%;
+  background:
+    radial-gradient(40% 18% at 30% 70%, color-mix(in srgb, var(--muted) 30%, transparent), transparent 70%),
+    radial-gradient(45% 16% at 70% 40%, color-mix(in srgb, var(--muted) 24%, transparent), transparent 70%);
+  animation: wx-drift 40s ease-in-out infinite alternate;
+}
+.wx-clouds { top: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--muted) 16%, transparent), transparent 45%); }
+.wx-flash { top: 0; background: #fff; opacity: 0; animation: wx-flash 11s linear infinite; }
+@keyframes wx-fall-120 { to { transform: translateY(120px); } }
+@keyframes wx-fall-140 { to { transform: translate(20px, 140px); } }
+@keyframes wx-drift { to { transform: translateX(18%); } }
+@keyframes wx-flash { 0%, 91%, 93.5%, 100% { opacity: 0; } 92% { opacity: 0.35; } 93% { opacity: 0.1; } }
+
+/* He dresses for it: a scarf when it's cold, his rain cloak when it's wet. */
+.fx-scarf { display: none; }
+:root:not([data-weatherfx="off"])[data-cold="1"] .fx-scarf { display: inline; }
+:root:not([data-weatherfx="off"])[data-wear="raincloak"] .fx-outfit { display: none; }
+:root:not([data-weatherfx="off"])[data-wear="raincloak"] .fx-outfit-raincloak { display: inline; }
+
+/* Late at night he's sleepy: the odd yawn (avatar.js). */
+.idle-yawn .fx-mouth-open { opacity: 1; animation: yawn 1.6s ease-in-out; }
+.idle-yawn .fx-mouth-closed { opacity: 0; }
+.idle-yawn .fx-eyes { scale: 1 0.3; }
+.idle-yawn .fx-head { rotate: -4deg; }
+@keyframes yawn { 0%, 100% { transform: scale(0.7, 0.2); } 35%, 70% { transform: scale(0.95, 1.15); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wx, .idle-yawn .fx-mouth-open { animation: none !important; }
 }
 
 /* ---------- the top section: header, status and Fletcher ---------- */

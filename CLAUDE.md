@@ -162,6 +162,13 @@ has the user-facing overview and the step-by-step roadmap.
   in localStorage (last 20) and shown in Errands > Reports; `reportElements`
   in app.js lays them out without ever using HTML. Jobs still running when
   the app closed run again on the next start (two tries).
+- Weather (`weather.js`): Open-Meteo (free, no key) with the rough place
+  from `clock.roughPlace` (Location on only), cached 30 min. It goes into
+  "Right now", and app.js sets `data-weather` (rain/snow/storm/fog/clouds),
+  `data-cold` (scarf, `.fx-scarf`) and `data-wear="raincloak"` on <html>,
+  all ignored when `data-weatherfx="off"` (Look > Weather). The falling
+  rain/snow is `.weather-fx`: SVG masks so colors follow the theme, moved by
+  transform only. `data-night` (clock.isNight) makes him yawn sometimes.
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

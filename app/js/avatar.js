@@ -91,10 +91,12 @@ export class Avatar {
       const list = FIDGETS[state];
       const busy = [...this.el.classList].some((c) => c.startsWith('mood-'));
       if (list && !busy && !reduce?.matches && document.visibilityState === 'visible') {
-        const fidget = list[Math.floor(Math.random() * list.length)];
+        // Late at night (clock.js marks the page), now and then a yawn.
+        const sleepy = document.documentElement.dataset.night === '1' && state !== 'speaking' && Math.random() < 0.2;
+        const fidget = sleepy ? 'yawn' : list[Math.floor(Math.random() * list.length)];
         this.#note(`idle-${fidget}`);
         this.el.classList.add(`idle-${fidget}`);
-        setTimeout(() => this.el.classList.remove(`idle-${fidget}`), fidget === 'tail' ? 1400 : 900);
+        setTimeout(() => this.el.classList.remove(`idle-${fidget}`), { tail: 1400, yawn: 1650 }[fidget] || 900);
       }
       const wait = state === 'asleep' ? 7000 + Math.random() * 6000 : 2200 + Math.random() * 3300;
       this.fidgetTimer = setTimeout(tick, wait);

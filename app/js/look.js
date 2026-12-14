@@ -20,9 +20,10 @@ export const STYLES = {
   background: [['glow', 'Glow'], ['sky', 'Sky'], ['hills', 'Hills'], ['oldmap', 'Old map'], ['plain', 'Plain']],
   brows: [['on', 'On'], ['off', 'Off']],
   outfit: [['courier', 'Courier'], ['tunic', 'Tunic'], ['raincloak', 'Rain cloak']],
+  weatherfx: [['on', 'On'], ['off', 'Off']], // real weather: rain or snow, his scarf and rain cloak
 };
 
-export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'glow', brows: 'on', outfit: 'tunic' };
+export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'glow', brows: 'on', outfit: 'tunic', weatherfx: 'on' };
 
 // Backgrounds that were renamed: the map grid became the old map, stars became the sky.
 export const OLD_BACKGROUNDS = { map: 'oldmap', stars: 'sky' };
@@ -36,6 +37,7 @@ export function applyLook(look) {
   root.dataset.bg = OLD_BACKGROUNDS[l.background] || l.background;
   root.dataset.brows = l.brows;
   root.dataset.outfit = l.outfit;
+  root.dataset.weatherfx = l.weatherfx;
   // The iPhone's status bar and Safari's toolbar match the theme.
   const theme = THEMES.find((t) => t.id === l.theme) || THEMES[0];
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.bg);
@@ -52,6 +54,7 @@ export function surpriseLook(current) {
       background: pick(STYLES.background)[0],
       brows: current.brows || 'on', // eyebrows are a preference, not part of the surprise
       outfit: pick(STYLES.outfit)[0],
+      weatherfx: current.weatherfx || 'on', // a preference, not part of the surprise
     };
     if (look.theme !== current.theme) return look;
   }

@@ -29,6 +29,7 @@ export const DEFAULTS = {
   background: 'glow', // glow | sky | hills | oldmap | plain
   brows: 'on', // Fletcher's eyebrows: 'on' | 'off'
   outfit: 'tunic', // Fletcher's clothes, plain medieval: 'tunic' | 'courier' | 'raincloak'
+  weatherfx: 'on', // real weather on screen and in what he wears (weather.js)
   proactiveVia: {}, // per model: 'v1beta' | 'v1alpha' | 'none' (how group mode worked last time)
 };
 

@@ -21,6 +21,7 @@ import { buildSystemInstruction, CAPABILITIES, WAKE_GREETING, WAKE_AGAIN_GREETIN
 import * as journal from './journal.js';
 import { pushOn } from './push.js';
 import { stamp, roughPlace } from './clock.js';
+import { cachedWeather, describeWeather } from './weather.js';
 import { countUse, noteLimit, readQuotaError } from './quota.js';
 import { shareNote, GIST_PROMPT } from './attach.js';
 import { generate } from './textmodel.js';
@@ -304,6 +305,7 @@ export class FletcherSession extends EventTarget {
         {
           now: new Date(),
           place: roughPlace(!!settings.location),
+          weather: settings.location ? describeWeather(cachedWeather()) : '',
           notes: loadNotes(),
           group,
           quiet: this.quiet,
