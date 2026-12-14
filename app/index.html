@@ -18,7 +18,8 @@
     try {
       var s = JSON.parse(localStorage.getItem('fletcher.settings.v1') || '{}');
       var d = document.documentElement;
-      d.dataset.theme = s.theme || 'night';
+      // Courier became the default look; switch anyone still on the old default.
+      d.dataset.theme = (!s.lookVersion && s.theme === 'night') ? 'courier' : (s.theme || 'courier');
       d.dataset.corners = s.corners || 'round';
       d.dataset.font = s.font || 'system';
       d.dataset.bg = s.background || 'glow';
@@ -27,25 +28,25 @@
   </script>
 </head>
 <body data-state="asleep">
-  <header class="top">
-    <div class="brand"><img src="icons/icon-192.png" alt="" width="28" height="28"> Fletcher</div>
-    <div class="top-actions">
-    <button class="icon-btn" id="errands-btn" aria-label="Errands and projects">
-      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 2 3 6.5v11L12 22l9-4.5v-11L12 2zm0 2.2 6.6 3.3L12 10.8 5.4 7.5 12 4.2zM5 9.1l6 3v7.6l-6-3V9.1zm8 10.6v-7.6l6-3v7.6l-6 3z"/></svg>
-      <span class="badge" id="errands-badge" hidden></span>
-    </button>
-    <button class="icon-btn cc" id="cc-btn" aria-pressed="true" aria-label="Captions">CC</button>
-    <button class="icon-btn" id="settings-btn" aria-label="Settings">
-      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.4h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
-    </button>
+  <div class="hero">
+    <header class="top">
+      <div class="brand"><img src="icons/icon-192.png" alt="" width="28" height="28"> Fletcher</div>
+      <div class="top-actions">
+      <button class="icon-btn" id="errands-btn" aria-label="Errands and projects">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 2 3 6.5v11L12 22l9-4.5v-11L12 2zm0 2.2 6.6 3.3L12 10.8 5.4 7.5 12 4.2zM5 9.1l6 3v7.6l-6-3V9.1zm8 10.6v-7.6l6-3v7.6l-6 3z"/></svg>
+        <span class="badge" id="errands-badge" hidden></span>
+      </button>
+      <button class="icon-btn cc" id="cc-btn" aria-pressed="true" aria-label="Captions">CC</button>
+      <button class="icon-btn" id="settings-btn" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.4h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+      </button>
+      </div>
+    </header>
+
+    <div class="status" id="status" role="status" aria-live="polite">
+      <span class="dot"></span><span id="status-text">Asleep</span>
     </div>
-  </header>
 
-  <div class="status" id="status" role="status" aria-live="polite">
-    <span class="dot"></span><span id="status-text">Asleep</span>
-  </div>
-
-  <main class="stage">
     <div class="viewer" id="viewer" hidden>
       <video id="viewer-video" playsinline muted autoplay></video>
       <span class="seeing-badge" id="seeing-badge">He can see this</span>
@@ -147,6 +148,9 @@
     </div>
 
     <p class="message" id="message">Tap <strong>Wake</strong> to start talking.</p>
+  </div>
+
+  <main class="stage">
 
     <section class="onboard card" id="onboard" hidden>
       <h2>Hey, I'm Fletcher.</h2>

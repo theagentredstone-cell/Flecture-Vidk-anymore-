@@ -4,6 +4,7 @@
 // before the page draws, so there's no flash of the wrong colors.
 
 export const THEMES = [
+  { id: 'courier', name: 'Courier', bg: '#234f55', accent: '#e2681c' },
   { id: 'night', name: 'Night Courier', bg: '#101820', accent: '#f28c38' },
   { id: 'foxfire', name: 'Fox Fire', bg: '#170d07', accent: '#ff8a2a' },
   { id: 'crush', name: 'Orange Crush', bg: '#ff8a2b', accent: '#2a1205' },
@@ -20,7 +21,7 @@ export const STYLES = {
   brows: [['on', 'On'], ['off', 'Off']],
 };
 
-export const DEFAULT_LOOK = { theme: 'night', corners: 'round', font: 'system', background: 'glow', brows: 'on' };
+export const DEFAULT_LOOK = { theme: 'courier', corners: 'round', font: 'system', background: 'glow', brows: 'on' };
 
 export function applyLook(look) {
   const l = { ...DEFAULT_LOOK, ...look };

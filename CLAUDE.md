@@ -89,8 +89,10 @@ has the user-facing overview and the step-by-step roadmap.
   Quiet mode wakes with the mic off (no permission prompt) and the player's
   volume at 0. The player measures his voice *before* the volume, so his
   mouth still moves when he's silent.
-- Look: all colors and corner sizes are CSS variables in `:root` (the Night
-  Courier theme). Themes override them in `:root[data-theme=...]`, and styles
+- Look: all colors and corner sizes are CSS variables in `:root` (Night
+  Courier values). The default theme is **Courier** (flat teal `.hero` top,
+  warm paper below, no glows or colored shadows). Keep it flat: the owner
+  found glows and gradients looked AI-made. Themes override them in `:root[data-theme=...]`, and styles
   use `data-corners`, `data-font` and `data-bg`. Use variables, not
   hard-coded colors, so every theme keeps working. A new theme needs an entry
   in `look.js` too. An inline script in `index.html` applies the saved look

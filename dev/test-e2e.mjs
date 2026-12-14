@@ -887,9 +887,11 @@ try {
 
   // ---------- Look: themes and styles ----------
   const rootVar = (n) => S((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), n);
-  check('starts with the Night Courier theme', (await S(() => document.documentElement.dataset.theme)) === 'night' && (await rootVar('--bg')) === '#101820');
+  check('starts with the Courier theme', (await S(() => document.documentElement.dataset.theme)) === 'courier' && (await rootVar('--bg')) === '#f6f1ea');
+  check('Courier paints the top section teal', (await S(() => getComputedStyle(document.querySelector('.hero')).backgroundColor)) === 'rgb(35, 79, 85)');
+  check('no glowing ring around Fletcher', (await S(() => getComputedStyle(document.querySelector('.ring')).boxShadow)) === 'none');
   await page.click('#settings-btn');
-  check('Look shows all 7 themes', (await page.locator('.theme-swatch').count()) === 7);
+  check('Look shows all 8 themes', (await page.locator('.theme-swatch').count()) === 8);
   await page.click('.theme-swatch[data-theme="foxfire"]');
   check('tapping a theme changes the colors right away', (await S(() => document.documentElement.dataset.theme)) === 'foxfire' && (await rootVar('--bg')) === '#170d07');
   check('...marks it as chosen', (await page.getAttribute('.theme-swatch[data-theme="foxfire"]', 'aria-checked')) === 'true');
@@ -918,7 +920,7 @@ try {
   await page.click('.theme-swatch[data-theme="crush"]');
   check('Orange Crush puts a dark circle behind the fox', (await S(() => getComputedStyle(document.querySelector('.emblem-wrap'), '::before').backgroundColor)) === 'rgb(42, 22, 8)');
   await page.click('#look-reset');
-  check('Back to normal restores the original look', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'night,round,system,glow');
+  check('Back to normal restores the original look', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'courier,round,system,glow');
   check('...and brings the eyebrows back', (await S(() => document.documentElement.dataset.brows)) === 'on');
   await page.click('#settings .sheet-head button');
 

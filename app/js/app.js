@@ -899,6 +899,11 @@ onLog((line) => {
 
 // ---------- start ----------
 
+// One time: Courier replaced Night Courier as the default look.
+{
+  const s = JSON.parse(localStorage.getItem('fletcher.settings.v1') || '{}');
+  if (!s.lookVersion) updateSettings({ lookVersion: 2, theme: !s.theme || s.theme === 'night' ? 'courier' : s.theme });
+}
 applyLook(currentLook());
 fillVoices();
 applyCaptions(loadSettings().captions);

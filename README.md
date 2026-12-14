@@ -69,8 +69,9 @@ Tips:
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
   update, fully close Fletcher and open him again.
-- **Look** (Settings, top): pick a color theme (Night Courier, Fox Fire,
-  Orange Crush, Sunset Run, Autumn Day, Forest Path, Neon Arcade), then mix
+- **Look** (Settings, top): pick a color theme (Courier, the default, in
+  Fletcher's own teal, orange and red; Night Courier, Fox Fire, Orange Crush,
+  Sunset Run, Autumn Day, Forest Path, Neon Arcade), then mix
   in corners (round, soft, sharp), a font (normal, bubbly, typewriter,
   storybook), a background (glow, plain, map grid, stars), and whether
   Fletcher has eyebrows. It changes
