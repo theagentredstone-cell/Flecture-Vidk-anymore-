@@ -7,6 +7,7 @@ import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './s
 import { discoverLiveModels } from './brain/models.js';
 import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as preparePush, turnOn as pushTurnOn, turnOff as pushTurnOff, sendTest as pushSendTest, syncLetters, registerWorker, cleanHelper } from './push.js';
 import { whereAmI } from './places.js';
+import { prepareFile, ACCEPT as ATTACH_ACCEPT } from './attach.js';
 import { makeBackup, describeBackup, restoreBackup, backupFile, readBackupFile, backupToGitHub, readFromGitHub, backupIfDue, backupState, setBackupRepo } from './backup.js';
 import { WakeWord, learn as learnWake, loadWake, forgetWake, setSensitivity, recordClip, blip } from './wakeword.js';
 import { keepScreenOn, allowScreenOff } from './wakelock.js';
@@ -287,6 +288,35 @@ $('typebar').addEventListener('submit', (e) => {
 });
 
 $('sound-btn').addEventListener('click', () => session.setVoiceOn(!session.voiceOn));
+
+// Sharing a picture, screenshot or file (attach.js).
+$('attach-input').accept = ATTACH_ACCEPT;
+$('attach-btn').addEventListener('click', () => $('attach-input').click());
+$('attach-input').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  let item;
+  try {
+    item = await prepareFile(file);
+  } catch (err) {
+    flash(err.message);
+    return;
+  }
+  current.user = null;
+  addCaptionLine('user shared', (li) => {
+    if (item.thumb) {
+      const img = document.createElement('img');
+      img.src = item.thumb;
+      img.alt = item.name;
+      li.append(img);
+    } else {
+      li.textContent = `Shared ${item.kind === 'pdf' ? 'a PDF' : 'a file'}: ${item.name}`;
+    }
+  });
+  if (item.kind === 'pdf' || item.text?.length > 6000) addCaptionLine('notice', (li) => { li.textContent = `Reading ${item.name}...`; });
+  if (!(await session.share(item))) flash("He isn't connected right now. Try again in a moment.");
+});
 
 // ---------- seeing ----------
 

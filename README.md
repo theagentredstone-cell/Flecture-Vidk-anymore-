@@ -95,6 +95,12 @@ Tips:
   your Fletcher token access to it (Contents: Read and write), and pick it
   under **Daily backup to GitHub**. Fletcher refuses public repos. Your
   Gemini key and GitHub token are never in a backup.
+- **Pictures, screenshots and files:** while he's awake, tap **+** next to
+  the typing box and pick a photo, take one, or pick a file (PDF or text). He
+  sees pictures right away, and for small text he takes a closer look at
+  full size. PDFs are read by Google's text model, so he knows what they say
+  and can check details. This is also how to show him your phone's screen:
+  take a screenshot and share it.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -293,6 +299,7 @@ app/                     the web app (this is what gets hosted)
   js/quota.js            free-limit heads-ups: today's use, limits Google reported
   js/wakeword.js         "Hey Fletcher": learns the phrase, listens while he sleeps
   js/backup.js           backups to a file or a private GitHub repo, and restoring
+  js/attach.js           sharing pictures, screenshots and files (the + button)
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper

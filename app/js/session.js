@@ -22,6 +22,8 @@ import * as journal from './journal.js';
 import { pushOn } from './push.js';
 import { stamp, roughPlace } from './clock.js';
 import { countUse, noteLimit, readQuotaError } from './quota.js';
+import { shareNote, GIST_PROMPT } from './attach.js';
+import { generate } from './textmodel.js';
 import { loadSettings, updateSettings } from './settings.js';
 import { buildTools, runTool } from './tools.js';
 import { loadNotes } from './satchel.js';
@@ -128,6 +130,31 @@ export class FletcherSession extends EventTarget {
     this.brain.sendText(t);
     journal.typed(t);
     log('typed a message');
+    return true;
+  }
+
+  // A picture or file from the + button (attach.js). Pictures go to him like
+  // a camera snapshot; documents are read by Google's text model first.
+  // Returns false if he isn't connected.
+  async share(item) {
+    if (!this.brain?.connected) return false;
+    this.lastShared = item; // for look_closer
+    if (item.kind === 'image') {
+      this.sharePauseUntil = Date.now() + 4000; // so a camera frame doesn't replace it right away
+      this.brain.sendVideo(item.live);
+      this.brain.sendText(withTime(shareNote(item)));
+      return true;
+    }
+    let gist = '';
+    if (item.kind === 'pdf' || item.text.length > 6000) {
+      try {
+        gist = (await generate({ apiKey: loadSettings().apiKey, job: 'files', prompt: GIST_PROMPT, files: [item.close] })).text;
+      } catch (e) {
+        gist = `(couldn't read it: ${e.message})`;
+      }
+    }
+    if (!this.brain?.connected) return false;
+    this.brain.sendText(withTime(shareNote(item, gist)));
     return true;
   }
 
@@ -587,6 +614,7 @@ export class FletcherSession extends EventTarget {
       github: this.github,
       voices: this.voices,
       timers: this.timers,
+      shared: () => this.lastShared || null, // the last picture or file from the + button
       // Shows a Send/Cancel card; resolves to the (maybe edited) text, or null.
       confirm: (card) => new Promise((resolve) => this.#emit('confirm', { ...card, resolve })),
       // Tells Fletcher something later, e.g. once they tap Send.
@@ -623,6 +651,7 @@ export class FletcherSession extends EventTarget {
   #sendFrame() {
     if (!this.vision?.source || !this.brain?.connected) return false;
     if (!['listening', 'speaking'].includes(this.state)) return false;
+    if (Date.now() < (this.sharePauseUntil || 0)) return true; // a shared picture is on screen for him
     const frame = this.vision.captureFrame();
     if (!frame) return false;
     this.brain.sendVideo(frame.data);

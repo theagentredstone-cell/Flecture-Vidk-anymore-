@@ -17,6 +17,8 @@ export const LABELS = {
   web: 'link reads',
   math: 'math checks',
   search: 'old-talk searches',
+  files: 'documents read',
+  look: 'close looks',
 };
 
 const today = (now = Date.now()) => new Date(now).toDateString();
