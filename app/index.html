@@ -13,6 +13,17 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/app.css">
+  <script>
+    // Apply the saved look before the page draws (see js/look.js).
+    try {
+      var s = JSON.parse(localStorage.getItem('fletcher.settings.v1') || '{}');
+      var d = document.documentElement;
+      d.dataset.theme = s.theme || 'night';
+      d.dataset.corners = s.corners || 'round';
+      d.dataset.font = s.font || 'system';
+      d.dataset.bg = s.background || 'glow';
+    } catch (e) { /* first visit or private mode */ }
+  </script>
 </head>
 <body data-state="asleep">
   <header class="top">
@@ -203,6 +214,18 @@
         <h2>Settings</h2>
         <button class="btn" value="close">Done</button>
       </header>
+
+      <section id="look-section">
+        <label>Look</label>
+        <div class="themes" id="theme-list" role="radiogroup" aria-label="Color theme"></div>
+        <div class="style-row"><span>Corners</span><div class="seg" id="look-corners" role="radiogroup" aria-label="Corners"></div></div>
+        <div class="style-row"><span>Font</span><div class="seg" id="look-font" role="radiogroup" aria-label="Font"></div></div>
+        <div class="style-row"><span>Background</span><div class="seg" id="look-background" role="radiogroup" aria-label="Background"></div></div>
+        <div class="row look-actions">
+          <button type="button" class="btn" id="look-surprise">Surprise me</button>
+          <button type="button" class="btn" id="look-reset">Back to normal</button>
+        </div>
+      </section>
 
       <section>
         <label for="api-key">Gemini API key</label>
