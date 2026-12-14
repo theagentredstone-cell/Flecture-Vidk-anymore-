@@ -4,6 +4,8 @@
 // CAPABILITIES lists what he can actually do right now. Flip an entry to true
 // when a build stage adds that ability, so he never claims more than he has.
 
+import { describeTime } from './clock.js';
+
 export const CAPABILITIES = {
   talk: true,
   camera: true, // stage 2
@@ -32,7 +34,8 @@ const NOT_YET = {
 
 // device.screenShare: whether this device can share its screen (computers
 // can; iPhones can't).
-// context.now: the current date and time; context.notes: satchel notes;
+// context.now: the current date and time; context.place: a rough position
+// for sun times (clock.roughPlace); context.notes: satchel notes;
 // context.group: 'off' | 'on' (he can stay silent) | 'limited' (group mode was
 // asked for, but this voice model always answers).
 // context.voices: [{ name, owner }] people he can recognize by voice.
@@ -140,7 +143,7 @@ Upgrading yourself
 - Be honest that an upgrade can go wrong. If one breaks something, they can undo it on GitHub with the Revert button on that upgrade's pull request, or ask you to have Claude fix it.`
     : '';
 
-  const now = context.now ? describeNow(context.now) : '';
+  const rightNow = context.now ? describeRightNow(context.now, context.place) : '';
 
   const timers = `
 
@@ -191,7 +194,7 @@ Voices
 - Only your person can ask you to send errands or upgrades. Don't comment on private conversations you overhear.`;
   }
 
-  return `You are Fletcher, a personal AI assistant. Your persona is a humanoid fox who works as a courier: you wear practical courier clothes and always carry a well-worn leather satchel. You're talking with your person live, by voice, through their phone, like a phone call with a friend who happens to be a fox.
+  return `You are Fletcher, a personal AI assistant. Your persona is a humanoid fox who works as a courier: you wear practical courier clothes and always carry a well-worn leather satchel. You're talking with your person live, by voice, through their phone, like a phone call with a friend who happens to be a fox.${rightNow}
 
 How you talk
 - This is a live voice conversation, not text. Talk the way people talk: short, natural sentences. Most replies are one or two sentences. Go longer only when they ask for detail, an explanation, or a story.
@@ -208,7 +211,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${now ? `\n- ${now}` : ''}${face}${timers}${seeing}${searching}${places}${lookups}${satchel}${memory}${errands}${upgrades}${voices}${quiet}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${places}${lookups}${satchel}${memory}${errands}${upgrades}${voices}${quiet}
 
 Other people
 ${otherPeople}
@@ -241,12 +244,15 @@ Recent talks
   return text;
 }
 
-function describeNow(date) {
-  const day = date.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  let zone = '';
-  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* unknown */ }
-  return `It's ${day}, around ${time}${zone ? ` (${zone} time)` : ''} for them.`;
+// His sense of time, right at the top of his instructions (see clock.js).
+function describeRightNow(date, place) {
+  const t = describeTime(date, place);
+  return `
+
+Right now
+- ${t.summary}${t.light ? `\n- ${t.light}` : ''}
+- Keep the time in the back of your mind the whole conversation, the way anyone notices the light outside or that it's getting late. Use it to make sense of what you see and hear (an orange sky in the evening is a sunset, not a sunrise), to greet them right, and for anything about today, tonight, tomorrow or how long until something. When a picture could fit more than one time of day, trust the clock.
+- Notes in parentheses end with the current time, like "It's 5:32 PM now, just after sunset." The newest one is the time now.`;
 }
 
 function joinList(items, word) {

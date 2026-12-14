@@ -7,6 +7,7 @@ import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './s
 import { discoverLiveModels } from './brain/models.js';
 import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as preparePush, turnOn as pushTurnOn, turnOff as pushTurnOff, sendTest as pushSendTest, syncLetters, registerWorker, cleanHelper } from './push.js';
 import { whereAmI } from './places.js';
+import { forgetRoughPlace } from './clock.js';
 import { catchUp as journalCatchUp, listTalks, forgetTalk, forgetAllTalks, onJournalChange, describeWhen } from './journal.js';
 import { log, logText, onLog } from './log.js';
 import { VERSION } from './version.js';
@@ -726,6 +727,7 @@ $('opt-location').addEventListener('change', async (e) => {
   const status = $('location-status');
   if (!e.target.checked) {
     updateSettings({ location: false });
+    forgetRoughPlace();
     status.textContent = 'Off. Fletcher will ask you where you are instead.';
     return;
   }

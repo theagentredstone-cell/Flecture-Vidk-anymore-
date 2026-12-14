@@ -20,6 +20,7 @@ import { Vision } from './vision.js';
 import { buildSystemInstruction, CAPABILITIES, WAKE_GREETING, WAKE_AGAIN_GREETING } from './persona.js';
 import * as journal from './journal.js';
 import { pushOn } from './push.js';
+import { stamp, roughPlace } from './clock.js';
 import { loadSettings, updateSettings } from './settings.js';
 import { buildTools, runTool } from './tools.js';
 import { loadNotes } from './satchel.js';
@@ -61,7 +62,7 @@ export class FletcherSession extends EventTarget {
     this.github?.addEventListener('update', () => {
       if (!this.brain?.connected) return; // kept as unread until he wakes up
       const news = this.github.takeUnread();
-      if (news.length) this.brain.sendText(`(GitHub update: ${news.join(' ')})`);
+      if (news.length) this.brain.sendText(withTime(`(GitHub update: ${news.join(' ')})`));
     });
 
     document.addEventListener('visibilitychange', () => this.#onVisibility());
@@ -124,7 +125,7 @@ export class FletcherSession extends EventTarget {
   // that a timer went off, so he can say it out loud. Returns false if not.
   tell(note) {
     if (!this.brain?.connected) return false;
-    this.brain.sendText(note);
+    this.brain.sendText(withTime(note));
     return true;
   }
 
@@ -265,6 +266,7 @@ export class FletcherSession extends EventTarget {
         { screenShare: Vision.screenShareSupported() },
         {
           now: new Date(),
+          place: roughPlace(!!settings.location),
           notes: loadNotes(),
           group,
           quiet: this.quiet,
@@ -378,11 +380,11 @@ export class FletcherSession extends EventTarget {
       this.#attach(brain);
       const news = this.github?.takeUnread() || [];
       if (greet && news.length) {
-        brain.sendText(`(Fletcher just woke up. Say hi in one short sentence, then briefly pass on this news from while they were away: ${news.join(' ')})`);
+        brain.sendText(withTime(`(Fletcher just woke up. Say hi in one short sentence, then briefly pass on this news from while they were away: ${news.join(' ')})`));
       } else if (greet) {
-        brain.sendText(journal.minutesSinceLastTalk() < 30 ? WAKE_AGAIN_GREETING : WAKE_GREETING);
+        brain.sendText(withTime(journal.minutesSinceLastTalk() < 30 ? WAKE_AGAIN_GREETING : WAKE_GREETING));
       } else if (news.length) {
-        brain.sendText(`(GitHub update: ${news.join(' ')})`);
+        brain.sendText(withTime(`(GitHub update: ${news.join(' ')})`));
       }
       if (this.vision?.source) this.#sendVisionNote(); // a new conversation doesn't know yet
       return;
@@ -573,7 +575,7 @@ export class FletcherSession extends EventTarget {
       // Shows a Send/Cancel card; resolves to the (maybe edited) text, or null.
       confirm: (card) => new Promise((resolve) => this.#emit('confirm', { ...card, resolve })),
       // Tells Fletcher something later, e.g. once they tap Send.
-      note: (text) => { if (this.brain?.connected) this.brain.sendText(text); },
+      note: (text) => { if (this.brain?.connected) this.brain.sendText(withTime(text)); },
       notice: (text) => this.#emit('notice', { text }),
       express: (expression) => {
         const ok = /^(happy|laugh|wink|surprised|thinking|sad|embarrassed|excited|proud|confused|mischief|nod|shake)$/.test(String(expression));
@@ -626,7 +628,7 @@ export class FletcherSession extends EventTarget {
         ? '(Screen sharing off. You can no longer see anything.)'
         : '(Camera off. You can no longer see anything.)';
     }
-    this.brain?.sendText(note);
+    this.brain?.sendText(withTime(note));
   }
 
   // The camera or screen share stopped without the app asking: iOS
@@ -661,6 +663,14 @@ function friendlyError(e) {
     case 'quota': return `Gemini's free-tier limit is used up for now. Try again in a bit.${detail}`;
     default: return e?.message || describeKind(e?.kind);
   }
+}
+
+// Every note he gets ends with the time, so his sense of time stays fresh
+// during a long talk: "(Camera on: back camera. It's 5:32 PM now, just after sunset.)"
+function withTime(note) {
+  const time = stamp(new Date(), roughPlace(!!loadSettings().location));
+  const t = String(note).trim();
+  return t.endsWith(')') ? `${t.slice(0, -1)} ${time})` : `${t} (${time})`;
 }
 
 function sleep(ms) {

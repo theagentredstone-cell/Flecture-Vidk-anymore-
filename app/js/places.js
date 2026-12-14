@@ -1,5 +1,8 @@
 // Where you are (only when you've allowed it in Settings and ask him), and
-// links that open Apple Maps.
+// links that open Apple Maps. A rough position (about 10 km) is also kept on
+// the phone for his sense of time (sunrise and sunset; see clock.js).
+
+import { rememberRoughPlace } from './clock.js';
 //
 // The phone works out the position. For a place name ("Main Street,
 // Springfield"), the rounded position (about 100 m) goes to OpenStreetMap's
@@ -19,7 +22,10 @@ export function getPosition({ timeout = 12000 } = {}) {
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: Math.round(p.coords.accuracy || 0) }),
+      (p) => {
+        rememberRoughPlace(p.coords.latitude, p.coords.longitude);
+        resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: Math.round(p.coords.accuracy || 0) });
+      },
       (e) => reject(new Error(
         e.code === 1
           ? 'Location permission is off for Fletcher. On iPhone: Settings > Privacy & Security > Location Services > Safari Websites (or Fletcher) > While Using.'

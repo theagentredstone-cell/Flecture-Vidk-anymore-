@@ -102,6 +102,10 @@ Tips:
   me?" or "how do I get to the library?" and he checks where you are. "Open
   in Maps" buttons open directions or a map search in Apple Maps. He only
   checks when you ask, and the place name comes from OpenStreetMap.
+- **Sense of time:** he always knows the time, the part of the day, weekday
+  or weekend, the season, and whether it's light or dark outside (from real
+  sunrise and sunset times; exact with Location on, a rough range without).
+  Every note he gets during a talk carries the time, so it stays fresh.
 - **Links:** type or paste a link and ask about it. He opens the page and
   tells you what it actually says.
 - **Exact math:** tips, splitting a bill, unit conversions, days until a
@@ -209,7 +213,8 @@ it, wait a minute, and reload Fletcher.
   and each talk goes to Google (with your key) to be summed up.
 - Location is off until you turn it on, and he only checks when you ask.
   Your rounded position (about 100 m) goes to OpenStreetMap for the place
-  name. Nothing is saved.
+  name. Only a rough position (about 10 km) is kept on your phone, so he
+  knows when the sun rises and sets. Turning Location off deletes it.
 - Links you ask about and math problems go to Google (with your key).
 - Notifications: your mail helper (on your own Cloudflare account) keeps your
   phone's notification address and the timers and reminders that haven't
