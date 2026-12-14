@@ -608,6 +608,24 @@
         <p class="hint">Where Fletcher's code lives, for upgrades. Filled in from his web address.</p>
       </section>
 
+      <section id="backup-section">
+        <label>Backup</label>
+        <p class="hint">Fletcher's memory lives only in this app. Back it up so nothing is lost if Safari's data gets cleared or you get a new phone. Your Gemini key and GitHub token are never in a backup.</p>
+        <div class="row wrap">
+          <button type="button" class="btn" id="backup-file">Save a backup file</button>
+          <button type="button" class="btn" id="restore-file">Restore from a file</button>
+        </div>
+        <input type="file" id="restore-input" accept="application/json,.json" hidden>
+        <label for="backup-repo" class="sub-label">Daily backup to GitHub</label>
+        <select id="backup-repo"></select>
+        <div class="row wrap">
+          <button type="button" class="btn" id="backup-now">Back up now</button>
+          <button type="button" class="btn" id="restore-github">Restore from GitHub</button>
+        </div>
+        <p class="hint" id="backup-status"></p>
+        <p class="hint">Daily backups need a <strong>private</strong> repo your GitHub token can write to: <a href="https://github.com/new?name=fletcher-backup&amp;visibility=private" target="_blank" rel="noopener">make one called fletcher-backup</a>, then <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">edit your token</a> to give it that repo with Contents: Read and write.</p>
+      </section>
+
       <section class="toggles">
         <label class="toggle"><input type="checkbox" id="opt-captions"> Show captions</label>
         <label class="toggle"><input type="checkbox" id="opt-greet"> Say hi when he wakes up</label>

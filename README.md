@@ -88,6 +88,13 @@ Tips:
   none of the free limits. It works best for the voice that taught him. The
   screen stays on while he listens, so a charger helps. If he wakes by
   accident, set Sensitivity to Picky; if he misses you, try Easy.
+- **Backup** (Settings): his memory lives only in the app, so back it up.
+  **Save a backup file** puts one in the Files app (iCloud Drive carries it
+  to a new phone), and **Restore from a file** brings it back. For automatic
+  daily backups, make a *private* GitHub repo called `fletcher-backup`, give
+  your Fletcher token access to it (Contents: Read and write), and pick it
+  under **Daily backup to GitHub**. Fletcher refuses public repos. Your
+  Gemini key and GitHub token are never in a backup.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -285,6 +292,7 @@ app/                     the web app (this is what gets hosted)
   js/archive.js          a year of talks (IndexedDB) and searching them
   js/quota.js            free-limit heads-ups: today's use, limits Google reported
   js/wakeword.js         "Hey Fletcher": learns the phrase, listens while he sleeps
+  js/backup.js           backups to a file or a private GitHub repo, and restoring
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper

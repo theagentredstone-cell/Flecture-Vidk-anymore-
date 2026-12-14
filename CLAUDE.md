@@ -141,6 +141,14 @@ has the user-facing overview and the step-by-step roadmap.
   `dev/test-wake.mjs` checks it with LibriSpeech clips: taught phrase found
   faster, slower, quieter, in noise and mid-speech; other speech never.
   Real-device accuracy still needs the owner's ears.
+- Backups (`backup.js`): a file (share sheet, so "Save to Files") or a
+  private GitHub repo (`settings.backupRepo`, checked private every time;
+  `fletcher.json` plus `talks/YYYY-MM.json`, only changed files re-uploaded,
+  once a day while open). A backup never includes `LOCAL_SETTINGS` (the key,
+  the token and per-device caches), notifications, location, timers or
+  usage. Restoring keeps this phone's key and token, merges the archive, and
+  reloads. If you add a new localStorage key that's part of his memory, add
+  it to `KEYS` in backup.js.
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

@@ -7,6 +7,7 @@ import { loadSettings, updateSettings, FEATURED_VOICES, OTHER_VOICES } from './s
 import { discoverLiveModels } from './brain/models.js';
 import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as preparePush, turnOn as pushTurnOn, turnOff as pushTurnOff, sendTest as pushSendTest, syncLetters, registerWorker, cleanHelper } from './push.js';
 import { whereAmI } from './places.js';
+import { makeBackup, describeBackup, restoreBackup, backupFile, readBackupFile, backupToGitHub, readFromGitHub, backupIfDue, backupState, setBackupRepo } from './backup.js';
 import { WakeWord, learn as learnWake, loadWake, forgetWake, setSensitivity, recordClip, blip } from './wakeword.js';
 import { keepScreenOn, allowScreenOff } from './wakelock.js';
 import { onQuota, usageToday, LABELS as QUOTA_LABELS, resetText } from './quota.js';
@@ -734,6 +735,127 @@ $('talks-clear').addEventListener('click', () => {
   if (confirm('Forget all your talks, recent and old? Fletcher will start fresh.')) forgetAllTalks();
 });
 
+// ---------- backups (backup.js) ----------
+
+let readyBackup = null; // made when Settings opens, so saving happens right in the tap
+
+async function prepareBackup() {
+  try {
+    readyBackup = backupFile(await makeBackup());
+  } catch (e) {
+    readyBackup = null;
+    log(`backup: ${e.message}`);
+  }
+}
+
+function renderBackup(message) {
+  const s = loadSettings();
+  const state = backupState();
+  const select = $('backup-repo');
+  select.innerHTML = '';
+  const choices = github.repos.filter((r) => r.private).map((r) => r.full_name);
+  if (s.backupRepo && !choices.includes(s.backupRepo)) choices.unshift(s.backupRepo);
+  select.append(new Option(github.connected ? 'Off' : 'Off (connect GitHub above)', ''));
+  for (const name of choices) select.append(new Option(name, name));
+  select.value = s.backupRepo || '';
+  select.disabled = !github.connected;
+  $('backup-now').disabled = !github.connected || !s.backupRepo;
+  $('restore-github').disabled = !github.connected || !s.backupRepo;
+  let text = message;
+  if (!text && s.backupRepo) {
+    if (state.problem) text = `The last backup didn't work: ${state.problem}`;
+    else if (state.repo === s.backupRepo && state.last) text = `Last backup to ${s.backupRepo}: ${new Date(state.last).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.`;
+    else text = 'No backup there yet.';
+  }
+  if (!text && github.connected && !choices.length) text = "None of your token's repos are private yet (see below).";
+  $('backup-status').textContent = text || '';
+}
+
+function downloadFile(file) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+$('backup-file').addEventListener('click', () => {
+  const file = readyBackup;
+  if (!file) {
+    renderBackup('Getting it ready... tap again in a second.');
+    prepareBackup();
+    return;
+  }
+  // On iPhone the share sheet has "Save to Files" (iCloud Drive keeps it safe).
+  if (navigator.canShare?.({ files: [file] })) {
+    navigator.share({ files: [file], title: 'Fletcher backup' })
+      .then(() => renderBackup('Saved. Keep it in Files or iCloud Drive.'))
+      .catch((e) => { if (e.name !== 'AbortError') { downloadFile(file); renderBackup(`Downloaded ${file.name}.`); } });
+  } else {
+    downloadFile(file);
+    renderBackup(`Downloaded ${file.name}.`);
+  }
+  prepareBackup();
+});
+
+async function restoreFrom(backup) {
+  if (!confirm(`Replace Fletcher's memory on this phone with ${describeBackup(backup)}? Your key and GitHub token stay as they are.`)) {
+    renderBackup('Nothing changed.');
+    return;
+  }
+  session.sleep();
+  await restoreBackup(backup);
+  renderBackup('Restored! Reloading...');
+  setTimeout(() => location.reload(), 600);
+}
+
+$('restore-file').addEventListener('click', () => $('restore-input').click());
+$('restore-input').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    await restoreFrom(await readBackupFile(file));
+  } catch (err) {
+    renderBackup(err.message);
+  }
+});
+
+async function backupNow() {
+  const repo = loadSettings().backupRepo;
+  if (!repo || !github.connected) return;
+  renderBackup('Backing up...');
+  try {
+    const r = await backupToGitHub(github.client(), repo);
+    renderBackup(r.uploaded ? `Backed up to ${repo} (${r.uploaded} file${r.uploaded === 1 ? '' : 's'} updated).` : `Backed up. Nothing had changed since last time.`);
+  } catch (e) {
+    renderBackup(e.message);
+  }
+}
+
+$('backup-repo').addEventListener('change', (e) => {
+  setBackupRepo(e.target.value);
+  if (e.target.value) backupNow();
+  else renderBackup('Daily backups are off.');
+});
+$('backup-now').addEventListener('click', backupNow);
+$('restore-github').addEventListener('click', async () => {
+  const repo = loadSettings().backupRepo;
+  renderBackup('Reading the backup...');
+  try {
+    await restoreFrom(await readFromGitHub(github.client(), repo));
+  } catch (e) {
+    renderBackup(e.message);
+  }
+});
+
+// Once a day while he's open (it only uploads what changed).
+const autoBackup = () => { if (github.connected) backupIfDue(github.client(), { log }); };
+setInterval(autoBackup, 30 * 60000);
+setTimeout(autoBackup, 5000);
+
 // ---------- "Hey Fletcher" (wakeword.js) ----------
 
 function wakeWordWanted() {
@@ -1208,6 +1330,9 @@ function openSettings() {
   renderPush();
   renderQuota();
   renderWake();
+  renderBackup();
+  prepareBackup();
+  if (github.connected && !github.repos.length) github.loadRepos().then(() => { if (dialog.open) renderBackup(); }, () => {});
   renderVoices();
   renderLook();
   $('gh-token').value = s.githubToken;
