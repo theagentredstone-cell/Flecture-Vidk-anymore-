@@ -14,6 +14,7 @@ import { loadSettings } from './settings.js';
 import { whereAmI, directionsLink, searchLink } from './places.js';
 import { generate, plain } from './textmodel.js';
 import { pushOn } from './push.js';
+import { bugReport } from './bugs.js';
 import { search as searchArchive } from './archive.js';
 import { startJob, loadJobs, findJob } from './jobs.js';
 
@@ -105,6 +106,17 @@ const GITHUB_TOOLS = [
         request: { type: 'STRING', description: 'What they want changed about you, in plain words.' },
       },
       required: ['request'],
+    },
+  },
+  {
+    name: 'report_bug',
+    description:
+      "When they say something in your app is broken or acting weird, send Claude a fix-it request: it includes the errors your app caught and a cleaned-up log (nothing personal). Like upgrade_myself, a card appears and nothing is sent until they tap Send.",
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        what_happened: { type: 'STRING', description: 'What went wrong, in their words, like "the captions stopped showing after I turned the camera on".' },
+      },
     },
   },
   {
@@ -337,6 +349,7 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'check_errands': return withGitHub(ctx, () => checkErrands(ctx.github));
     case 'reply_to_errand': return withGitHub(ctx, () => replyToErrand(ctx, args));
     case 'upgrade_myself': return withGitHub(ctx, () => upgradeMyself(ctx, args));
+    case 'report_bug': return withGitHub(ctx, () => upgradeMyself(ctx, { request: bugReport({ what: String(args.what_happened || '').trim() }), title: 'Let Claude fix this bug in Fletcher?' }));
     case 'install_upgrade': return withGitHub(ctx, () => installUpgrade(ctx, args));
     case 'who_is_talking': return whoIsTalking(ctx);
     case 'where_am_i': return whereAmITool();
@@ -757,7 +770,8 @@ async function replyToErrand(ctx, args) {
   };
 }
 
-async function upgradeMyself(ctx, args) {
+// Also used by the app's "Fix it" button (bugs.js), with a ready-made report.
+export async function upgradeMyself(ctx, args) {
   const github = ctx.github;
   await github.loadRepos();
   const self = github.selfRepo();
@@ -773,7 +787,7 @@ async function upgradeMyself(ctx, args) {
   }
   const request = String(args.request || '').trim();
   if (!request) return { response: { error: 'The request was empty.' } };
-  ctx.confirm({ kind: 'upgrade', title: 'Let Claude upgrade Fletcher?', repo: self.full_name, text: request }).then(async (edited) => {
+  ctx.confirm({ kind: 'upgrade', title: args.title || 'Let Claude upgrade Fletcher?', repo: self.full_name, text: request }).then(async (edited) => {
     if (edited === null) {
       ctx.note('(They cancelled the upgrade. Nothing was sent.)');
       return;

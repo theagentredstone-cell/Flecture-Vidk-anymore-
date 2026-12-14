@@ -184,6 +184,12 @@ has the user-facing overview and the step-by-step roadmap.
   a text model asking YES/NO. YES raises the alarm card (`kind: 'watch'`),
   `push.sendNow`, and a note. Stops on Stop, time (default 30 min, max 120)
   or a quota error. Keeps the screen on while watching.
+- Bugs (`bugs.js`): uncaught errors, unhandled rejections and tool
+  exceptions become a "Fix it" notice (once a day per bug; quota, permission
+  and network errors are ignored). Reports go to `upgrade_myself` (the Send
+  card, tap required) or `report_bug`. **Fletcher's repo is public**:
+  `safeLog` strips tool answers, quoted text, emails and key-like strings,
+  and reports never include conversations, notes or names. Keep it that way.
 - Screen size: an inline script in `index.html` sets `--app-h` to
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get

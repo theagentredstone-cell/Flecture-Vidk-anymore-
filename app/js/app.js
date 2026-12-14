@@ -10,6 +10,8 @@ import { whereAmI } from './places.js';
 import { prepareFile, ACCEPT as ATTACH_ACCEPT } from './attach.js';
 import { Gaze } from './gaze.js';
 import { Watch } from './watch.js';
+import { watchForBugs, onBug, bugReport } from './bugs.js';
+import { upgradeMyself } from './tools.js';
 import { sendNow as notifyNow } from './push.js';
 import { loadJobs, onJobs, onJobFinished, resumeJobs, summaryOf, forgetJob } from './jobs.js';
 import { makeBackup, describeBackup, restoreBackup, backupFile, readBackupFile, backupToGitHub, readFromGitHub, backupIfDue, backupState, setBackupRepo } from './backup.js';
@@ -659,6 +661,42 @@ function answerConfirm(send) {
 
 $('confirm-send').addEventListener('click', () => answerConfirm(true));
 $('confirm-cancel').addEventListener('click', () => answerConfirm(false));
+
+// ---------- he catches his own bugs (bugs.js) ----------
+
+watchForBugs();
+
+// Opens the same Send card as an upgrade, with the bug report filled in.
+async function offerFix() {
+  const ctx = {
+    github,
+    confirm: (card) => new Promise((resolve) => {
+      confirmQueue.push({ ...card, resolve });
+      if (confirmQueue.length === 1) showConfirm();
+    }),
+    note: (text) => session.tell(text),
+    notice: (text) => addCaptionLine('notice', (li) => { li.textContent = text; }),
+  };
+  try {
+    const r = await upgradeMyself(ctx, { request: bugReport(), title: 'Let Claude fix this bug in Fletcher?' });
+    if (r.response?.error) flash(r.response.error);
+  } catch (e) {
+    flash(`Couldn't get the fix ready: ${e.message}`);
+  }
+}
+
+onBug((bug) => {
+  log(`bug caught: ${bug.message}`);
+  addCaptionLine('notice', (li) => {
+    li.textContent = github.connected ? "Something went wrong in Fletcher's app." : "Something went wrong in Fletcher's app. (Connect GitHub in Settings to let Claude fix it.)";
+    if (github.connected) {
+      const fix = el('button', 'notice-btn', 'Fix it');
+      fix.type = 'button';
+      fix.addEventListener('click', offerFix);
+      li.append(fix);
+    }
+  });
+});
 
 // ---------- settings ----------
 

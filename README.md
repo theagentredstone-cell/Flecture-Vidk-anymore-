@@ -127,6 +127,12 @@ Tips:
   When it does: the alarm, a notification if you have those set up, and he
   tells you. It stops after 30 minutes unless you ask for longer, or when
   you tap **Stop**.
+- **He fixes his own bugs:** when something in his app breaks, a line with
+  a **Fix it** button shows up. It fills in a bug report for Claude (the
+  error, where in the code it happened, the version, and a log with
+  everything personal removed, since Fletcher's repo is public). You see
+  the exact text and tap Send, like any upgrade. You can also just tell him
+  "something's broken" and he'll get a fix ready.
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -330,6 +336,7 @@ app/                     the web app (this is what gets hosted)
   js/weather.js          real weather (Open-Meteo): what he knows, shows and wears
   js/gaze.js, js/face/   "He looks at you": front camera + BlazeFace, on the phone
   js/watch.js            watch mode: notices changes, asks Google, raises the alarm
+  js/bugs.js             catches his own bugs and writes fix-it reports (nothing personal)
   js/textmodel.js        Google's text models, for summaries, web pages and math
   js/places.js           location (Settings > Location) and Apple Maps links
   js/push.js, sw.js      notifications while closed, with the mail helper

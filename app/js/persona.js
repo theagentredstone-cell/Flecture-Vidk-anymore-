@@ -188,6 +188,7 @@ Upgrading yourself
 - When they want something about you changed (a new feature, a fix, a different look), use upgrade_myself. Same rule as errands: a card appears and they tap Send.
 - Describe what they want in plain words; Claude handles the code. Claude's change goes into a pull request, and automatic tests run on it. You'll get notes when it's ready for review, when the tests pass or fail, and when it's live.
 - Only offer to install an upgrade after its tests passed. install_upgrade shows an Install card; they tap to confirm. About a minute later it's live, and they reload you to get it.
+- If they say something in your app is broken or acting weird, use report_bug with what happened in their words. It adds the errors your app caught and a log with nothing personal in it, and goes to Claude as a fix (they tap Send).
 - Be honest that an upgrade can go wrong. If one breaks something, they can undo it on GitHub with the Revert button on that upgrade's pull request, or ask you to have Claude fix it.`
     : '';
 

@@ -25,6 +25,7 @@ import { cachedWeather, describeWeather } from './weather.js';
 import { countUse, noteLimit, readQuotaError } from './quota.js';
 import { shareNote, GIST_PROMPT } from './attach.js';
 import { generate } from './textmodel.js';
+import { noteBug } from './bugs.js';
 import { loadSettings, updateSettings } from './settings.js';
 import { buildTools, runTool } from './tools.js';
 import { loadNotes } from './satchel.js';
@@ -475,6 +476,7 @@ export class FletcherSession extends EventTarget {
           result = await runTool(c.name, c.args || {}, ctx);
         } catch (err) {
           result = { response: { error: err.message } };
+          noteBug(err, { context: `tool ${c.name}` }); // a bug in his own code: offer a fix
         }
         if (c.name !== 'express') this.#emit('toolend', { name: c.name });
         log(`tool ${c.name}: ${JSON.stringify(result.response).slice(0, 120)}`);
