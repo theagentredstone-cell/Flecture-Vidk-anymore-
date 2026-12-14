@@ -22,14 +22,199 @@
       d.dataset.theme = (!s.lookVersion && s.theme === 'night') ? 'courier' : (s.theme || 'courier');
       d.dataset.corners = s.corners || 'round';
       d.dataset.font = s.font || 'system';
-      d.dataset.bg = s.background || 'glow';
-      d.dataset.layout = s.layout || 'classic';
+      d.dataset.bg = ({ map: 'oldmap', stars: 'sky' })[s.background] || s.background || 'glow';
       d.dataset.brows = s.brows || 'on';
       d.dataset.outfit = ['courier', 'tunic', 'raincloak'].includes(s.outfit) ? s.outfit : 'tunic';
     } catch (e) { /* first visit or private mode */ }
   </script>
 </head>
 <body data-state="asleep">
+  <!-- The background scenery (Settings > Look > Background). Only the
+       chosen scene shows; its colors come from the theme (see app.css). -->
+  <div class="scenery" aria-hidden="true">
+    <div class="glow glow-top"></div>
+    <div class="glow glow-low"></div>
+
+    <svg class="scene scene-sky" width="100%" height="100%">
+      <defs>
+        <radialGradient id="sc-moon-halo"><stop offset="0" class="sc-moon-stop"/><stop offset="1" class="sc-moon-stop sc-stop-end"/></radialGradient>
+        <radialGradient id="sc-sun-halo"><stop offset="0" class="sc-sun-stop"/><stop offset="1" class="sc-sun-stop sc-stop-end"/></radialGradient>
+        <linearGradient id="sc-trail" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="-90" y2="-37"><stop offset="0" class="sc-trail-stop"/><stop offset="1" class="sc-trail-stop" stop-opacity="0"/></linearGradient>
+        <mask id="sc-crescent" maskContentUnits="userSpaceOnUse"><rect x="-40" y="-40" width="80" height="80" fill="#fff"/><circle cx="11" cy="-8" r="19" fill="#000"/></mask>
+      </defs>
+      <!-- night: stars, a few twinkling, a crescent moon and the odd shooting star -->
+      <g class="sky-night">
+        <circle class="sc-star tw tw1" cx="45.4%" cy="39.8%" r="1.4" fill-opacity="0.67"/>
+        <circle class="sc-star" cx="84.4%" cy="9.1%" r="1.7" fill-opacity="0.69"/>
+        <circle class="sc-star" cx="61.1%" cy="8.9%" r="1.4" fill-opacity="0.58"/>
+        <circle class="sc-star" cx="10.3%" cy="67.3%" r="0.7" fill-opacity="0.76"/>
+        <circle class="sc-star" cx="39.9%" cy="29.5%" r="0.9" fill-opacity="0.77"/>
+        <circle class="sc-star tw tw2" cx="82.2%" cy="2.6%" r="0.7" fill-opacity="0.51"/>
+        <circle class="sc-star" cx="25.0%" cy="1.6%" r="1.4" fill-opacity="0.6"/>
+        <circle class="sc-star" cx="58.8%" cy="9.4%" r="1" fill-opacity="0.78"/>
+        <circle class="sc-star" cx="50.0%" cy="50.5%" r="1.4" fill-opacity="0.79"/>
+        <circle class="sc-star" cx="41.0%" cy="39.0%" r="0.8" fill-opacity="0.82"/>
+        <circle class="sc-star tw tw3" cx="32.1%" cy="11.7%" r="1" fill-opacity="0.42"/>
+        <circle class="sc-star" cx="56.1%" cy="4.6%" r="0.8" fill-opacity="0.91"/>
+        <circle class="sc-star" cx="39.0%" cy="85.6%" r="0.7" fill-opacity="0.53"/>
+        <circle class="sc-star" cx="91.4%" cy="2.2%" r="1.2" fill-opacity="0.99"/>
+        <circle class="sc-star" cx="40.1%" cy="3.0%" r="1" fill-opacity="0.87"/>
+        <circle class="sc-star tw tw4" cx="27.7%" cy="3.6%" r="1.1" fill-opacity="0.41"/>
+        <circle class="sc-star" cx="41.3%" cy="81.1%" r="0.9" fill-opacity="0.55"/>
+        <circle class="sc-star" cx="11.3%" cy="2.5%" r="1.4" fill-opacity="0.51"/>
+        <circle class="sc-star" cx="55.8%" cy="29.0%" r="1" fill-opacity="0.99"/>
+        <circle class="sc-star" cx="76.1%" cy="26.5%" r="1.2" fill-opacity="0.47"/>
+        <circle class="sc-star tw tw1" cx="42.3%" cy="10.5%" r="1" fill-opacity="0.92"/>
+        <circle class="sc-star" cx="96.1%" cy="43.2%" r="0.7" fill-opacity="0.53"/>
+        <circle class="sc-star" cx="39.7%" cy="72.6%" r="0.8" fill-opacity="0.43"/>
+        <circle class="sc-star" cx="15.7%" cy="28.5%" r="0.7" fill-opacity="0.86"/>
+        <circle class="sc-star" cx="33.4%" cy="16.4%" r="0.8" fill-opacity="0.44"/>
+        <circle class="sc-star tw tw2" cx="21.7%" cy="47.8%" r="0.7" fill-opacity="0.76"/>
+        <circle class="sc-star" cx="37.6%" cy="29.6%" r="1.4" fill-opacity="0.9"/>
+        <circle class="sc-star" cx="14.7%" cy="23.6%" r="0.9" fill-opacity="0.59"/>
+        <circle class="sc-star" cx="23.7%" cy="45.0%" r="1" fill-opacity="0.5"/>
+        <circle class="sc-star" cx="62.5%" cy="39.2%" r="1.2" fill-opacity="0.93"/>
+        <circle class="sc-star tw tw3" cx="60.0%" cy="26.7%" r="0.8" fill-opacity="0.47"/>
+        <circle class="sc-star" cx="51.2%" cy="13.4%" r="1.2" fill-opacity="0.55"/>
+        <circle class="sc-star" cx="81.4%" cy="43.5%" r="1" fill-opacity="0.71"/>
+        <circle class="sc-star" cx="91.6%" cy="88.0%" r="0.9" fill-opacity="0.54"/>
+        <circle class="sc-star" cx="55.8%" cy="72.4%" r="0.8" fill-opacity="0.57"/>
+        <circle class="sc-star tw tw4" cx="90.5%" cy="10.0%" r="0.7" fill-opacity="0.44"/>
+        <circle class="sc-star" cx="41.4%" cy="13.0%" r="0.7" fill-opacity="0.51"/>
+        <circle class="sc-star" cx="37.3%" cy="41.1%" r="0.9" fill-opacity="0.46"/>
+        <circle class="sc-star" cx="14.9%" cy="29.3%" r="1.1" fill-opacity="0.79"/>
+        <circle class="sc-star" cx="68.5%" cy="42.3%" r="0.9" fill-opacity="0.75"/>
+        <circle class="sc-star tw tw1" cx="91.1%" cy="31.6%" r="1.1" fill-opacity="0.82"/>
+        <circle class="sc-star" cx="94.9%" cy="1.3%" r="0.8" fill-opacity="0.69"/>
+        <circle class="sc-star" cx="72.4%" cy="18.2%" r="0.8" fill-opacity="0.45"/>
+        <circle class="sc-star" cx="54.5%" cy="58.8%" r="0.9" fill-opacity="0.88"/>
+        <circle class="sc-star" cx="90.3%" cy="20.8%" r="1.4" fill-opacity="0.94"/>
+        <circle class="sc-star tw tw2" cx="86.0%" cy="26.3%" r="0.7" fill-opacity="0.92"/>
+        <circle class="sc-star" cx="57.1%" cy="46.5%" r="1.2" fill-opacity="0.63"/>
+        <circle class="sc-star" cx="2.7%" cy="3.0%" r="0.8" fill-opacity="0.78"/>
+        <circle class="sc-star" cx="97.9%" cy="75.7%" r="1.1" fill-opacity="0.63"/>
+        <circle class="sc-star" cx="72.8%" cy="41.9%" r="1.4" fill-opacity="0.68"/>
+        <circle class="sc-star tw tw3" cx="54.0%" cy="35.7%" r="1.7" fill-opacity="0.42"/>
+        <circle class="sc-star" cx="59.8%" cy="32.1%" r="1" fill-opacity="0.97"/>
+        <circle class="sc-star" cx="12.4%" cy="63.8%" r="1.4" fill-opacity="0.55"/>
+        <circle class="sc-star" cx="2.6%" cy="16.8%" r="1" fill-opacity="0.71"/>
+        <circle class="sc-star" cx="74.6%" cy="20.0%" r="1.4" fill-opacity="0.7"/>
+        <circle class="sc-star tw tw4" cx="24.9%" cy="25.2%" r="1" fill-opacity="0.52"/>
+        <circle class="sc-star" cx="43.3%" cy="66.8%" r="1" fill-opacity="0.93"/>
+        <circle class="sc-star" cx="38.8%" cy="42.2%" r="1.1" fill-opacity="0.53"/>
+        <circle class="sc-star" cx="14.6%" cy="20.7%" r="0.7" fill-opacity="0.83"/>
+        <circle class="sc-star" cx="93.7%" cy="15.0%" r="0.9" fill-opacity="0.47"/>
+        <circle class="sc-star tw tw1" cx="47.2%" cy="81.5%" r="1.2" fill-opacity="0.63"/>
+        <circle class="sc-star" cx="51.9%" cy="51.6%" r="1.4" fill-opacity="0.59"/>
+        <circle class="sc-star" cx="81.9%" cy="15.1%" r="0.7" fill-opacity="0.81"/>
+        <circle class="sc-star" cx="28.8%" cy="21.0%" r="0.7" fill-opacity="0.78"/>
+        <circle class="sc-star" cx="40.8%" cy="9.1%" r="1" fill-opacity="0.54"/>
+        <circle class="sc-star tw tw2" cx="15.2%" cy="2.1%" r="0.8" fill-opacity="0.67"/>
+        <circle class="sc-star" cx="62.6%" cy="49.7%" r="1.1" fill-opacity="0.98"/>
+        <circle class="sc-star" cx="67.9%" cy="9.7%" r="1.4" fill-opacity="0.55"/>
+        <circle class="sc-star" cx="70.8%" cy="60.9%" r="1.7" fill-opacity="0.83"/>
+        <circle class="sc-star" cx="18.9%" cy="14.7%" r="1.1" fill-opacity="0.72"/>
+        <circle class="sc-star tw tw3" cx="93.3%" cy="34.0%" r="0.9" fill-opacity="0.64"/>
+        <circle class="sc-star" cx="78.3%" cy="79.0%" r="0.8" fill-opacity="0.65"/>
+        <circle class="sc-star" cx="88.1%" cy="23.8%" r="1.4" fill-opacity="0.67"/>
+        <circle class="sc-star" cx="62.2%" cy="79.5%" r="1.2" fill-opacity="0.73"/>
+        <circle class="sc-star" cx="64.8%" cy="34.2%" r="1.1" fill-opacity="0.68"/>
+        <circle class="sc-star tw tw4" cx="64.7%" cy="10.0%" r="0.8" fill-opacity="0.53"/>
+        <circle class="sc-star" cx="88.8%" cy="88.5%" r="1" fill-opacity="0.72"/>
+        <circle class="sc-star" cx="78.2%" cy="18.3%" r="0.7" fill-opacity="0.61"/>
+        <circle class="sc-star" cx="9.5%" cy="28.4%" r="1.7" fill-opacity="0.65"/>
+        <circle class="sc-star" cx="28.2%" cy="80.7%" r="1" fill-opacity="0.89"/>
+        <circle class="sc-star tw tw1" cx="7.7%" cy="66.1%" r="0.9" fill-opacity="0.72"/>
+        <circle class="sc-star" cx="68.1%" cy="80.2%" r="1.4" fill-opacity="0.49"/>
+        <circle class="sc-star" cx="51.6%" cy="57.3%" r="1.4" fill-opacity="0.97"/>
+        <circle class="sc-star" cx="49.3%" cy="84.4%" r="0.8" fill-opacity="0.85"/>
+        <circle class="sc-star" cx="44.1%" cy="39.7%" r="1.7" fill-opacity="0.78"/>
+        <circle class="sc-star tw tw2" cx="52.2%" cy="71.3%" r="1.7" fill-opacity="0.55"/>
+        <circle class="sc-star" cx="66.6%" cy="85.2%" r="1" fill-opacity="0.58"/>
+        <circle class="sc-star" cx="15.2%" cy="38.3%" r="1" fill-opacity="0.74"/>
+        <circle class="sc-star" cx="21.0%" cy="37.4%" r="1.7" fill-opacity="0.4"/>
+        <circle class="sc-star" cx="38.1%" cy="37.7%" r="0.7" fill-opacity="0.71"/>
+        <circle class="sc-star tw tw3" cx="40.4%" cy="66.2%" r="0.8" fill-opacity="0.69"/>
+        <circle class="sc-star" cx="68.5%" cy="2.7%" r="1.7" fill-opacity="0.68"/>
+        <circle class="sc-star" cx="90.8%" cy="66.2%" r="1.2" fill-opacity="0.56"/>
+        <circle class="sc-star" cx="47.4%" cy="5.5%" r="1.2" fill-opacity="0.94"/>
+        <circle class="sc-star" cx="92.3%" cy="80.8%" r="1.7" fill-opacity="0.59"/>
+        <circle class="sc-star tw tw4" cx="20.1%" cy="45.8%" r="1" fill-opacity="0.48"/>
+        <svg x="14%" y="9%" overflow="visible"><path class="sc-star sc-sparkle tw tw2" d="M0 -4.5 Q0.8 -0.8 4.5 0 Q0.8 0.8 0 4.5 Q-0.8 0.8 -4.5 0 Q-0.8 -0.8 0 -4.5Z"/></svg>
+        <svg x="71%" y="27%" overflow="visible"><path class="sc-star sc-sparkle tw tw3" d="M0 -3.5 Q0.8 -0.8 3.5 0 Q0.8 0.8 0 3.5 Q-0.8 0.8 -3.5 0 Q-0.8 -0.8 0 -3.5Z"/></svg>
+        <svg x="36%" y="47%" overflow="visible"><path class="sc-star sc-sparkle tw tw1" d="M0 -3 Q0.8 -0.8 3 0 Q0.8 0.8 0 3 Q-0.8 0.8 -3 0 Q-0.8 -0.8 0 -3Z"/></svg>
+        <svg x="85%" y="15%" overflow="visible">
+          <circle r="80" fill="url(#sc-moon-halo)"/>
+          <circle r="22" class="sc-moon" mask="url(#sc-crescent)"/>
+        </svg>
+        <svg x="10%" y="7%" overflow="visible"><path class="sc-shoot" d="M0 0 L-90 -37" stroke="url(#sc-trail)"/></svg>
+      </g>
+      <!-- day: a soft sun and slow clouds -->
+      <g class="sky-day">
+        <svg x="85%" y="15%" overflow="visible">
+          <circle r="100" fill="url(#sc-sun-halo)"/>
+          <circle r="26" class="sc-sun"/>
+        </svg>
+        <svg x="10%" y="17%" overflow="visible"><g class="sc-cloud drift1"><path transform="scale(1.1)" d="M-52 10a15 15 0 0 1 9-25a22 22 0 0 1 38-12a25 25 0 0 1 43 7a17 17 0 0 1 15 30z"/></g></svg>
+        <svg x="96%" y="41%" overflow="visible"><g class="sc-cloud drift2"><path transform="scale(1.3)" d="M-52 10a15 15 0 0 1 9-25a22 22 0 0 1 38-12a25 25 0 0 1 43 7a17 17 0 0 1 15 30z"/></g></svg>
+        <svg x="6%" y="49%" overflow="visible"><g class="sc-cloud drift3"><path transform="scale(0.8)" d="M-52 10a15 15 0 0 1 9-25a22 22 0 0 1 38-12a25 25 0 0 1 43 7a17 17 0 0 1 15 30z"/></g></svg>
+        <svg x="80%" y="80%" overflow="visible"><g class="sc-cloud drift1"><path transform="scale(0.9)" d="M-52 10a15 15 0 0 1 9-25a22 22 0 0 1 38-12a25 25 0 0 1 43 7a17 17 0 0 1 15 30z"/></g></svg>
+        <svg x="14%" y="78%" overflow="visible"><g class="sc-cloud drift2"><path transform="scale(1.2)" d="M-52 10a15 15 0 0 1 9-25a22 22 0 0 1 38-12a25 25 0 0 1 43 7a17 17 0 0 1 15 30z"/></g></svg>
+        <svg x="64%" y="25%" overflow="visible"><g class="sc-birds drift3"><path d="M0 0q5 -5 9 0q4 -5 9 0M22 9q4 -4 7 0q3 -4 7 0"/></g></svg>
+      </g>
+    </svg>
+
+    <svg class="scene scene-hills" viewBox="0 0 400 500" preserveAspectRatio="xMidYMax meet" overflow="visible">
+      <path class="sc-hill-far" d="M-700 400V175C-500 160-300 185-150 170C-40 158 40 180 130 168C200 158 240 142 285 136C330 130 370 150 440 158C600 175 800 150 1100 165V600Z"/>
+      <!-- a castle on the far hill, with a lit window -->
+      <g class="sc-castle">
+        <path d="M271 140V118h5v3h3v-3h4v3h3v-3h5v12h4v-17l3-4 3 4v25z"/>
+        <path d="M301 109v-11" class="sc-pole"/>
+        <path d="M301 98l7 2.5-7 2.5z" class="sc-flag"/>
+        <rect x="279" y="126" width="3" height="4" rx="1.5" class="sc-window"/>
+        <rect x="299" y="116" width="2.5" height="3.5" rx="1.2" class="sc-window"/>
+      </g>
+      <path class="sc-road" d="M231 202C242 182 264 168 282 141L286 141C272 168 252 186 241 202Z"/>
+      <path class="sc-hill-mid" d="M-700 400V215C-450 195-250 225-80 205C20 193 80 178 150 186C220 194 260 214 330 206C400 198 470 188 600 200C800 215 950 200 1100 210V600Z"/>
+      <g class="sc-trees">
+        <path d="M58 187l5-16 5 16zM68 185l6-20 6 20zM80 183l4-13 4 13zM350 205l5-15 5 15zM361 203l6-19 6 19z"/>
+      </g>
+      <path class="sc-road" d="M193 252C185 234 222 222 212 199L217 199C229 222 196 234 207 252Z"/>
+      <path class="sc-hill-near" d="M-700 400V240C-400 230-200 255-20 248C80 244 140 240 200 248C270 257 330 262 420 252C600 236 900 250 1100 245V600Z"/>
+      <path class="sc-road" d="M110 600C110 470 140 420 176 380S214 290 197 250L205 250C230 292 214 330 188 385S170 480 250 600Z"/>
+      <g class="sc-trees sc-trees-near">
+        <path d="M-6 250l8-28 8 28zM8 248l10-36 10 36zM24 250l7-24 7 24zM370 258l8-26 8 26z"/>
+      </g>
+    </svg>
+
+    <svg class="scene scene-oldmap" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice">
+      <!-- coastlines (each drawn twice: a wide faint shore, then the ink line) -->
+      <g class="sc-coast">
+        <path id="sc-land-a" d="M-20 40C30 52 66 92 58 135C50 175 92 196 84 236C76 276 38 290 48 330C58 368 104 380 92 420C82 452 44 462 30 478C16 492 -6 494 -20 500Z"/>
+        <path id="sc-land-b" d="M300 255C318 236 352 240 366 258C382 278 372 300 384 318C394 336 372 356 348 350C326 344 318 330 300 326C280 322 270 300 278 284C284 272 290 266 300 255Z"/>
+      </g>
+      <g class="sc-ink">
+        <use href="#sc-land-a"/><use href="#sc-land-b"/>
+        <!-- mountains and little trees -->
+        <path d="M8 170l9-13 9 13M22 170l11-17 11 17M6 380l8-11 8 11M20 380l10-15 10 15M318 300l7-10 7 10M332 300l8-12 8 12"/>
+        <path d="M24 255a4 4 0 1 1 0.1 0M24 259v4M36 262a4 4 0 1 1 0.1 0M36 266v4M14 268a4 4 0 1 1 0.1 0M14 272v4"/>
+        <!-- waves -->
+        <path d="M120 70q4-4 8 0t8 0M262 130q4-4 8 0t8 0M372 200q4-4 8 0t8 0M110 400q4-4 8 0t8 0M300 420q4-4 8 0t8 0M180 620q4-4 8 0t8 0M290 610q4-4 8 0t8 0M110 700q4-4 8 0t8 0M240 760q4-4 8 0t8 0M20 560q4-4 8 0t8 0"/>
+        <!-- a small sea serpent -->
+        <path d="M206 650q6-10 12 0M222 650q6-10 12 0M238 650q5-8 10 0M190 650q-2-10 8-11q4 1 3 5"/>
+        <!-- compass rose -->
+        <g transform="translate(56 664)">
+          <circle r="24"/><circle r="19"/>
+          <path d="M0-30L5-5 30 0 5 5 0 30-5 5-30 0-5-5Z"/>
+          <path d="M0-30L5-5 0 0ZM30 0L5 5 0 0ZM0 30L-5 5 0 0ZM-30 0L-5-5 0 0Z" class="sc-ink-fill"/>
+          <text y="-35" text-anchor="middle">N</text>
+        </g>
+      </g>
+      <!-- Fletcher's route: marching dots from the coast to the X -->
+      <path class="sc-route" d="M40 486C70 540 110 600 170 612S300 640 342 598S372 470 356 420S330 350 332 306"/>
+      <path class="sc-x" d="M324 290l16 16M340 290l-16 16"/>
+    </svg>
+  </div>
   <div class="hero">
     <header class="top">
       <div class="brand"><img src="icons/icon-192.png" alt="" width="28" height="28"> Fletcher</div>
@@ -303,7 +488,6 @@
       <section id="look-section">
         <label>Look</label>
         <div class="themes" id="theme-list" role="radiogroup" aria-label="Color theme"></div>
-        <div class="style-row"><span>Layout</span><div class="seg" id="look-layout" role="radiogroup" aria-label="Layout"></div></div>
         <div class="style-row"><span>Corners</span><div class="seg" id="look-corners" role="radiogroup" aria-label="Corners"></div></div>
         <div class="style-row"><span>Font</span><div class="seg" id="look-font" role="radiogroup" aria-label="Font"></div></div>
         <div class="style-row"><span>Background</span><div class="seg" id="look-background" role="radiogroup" aria-label="Background"></div></div>

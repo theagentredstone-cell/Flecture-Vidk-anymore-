@@ -30,10 +30,6 @@
   --pressed-line: #4a5f70;
   --overlay: rgba(10, 16, 22, 0.88);
   --log-bg: #0b1117;
-  --hero-bg: #18242f;          /* the flat top section behind Fletcher */
-  --hero-ink: #f3ece2;
-  --hero-muted: #9fb0bf;
-  --hero-chip: rgba(255, 255, 255, 0.07);
   --bubble-user-ink: var(--text);
   --bubble-fox-ink: var(--text);
   --bubble-fox-line: transparent;
@@ -58,14 +54,14 @@
 
 /* ---------- color themes (Settings > Look) ---------- */
 
-/* Courier (the default): Fletcher's own colors. A flat teal top (his jacket)
-   so his orange stands out, warm paper below for the conversation, fox orange
-   for main buttons, scarf red to stop. No glows. */
+/* Courier (the default): Fletcher's own colors. Warm paper with a soft
+   sunny glow, his teal for your messages, fox orange for main buttons,
+   scarf red to stop. */
 :root[data-theme="courier"] {
   --bg: #f6f1ea; --bg-2: #ece5db; --card: #ffffff; --line: #e2d9cc;
   --text: #1d1915; --muted: #6e655b; --fox: #e2681c;
   --listen: #4cc995; --talk: #f39a4b; --warn: #e8b04a; --stop: #c63c30;
-  --glow: transparent; --pattern: rgba(29, 25, 21, 0.06); --accent-shadow: transparent;
+  --glow: #fbdcb4; --pattern: rgba(29, 25, 21, 0.06); --accent-shadow: rgba(226, 104, 28, 0.3);
   --on-accent: #ffffff;
   --bubble-user: #234f55; --bubble-user-ink: #f7f1e8;
   --bubble-fox: #ffffff; --bubble-fox-ink: #1d1915; --bubble-fox-line: #e2d9cc;
@@ -74,13 +70,12 @@
   --chip-ok: #dcf1e5; --chip-warn: #f8ebcf; --chip-bad: #fbe0dc;
   --ok-ink: #17784e; --warn-ink: #8a5a0c;
   --pressed-line: #b9ad9d; --overlay: rgba(246, 241, 234, 0.95); --log-bg: #efe8de;
-  --hero-bg: #234f55; --hero-ink: #f7f1e8; --hero-muted: #b8cfcd; --hero-chip: rgba(255, 255, 255, 0.1);
   --emblem-bg: #d9c39b; /* an old-parchment circle behind him, like a portrait on a letter */
+  --day: 1; --hill-tint: #2f5f66; /* his teal */
   color-scheme: light;
 }
 
 :root[data-theme="foxfire"] {
-  --hero-bg: #2b170c; --hero-ink: #fff0e0; --hero-muted: #d0a283; --hero-chip: rgba(255, 255, 255, 0.07);
   --bg: #170d07; --bg-2: #24140b; --card: #2b170c; --line: #4a2a15;
   --text: #fff0e0; --muted: #d0a283; --fox: #ff8a2a;
   --listen: #ffcf6b; --talk: #ff7b2a; --warn: #ff9e7a; --stop: #ff4d4d;
@@ -93,7 +88,6 @@
 }
 
 :root[data-theme="sunset"] {
-  --hero-bg: #2c1638; --hero-ink: #ffeef2; --hero-muted: #d4a5c4; --hero-chip: rgba(255, 255, 255, 0.08);
   --bg: #1b0f24; --bg-2: #2a1634; --card: #321a3c; --line: #52305e;
   --text: #ffeef2; --muted: #d4a5c4; --fox: #ff7a45;
   --listen: #ffc46b; --talk: #ff7a45; --warn: #ff9ec4; --stop: #ff5470;
@@ -106,7 +100,6 @@
 }
 
 :root[data-theme="autumn"] {
-  --hero-bg: #efe0cc; --hero-ink: #2d1b0e; --hero-muted: #8a6a52; --hero-chip: rgba(45, 27, 14, 0.07);
   --bg: #fbf3e8; --bg-2: #f3e4d2; --card: #fffaf3; --line: #e5cdb2;
   --text: #2d1b0e; --muted: #8a6a52; --fox: #e8701f;
   --listen: #2f9e6e; --talk: #e8701f; --warn: #c98a00; --stop: #d64545;
@@ -117,26 +110,27 @@
   --danger-text: #b3261e; --danger-line: #efb4ae;
   --chip-ok: #d9f2e6; --chip-warn: #fbedc4; --chip-bad: #fadbd8;
   --pressed-line: #c9a988; --overlay: rgba(251, 243, 232, 0.92); --log-bg: #f7ecdf;
+  --day: 1;
   color-scheme: light;
 }
 
 :root[data-theme="crush"] {
-  --hero-bg: #2a1608; --hero-ink: #ffe9d2; --hero-muted: #f0b27a; --hero-chip: rgba(255, 255, 255, 0.08);
   --bg: #ff8a2b; --bg-2: #ffa04f; --card: #ffb067; --line: #e06d10;
   --text: #2a1205; --muted: #6a3510; --fox: #2a1205;
   --listen: #0f6e4e; --talk: #2a1205; --warn: #7a2d00; --stop: #b3001b;
   --glow: #ffd08a; --pattern: rgba(90, 40, 5, 0.1);
+  --emblem-bg: #2a1608; /* he'd blend into the orange without it */
   --on-accent: #ffe9d2; --accent-shadow: rgba(42, 18, 5, 0.35);
   --bubble-user: #ffb878; --bubble-fox: #ffd0a0;
   --notice-bg: #ffe0b8; --notice-line: #d96a10; --notice-text: #5a2a05;
   --danger-text: #8a0012; --danger-line: #c8401a;
   --chip-ok: #ffd9a8; --chip-warn: #ffc98a; --chip-bad: #ffb0a0;
   --pressed-line: #7a3a08; --overlay: rgba(255, 138, 43, 0.92); --log-bg: #ffc58a;
+  --day: 1; --glow-2: rgba(255, 214, 150, 0.6); --cloud: #ffe4c4; --sun: #fff1c9;
   color-scheme: light;
 }
 
 :root[data-theme="forest"] {
-  --hero-bg: #16231b; --hero-ink: #eef5ea; --hero-muted: #9fb8a5; --hero-chip: rgba(255, 255, 255, 0.07);
   --bg: #0e1712; --bg-2: #16231b; --card: #1b2b21; --line: #2b4234;
   --text: #eef5ea; --muted: #9fb8a5; --fox: #ff8c3a;
   --listen: #7ee0a1; --talk: #ff8c3a; --warn: #e8c45a; --stop: #ef5b5b;
@@ -148,7 +142,6 @@
 }
 
 :root[data-theme="neon"] {
-  --hero-bg: #11111b; --hero-ink: #f5f5ff; --hero-muted: #9a9ac8; --hero-chip: rgba(255, 255, 255, 0.07);
   --bg: #07070c; --bg-2: #11111b; --card: #141424; --line: #2a2a48;
   --text: #f5f5ff; --muted: #9a9ac8; --fox: #ff8a1f;
   --listen: #29f0ff; --talk: #ff8a1f; --warn: #ffe14d; --stop: #ff3b6b;
@@ -189,23 +182,148 @@ body {
 
 button { font: inherit; color: inherit; }
 
-/* Backgrounds (Settings > Look): glow (default), plain, map grid, stars. */
-:root[data-bg="glow"] body {
-  background: radial-gradient(120% 60% at 50% 30%, var(--glow) 0%, transparent 60%), var(--bg);
+/* ---------- backgrounds (Settings > Look > Background) ----------
+   The scenery sits behind everything (index.html, .scenery):
+   glow (default): soft lights behind Fletcher and along the bottom that
+     breathe slowly and swell a little when he talks;
+   sky: stars, a moon and the odd shooting star on dark themes, a sun and
+     drifting clouds on light ones (light themes set --day: 1);
+   hills: rolling hills, a winding road and a far-off castle;
+   oldmap: an old courier's map with his route marching to the X;
+   plain: nothing.
+   Every color comes from the theme's variables. */
+
+:root {
+  --day: 0;
+  --glow-2: color-mix(in srgb, var(--fox) 16%, transparent);
+  --star: var(--text);
+  --moon: color-mix(in srgb, var(--text) 88%, var(--warn));
+  --sun: color-mix(in srgb, var(--warn) 60%, #fff);
+  --cloud: #fff;
+  --cloud-line: color-mix(in srgb, var(--line) 70%, transparent);
+  --hill-tint: var(--muted);
+  --hill-far: color-mix(in srgb, var(--bg) 90%, var(--hill-tint));
+  --hill-mid: color-mix(in srgb, var(--bg) 82%, var(--hill-tint));
+  --hill-near: color-mix(in srgb, var(--bg) 73%, var(--hill-tint));
+  --road: color-mix(in srgb, var(--bg) 70%, var(--warn));
+  --map-ink: color-mix(in srgb, var(--text) 22%, transparent);
+  --map-land: color-mix(in srgb, var(--text) 4%, transparent);
+  --map-shore: color-mix(in srgb, var(--text) 5%, transparent);
+  --map-route: color-mix(in srgb, var(--fox) 60%, transparent);
 }
-:root[data-bg="plain"] body { background: var(--bg); }
-:root[data-bg="map"] body {
-  background:
-    linear-gradient(var(--pattern) 1px, transparent 1px) 0 0 / 28px 28px,
-    linear-gradient(90deg, var(--pattern) 1px, transparent 1px) 0 0 / 28px 28px,
-    var(--bg);
+
+.scenery {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
 }
-:root[data-bg="stars"] body {
-  background:
-    radial-gradient(circle at 20% 30%, var(--pattern) 0 1.5px, transparent 2px) 0 0 / 90px 90px,
-    radial-gradient(circle at 70% 65%, var(--pattern) 0 1px, transparent 1.5px) 0 0 / 60px 60px,
-    radial-gradient(circle at 45% 80%, var(--pattern) 0 2px, transparent 2.5px) 0 0 / 140px 140px,
-    var(--bg);
+
+.scenery > * { display: none; }
+:root[data-bg="glow"] .glow,
+:root[data-bg="sky"] .glow,
+:root[data-bg="hills"] .glow,
+:root[data-bg="sky"] .scene-sky,
+:root[data-bg="hills"] .scene-hills,
+:root[data-bg="oldmap"] .scene-oldmap { display: block; }
+
+.glow { position: absolute; will-change: transform, opacity; }
+.glow-top {
+  left: -40%;
+  right: -40%;
+  top: -14%;
+  height: 82%;
+  background: radial-gradient(closest-side, var(--glow), color-mix(in srgb, var(--glow) 45%, transparent) 55%, transparent);
+  scale: calc(1 + var(--level) * 0.07);
+  animation: glow-breathe 9s ease-in-out infinite;
+}
+.glow-low {
+  left: -30%;
+  right: -30%;
+  bottom: -28%;
+  height: 58%;
+  background: radial-gradient(closest-side, var(--glow-2), transparent);
+  animation: glow-breathe 13s ease-in-out -5s infinite;
+}
+@keyframes glow-breathe {
+  0%, 100% { opacity: 0.8; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
+.scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* sky */
+.sky-night { opacity: calc(1 - var(--day)); }
+.sky-day { opacity: var(--day); }
+.sc-star { fill: var(--star); }
+.sc-sparkle { fill-opacity: 0.9; }
+.tw { animation: twinkle 4s ease-in-out infinite; }
+.tw2 { animation-duration: 5.5s; animation-delay: -2s; }
+.tw3 { animation-duration: 3.2s; animation-delay: -1s; }
+.tw4 { animation-duration: 6.5s; animation-delay: -3.5s; }
+@keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+.sc-moon { fill: var(--moon); }
+.sc-moon-stop { stop-color: var(--moon); stop-opacity: 0.25; }
+.sc-sun-stop { stop-color: var(--sun); stop-opacity: 0.55; }
+.sc-stop-end { stop-opacity: 0; }
+.sc-sun { fill: var(--sun); }
+.sc-trail-stop { stop-color: var(--star); }
+.sc-shoot {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: shoot 15s linear 4s infinite;
+}
+@keyframes shoot {
+  0% { transform: translate(0, 0); opacity: 0; }
+  1% { opacity: 0.9; }
+  6% { transform: translate(240px, 99px); opacity: 0; }
+  100% { transform: translate(240px, 99px); opacity: 0; }
+}
+.sc-cloud { fill: var(--cloud); stroke: var(--cloud-line); stroke-width: 1.5; }
+.sc-birds { fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; opacity: 0.6; }
+.drift1 { animation: drift 40s ease-in-out infinite alternate; }
+.drift2 { animation: drift 55s ease-in-out -20s infinite alternate-reverse; }
+.drift3 { animation: drift 47s ease-in-out -10s infinite alternate; }
+@keyframes drift { from { transform: translateX(-24px); } to { transform: translateX(24px); } }
+
+/* hills */
+.scene-hills { top: auto; height: 62%; }
+.sc-hill-far { fill: var(--hill-far); }
+.sc-hill-mid { fill: var(--hill-mid); }
+.sc-trees { fill: var(--hill-near); }
+.sc-hill-near { fill: var(--hill-near); }
+.sc-trees-near { fill: color-mix(in srgb, var(--hill-near) 75%, var(--muted)); }
+.sc-road { fill: var(--road); }
+.sc-castle { fill: var(--hill-mid); }
+.sc-pole { fill: none; stroke: var(--hill-mid); stroke-width: 1; }
+.sc-flag { fill: var(--stop); }
+.sc-window { fill: var(--fox); opacity: calc(1 - var(--day) * 0.7); }
+
+/* old map */
+.scene-oldmap {
+  background: radial-gradient(ellipse 75% 65% at 50% 45%, transparent 60%, color-mix(in srgb, var(--leather) 20%, transparent));
+}
+.sc-coast { fill: var(--map-land); stroke: var(--map-shore); stroke-width: 12; stroke-linejoin: round; }
+.sc-ink { fill: none; stroke: var(--map-ink); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.sc-ink text { fill: var(--map-ink); stroke: none; font: 600 13px ui-serif, Georgia, serif; }
+.sc-ink .sc-ink-fill { fill: var(--map-ink); }
+.sc-route {
+  fill: none;
+  stroke: var(--map-route);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 9;
+  animation: march 2.4s linear infinite;
+}
+@keyframes march { to { stroke-dashoffset: -18.2; } }
+.sc-x { fill: none; stroke: var(--map-route); stroke-width: 3; stroke-linecap: round; }
+
+@media (prefers-reduced-motion: reduce) {
+  .scenery * { animation: none !important; }
+  .glow-top { scale: none; }
 }
 
 /* ---------- the top section: header, status and Fletcher ---------- */
@@ -215,14 +333,9 @@ button { font: inherit; color: inherit; }
   flex-direction: column;
   align-items: center;
   padding: 0 20px 14px;
-  background: var(--hero-bg);
-  color: var(--hero-ink);
 }
 
 .hero .top { align-self: stretch; margin: 0 -20px; }
-.hero .icon-btn { color: var(--hero-muted); }
-.hero .icon-btn.cc[aria-pressed="true"] { color: var(--hero-ink); }
-.hero .message { color: var(--hero-muted); }
 
 /* ---------- header and status ---------- */
 
@@ -270,8 +383,8 @@ button { font: inherit; color: inherit; }
   margin-top: 4px;
   padding: 6px 14px;
   border-radius: var(--r-pill);
-  background: var(--hero-chip);
-  border: 0;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
   font-size: 14px;
   font-weight: 600;
   color: var(--state-color);
@@ -311,9 +424,9 @@ body[data-state="reconnecting"] .status .dot { animation: pulse 0.8s ease-in-out
 
 .emblem-wrap {
   position: relative;
-  width: min(58vw, 240px, 32dvh);
+  width: min(62vw, 250px, 34dvh);
   aspect-ratio: 1;
-  margin-top: 2vh;
+  margin-top: 3vh;
 }
 
 /* A solid circle behind the fox, for themes where he'd blend in (Orange Crush). */
@@ -338,8 +451,9 @@ body[data-state="reconnecting"] .status .dot { animation: pulse 0.8s ease-in-out
   inset: 4%;
   border-radius: 50%;
   border: 3px solid var(--state-color);
-  opacity: calc(0.55 + var(--level) * 0.45);
-  transform: scale(calc(1 + var(--level) * 0.08));
+  opacity: calc(0.35 + var(--level) * 0.65);
+  transform: scale(calc(1 + var(--level) * 0.12));
+  box-shadow: 0 0 calc(10px + var(--level) * 50px) color-mix(in srgb, var(--state-color) 55%, transparent);
   transition: border-color 0.3s;
 }
 
@@ -942,8 +1056,8 @@ body[data-captions="off"] .captions { visibility: hidden; }
   gap: 6px;
   padding: 4px 4px 4px 12px;
   border-radius: var(--r-pill);
-  background: var(--hero-chip);
-  color: var(--hero-ink);
+  background: var(--bg-2);
+  color: var(--text);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
@@ -955,7 +1069,7 @@ body[data-captions="off"] .captions { visibility: hidden; }
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--hero-muted);
+  color: var(--muted);
   font-size: 18px;
   line-height: 1;
 }
@@ -992,108 +1106,6 @@ body[data-captions="off"] .captions { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .alarm-card, .alarm-icon { animation: none; }
-}
-
-/* ---------- layouts (Settings > Look > Layout) ----------
-   The rules above are the Banner layout. The others adjust it:
-   classic (default): the original look, Fletcher floating on the background,
-     with the glowing ring and buttons;
-   chat: a small Fletcher at the top and the conversation filling the screen;
-   stage: a big Fletcher with his words as subtitles under him;
-   split: on wide screens, Fletcher on the left and the chat on the right
-     (on a phone it looks like Classic). */
-
-:root[data-layout="classic"] .hero,
-:root[data-layout="stage"] .hero,
-:root[data-layout="split"] .hero { background: transparent; color: var(--text); }
-:root[data-layout="classic"] .hero .icon-btn,
-:root[data-layout="stage"] .hero .icon-btn,
-:root[data-layout="split"] .hero .icon-btn { color: var(--muted); }
-:root[data-layout="classic"] .hero .icon-btn.cc[aria-pressed="true"],
-:root[data-layout="stage"] .hero .icon-btn.cc[aria-pressed="true"],
-:root[data-layout="split"] .hero .icon-btn.cc[aria-pressed="true"] { color: var(--text); }
-:root[data-layout="classic"] .hero .message,
-:root[data-layout="stage"] .hero .message,
-:root[data-layout="split"] .hero .message { color: var(--muted); }
-:root[data-layout="classic"] .status,
-:root[data-layout="stage"] .status,
-:root[data-layout="split"] .status { background: var(--bg-2); border: 1px solid var(--line); }
-
-/* Classic: the glow is part of the original look. */
-:root[data-layout="classic"] .emblem-wrap,
-:root[data-layout="split"] .emblem-wrap { width: min(62vw, 250px, 34dvh); margin-top: 3vh; }
-:root[data-layout="classic"] .ring,
-:root[data-layout="split"] .ring {
-  opacity: calc(0.35 + var(--level) * 0.65);
-  transform: scale(calc(1 + var(--level) * 0.12));
-  box-shadow: 0 0 calc(10px + var(--level) * 50px) color-mix(in srgb, var(--state-color) 55%, transparent);
-}
-:root[data-layout="classic"] .round.big,
-:root[data-layout="split"] .round.big { box-shadow: 0 6px 24px var(--accent-shadow); }
-:root[data-layout="classic"] .round.big.end,
-:root[data-layout="split"] .round.big.end { box-shadow: 0 6px 24px rgba(229, 83, 75, 0.35); }
-
-/* Chat: Fletcher small in the corner, conversation first. */
-:root[data-layout="chat"] .hero {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas: "top top" "emblem status" "emblem message" "chips chips" "viewer viewer";
-  column-gap: 14px;
-  justify-items: start;
-  align-items: center;
-  padding: 0 16px 10px;
-}
-:root[data-layout="chat"] .hero .top { grid-area: top; justify-self: stretch; margin: 0 -16px; }
-:root[data-layout="chat"] .emblem-wrap,
-:root[data-layout="chat"] body[data-vision="on"] .emblem-wrap { grid-area: emblem; width: 86px; margin: 0; }
-:root[data-layout="chat"] .status { grid-area: status; align-self: end; margin: 0; }
-:root[data-layout="chat"] .message { grid-area: message; align-self: start; margin: 4px 0 0; text-align: left; font-size: 14px; max-width: none; }
-:root[data-layout="chat"] .timer-chips { grid-area: chips; justify-content: flex-start; margin-top: 8px; }
-:root[data-layout="chat"] .viewer { grid-area: viewer; justify-self: stretch; max-width: none; height: 30dvh; margin-top: 10px; }
-:root[data-layout="chat"] .captions { max-width: 680px; }
-
-/* Stage: a big Fletcher, his words as subtitles. */
-:root[data-layout="stage"] .emblem-wrap { width: min(84vw, 420px, 46dvh); margin-top: 1vh; }
-:root[data-layout="stage"] .message { font-size: 14px; margin: 6px 0 2px; }
-:root[data-layout="stage"] .captions {
-  -webkit-mask-image: none;
-  mask-image: none;
-  max-width: 600px;
-  gap: 4px;
-  text-align: center;
-}
-:root[data-layout="stage"] .captions li {
-  align-self: center;
-  max-width: 100%;
-  background: none;
-  box-shadow: none;
-  padding: 2px 8px;
-  font-size: 19px;
-  font-weight: 600;
-  color: var(--text);
-}
-:root[data-layout="stage"] .captions li.user { font-size: 16px; font-weight: 500; color: var(--muted); }
-:root[data-layout="stage"] .captions li.notice { background: var(--notice-bg); font-size: 13px; font-weight: 500; color: var(--notice-text); }
-:root[data-layout="stage"] .captions li:not(:nth-last-child(-n + 3)) { display: none; }
-
-/* Split: side by side on wide screens (a computer or tablet). */
-@media (min-width: 760px) {
-  :root[data-layout="split"] body {
-    display: grid;
-    grid-template-columns: minmax(320px, 44%) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto auto;
-    grid-template-areas: "hero main" "hero type" "hero controls";
-    height: 100dvh;
-  }
-  :root[data-layout="split"] .hero { grid-area: hero; height: 100dvh; overflow-y: auto; background: var(--hero-bg); color: var(--hero-ink); }
-  :root[data-layout="split"] .hero .icon-btn { color: var(--hero-muted); }
-  :root[data-layout="split"] .hero .message { color: var(--hero-muted); }
-  :root[data-layout="split"] .status { background: var(--hero-chip); border: 0; }
-  :root[data-layout="split"] .emblem-wrap { width: min(34vw, 380px, 52dvh); margin-top: auto; }
-  :root[data-layout="split"] .timer-chips { margin-bottom: auto; }
-  :root[data-layout="split"] .stage { grid-area: main; padding-top: 20px; }
-  :root[data-layout="split"] .typebar { grid-area: type; }
-  :root[data-layout="split"] .controls { grid-area: controls; }
 }
 
 /* ---------- typing (quiet mode, or any time he's awake) ---------- */
@@ -1161,11 +1173,13 @@ body[data-captions="off"] .captions { visibility: hidden; }
   background: var(--fox);
   border-color: transparent;
   color: var(--on-accent);
+  box-shadow: 0 6px 24px var(--accent-shadow);
 }
 
 .round.big.end {
   background: var(--stop);
   color: #fff;
+  box-shadow: 0 6px 24px rgba(229, 83, 75, 0.35);
 }
 
 .round:active { transform: scale(0.96); }
