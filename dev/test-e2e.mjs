@@ -19,6 +19,7 @@ import { buildTools, runTool } from '../app/js/tools.js';
 import { readErrandStatus, cleanMarkdown, branchFromCompare, runState, selfRepoFromLocation, upgradeBrief } from '../app/js/github/watcher.js';
 import { CLAUDE_WORKFLOW } from '../app/js/github/claude-workflow.js';
 import { fbank as jsFbank, int16ToFloat } from '../app/js/voices/fbank.js';
+import { parseWhen, timeLeft, icsFor } from '../app/js/timers.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -69,9 +70,21 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","express","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","express","set_timer","remind","list_timers","cancel_timer","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","express"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","express","set_timer","remind","list_timers","cancel_timer"]');
+{
+  const at10 = new Date(2026, 11, 14, 10, 0);
+  check('reminder times: "18:30" means today', parseWhen('18:30', at10) === new Date(2026, 11, 14, 18, 30).getTime());
+  check('reminder times: "9am" after 9 means tomorrow', parseWhen('9am', at10) === new Date(2026, 11, 15, 9, 0).getTime());
+  check('reminder times: "6:30 pm"', parseWhen('6:30 pm', at10) === new Date(2026, 11, 14, 18, 30).getTime());
+  check('reminder times: a full date and time', parseWhen('2026-12-20T07:15', at10) === new Date(2026, 11, 20, 7, 15).getTime());
+  check('reminder times: nonsense is refused', parseWhen('soonish', at10) === null && parseWhen('25:00', at10) === null);
+  check('time left reads nicely', timeLeft(299000) === '4:59' && timeLeft(80 * 60000) === '1 h 20 min');
+  const ics = icsFor({ id: 'x1', label: 'Feed the dog, then walk', due: Date.UTC(2026, 11, 14, 18, 30) });
+  check('calendar events have an alert at the right time', /DTSTART:20261214T183000Z/.test(ics) && /BEGIN:VALARM/.test(ics) && /SUMMARY:Feed the dog\\, then walk/.test(ics));
+}
+check('persona explains timers and the calendar link', /Timers and reminders/.test(prompt) && /Add to Calendar/.test(prompt));
 check('persona tells him about his face', /Your face/.test(prompt) && /express tool/.test(prompt));
 const FIX = new URL('./fixtures/voices/', import.meta.url);
 const fixPcm = (n) => { const b = readFileSync(new URL(`${n}.i16`, FIX)); return new Int16Array(b.buffer, b.byteOffset, b.length / 2); };
@@ -487,6 +500,37 @@ try {
   check('his own words show on his face ("haha" makes him laugh)', !!(await waitFor(async () => (await hist()).includes('laugh'))));
   await waitFor(async () => (await st()) === 'listening');
   check('he fidgets on his own while listening', !!(await waitFor(async () => (await hist()).some((m) => m.startsWith('idle-')), 9000)), (await hist()).join(','));
+
+  // ---------- timers and reminders ----------
+  const cT = mock.latest();
+  r = await mock.callTool('set_timer', { minutes: 0, seconds: 2, label: 'pasta' });
+  check('set_timer starts a timer', r?.response?.result === 'timer started' && r.response.label === 'pasta');
+  check('the timer shows under Fletcher', !!(await waitFor(async () => /pasta/.test(await page.textContent('#timer-chips')))));
+  check('when it goes off, a banner shows', !!(await waitFor(() => page.isVisible('#alarm-card'), 5000)));
+  check('...saying which timer', (await page.textContent('#alarm-title')) === 'Timer done' && (await page.textContent('#alarm-label')) === 'pasta');
+  check('...and Fletcher is told to say it', !!(await waitFor(() => cT.texts.some((t) => /^\(Timer done: "pasta"\. Tell them now/.test(t)))));
+  check('...his satchel delivers it', (await hist()).includes('delivery'));
+  check('...and it leaves the list', !(await page.textContent('#timer-chips')).includes('pasta'));
+  await shot(page, '16-timer-done');
+  await page.click('#alarm-dismiss');
+  check('OK closes the banner', !(await page.isVisible('#alarm-card')));
+  r = await mock.callTool('set_timer', { minutes: 0 });
+  check('a zero-length timer is refused', /between 1 second and 7 days/.test(r?.response?.error || ''));
+
+  r = await mock.callTool('remind', { text: 'feed the dog', in_minutes: 90 });
+  check('remind sets a reminder', r?.response?.result === 'reminder set' && /Add to Calendar/.test(r.response.note));
+  const cal = await page.getAttribute('#captions li.notice a:has-text("Add to Calendar")', 'href');
+  check('...with an Add to Calendar link for the iPhone', /^data:text\/calendar/.test(cal || '') && /SUMMARY%3Afeed%20the%20dog/.test(cal || ''));
+  check('far-off reminders show their clock time', !!(await waitFor(async () => /feed the dog\s*\d{1,2}:\d{2}/.test(await page.textContent('#timer-chips')))), await page.textContent('#timer-chips'));
+  r = await mock.callTool('remind', { text: 'too late', at: '2000-01-01T10:00' });
+  check('a reminder in the past is refused', /already passed/.test(r?.response?.error || ''));
+  r = await mock.callTool('set_timer', { minutes: 25, label: 'homework' });
+  r = await mock.callTool('list_timers', {});
+  check('list_timers lists them', r?.response?.set?.map((x) => x.label).join() === 'homework,feed the dog', JSON.stringify(r?.response));
+  r = await mock.callTool('cancel_timer', { which: 'dog' });
+  check('cancel_timer cancels by name', r?.response?.result === 'cancelled' && r.response.cancelled[0] === 'feed the dog');
+  await page.click('#timer-chips li:has-text("homework") button');
+  check('tapping x on a timer cancels it', !!(await waitFor(async () => (await page.textContent('#timer-chips')) === '')));
 
   r = await mock.callTool('fly', {});
   check('an unknown tool gets an error answer, not silence', /no tool called fly/.test(r?.response?.error || ''));
@@ -923,6 +967,13 @@ try {
   check('Back to normal restores the original look', (await S(() => [document.documentElement.dataset.theme, document.documentElement.dataset.corners, document.documentElement.dataset.font, document.documentElement.dataset.bg].join())) === 'courier,round,system,glow');
   check('...and brings the eyebrows back', (await S(() => document.documentElement.dataset.brows)) === 'on');
   await page.click('#settings .sheet-head button');
+
+  // A timer that went off while Fletcher was closed shows when he opens.
+  await S(() => localStorage.setItem('fletcher.timers.v1', JSON.stringify([{ id: 'tmissed', kind: 'timer', label: 'laundry', due: Date.now() - 3 * 60000, created: Date.now() - 600000 }])));
+  await page.reload();
+  check('a timer that went off while closed shows when he opens', !!(await waitFor(() => page.isVisible('#alarm-card'))));
+  check('...marked as missed, with how long ago', /^Missed timer \(3 min ago\)$/.test(await page.textContent('#alarm-title')) && (await page.textContent('#alarm-label')) === 'laundry', await page.textContent('#alarm-title'));
+  await page.click('#alarm-dismiss');
 
   // Bad key.
   await page.click('#settings-btn');

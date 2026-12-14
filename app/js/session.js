@@ -30,8 +30,9 @@ const RECONNECT_DELAYS_MS = [0, 600, 1500, 3000, 6000];
 const FRAME_INTERVAL_MS = 1000; // one camera or screen snapshot per second
 
 export class FletcherSession extends EventTarget {
-  constructor({ endpoint, video, github, voices } = {}) {
+  constructor({ endpoint, video, github, voices, timers } = {}) {
     super();
+    this.timers = timers || null; // Timers: timers and reminders
     this.github = github || null; // GitHubWatcher: projects and Claude errands
     this.voices = voices || null; // VoiceID: who's talking
     this.endpoint = endpoint || null; // dev-only override of Google's address
@@ -113,6 +114,14 @@ export class FletcherSession extends EventTarget {
     if (!t || !this.brain?.connected) return false;
     this.brain.sendText(t);
     log('typed a message');
+    return true;
+  }
+
+  // Tells Fletcher something (a note in parentheses) if he's connected, e.g.
+  // that a timer went off, so he can say it out loud. Returns false if not.
+  tell(note) {
+    if (!this.brain?.connected) return false;
+    this.brain.sendText(note);
     return true;
   }
 
@@ -400,7 +409,7 @@ export class FletcherSession extends EventTarget {
         }
         if (c.name !== 'express') this.#emit('toolend', { name: c.name });
         log(`tool ${c.name}: ${JSON.stringify(result.response).slice(0, 120)}`);
-        if (result.notice) this.#emit('notice', { text: result.notice });
+        if (result.notice) this.#emit('notice', { text: result.notice, reminder: result.reminder });
         return { id: c.id, name: c.name, response: result.response };
       }));
       // Always answer, so Gemini never waits forever (unless this connection
@@ -537,6 +546,7 @@ export class FletcherSession extends EventTarget {
     return {
       github: this.github,
       voices: this.voices,
+      timers: this.timers,
       // Shows a Send/Cancel card; resolves to the (maybe edited) text, or null.
       confirm: (card) => new Promise((resolve) => this.#emit('confirm', { ...card, resolve })),
       // Tells Fletcher something later, e.g. once they tap Send.

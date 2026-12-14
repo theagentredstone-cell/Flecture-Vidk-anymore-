@@ -97,6 +97,10 @@ has the user-facing overview and the step-by-step roadmap.
   hard-coded colors, so every theme keeps working. A new theme needs an entry
   in `look.js` too. An inline script in `index.html` applies the saved look
   before the page draws.
+- Timers (`timers.js`): saved in localStorage and checked every second while
+  the page is open. Ones missed while closed fire as "missed" on the next
+  open. A web page can't run in the background on iPhone, so reminders offer
+  an `.ics` "Add to Calendar" link for real phone alerts.
 - `app/js/persona.js` is Fletcher's system instruction. When a step adds an
   ability, flip its flag in `CAPABILITIES`, so he never claims abilities he
   lacks (or denies ones he has).

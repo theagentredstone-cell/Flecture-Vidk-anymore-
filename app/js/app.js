@@ -13,6 +13,7 @@ import { CLAUDE_WORKFLOW } from './github/claude-workflow.js';
 import { VoiceID } from './voices/voices.js';
 import { Avatar } from './avatar.js';
 import { THEMES, STYLES, DEFAULT_LOOK, applyLook, surpriseLook } from './look.js';
+import { Timers, timeLeft, clockTime, icsLink, chime } from './timers.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -33,9 +34,10 @@ const github = new GitHubWatcher({
   log,
 });
 const voices = new VoiceID({ log });
-const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video'), github, voices });
+const timers = new Timers({ log });
+const session = new FletcherSession({ endpoint: DEV_ENDPOINT, video: $('viewer-video'), github, voices, timers });
 const avatar = new Avatar($('emblem'));
-window.__fletcher = { session, github, voices, avatar }; // handy for tests and debugging
+window.__fletcher = { session, github, voices, avatar, timers }; // handy for tests and debugging
 
 const STATUS = {
   asleep: 'Asleep',
@@ -179,8 +181,18 @@ function addCaptionLine(className, build) {
 }
 
 // "Saved to satchel: ..." and similar, so you always see what he stores.
+// Reminders get an "Add to Calendar" link, so the iPhone can remind them
+// even when Fletcher is closed.
 session.addEventListener('notice', (e) => {
-  addCaptionLine('notice', (li) => { li.textContent = e.detail.text; });
+  addCaptionLine('notice', (li) => {
+    li.textContent = e.detail.text;
+    if (e.detail.reminder) {
+      const a = link(icsLink(e.detail.reminder), 'Add to Calendar');
+      a.removeAttribute('target');
+      a.download = 'fletcher-reminder.ics';
+      li.append(a);
+    }
+  });
 });
 
 // Links to the pages Google Search used, under his answer.
@@ -336,6 +348,72 @@ function animate() {
   requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
+
+// ---------- timers and reminders ----------
+
+// Sounds need an unlocked AudioContext on iPhones; any tap unlocks one.
+let alarmCtx = null;
+document.addEventListener('pointerdown', () => {
+  if (session.ctx) return;
+  try {
+    alarmCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    alarmCtx.resume().catch(() => {});
+  } catch { /* no audio */ }
+});
+
+function renderTimers() {
+  const list = $('timer-chips');
+  const items = timers.list();
+  if (list.children.length !== items.length || [...list.children].some((li, i) => li.dataset.id !== items[i]?.id)) {
+    list.innerHTML = '';
+    for (const item of items) {
+      const li = el('li');
+      li.dataset.id = item.id;
+      li.append(el('span', 'what', item.label), el('span', 'left'));
+      const x = el('button', '', '\u00d7');
+      x.type = 'button';
+      x.setAttribute('aria-label', `Cancel ${item.label}`);
+      x.addEventListener('click', () => timers.cancel(item.id));
+      li.append(x);
+      list.append(li);
+    }
+  }
+  [...list.children].forEach((li, i) => {
+    const item = items[i];
+    li.querySelector('.left').textContent = item.kind === 'reminder' && item.due - Date.now() > 3600000 ? clockTime(item.due) : timeLeft(item.due - Date.now());
+  });
+}
+
+const alarms = [];
+
+function showAlarm() {
+  const a = alarms[0];
+  $('alarm-card').hidden = !a;
+  if (!a) return;
+  const { item, missed, late } = a;
+  const kind = item.kind === 'timer' ? 'Timer' : 'Reminder';
+  $('alarm-title').textContent = missed ? `Missed ${kind.toLowerCase()} (${Math.max(1, Math.round(late / 60000))} min ago)` : item.kind === 'timer' ? 'Timer done' : 'Reminder';
+  $('alarm-label').textContent = item.label;
+}
+
+timers.addEventListener('change', renderTimers);
+timers.addEventListener('due', (e) => {
+  const { item, missed, late } = e.detail;
+  alarms.push(e.detail);
+  if (alarms.length === 1) showAlarm();
+  chime(session.ctx?.state === 'running' ? session.ctx : alarmCtx);
+  if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([200, 100, 200]); // phones that can (not iPhones)
+  avatar.react('delivery', 2600);
+  avatar.react('alert', 1600);
+  const what = `${item.kind === 'timer' ? 'Timer done' : 'Reminder'}: "${item.label}"`;
+  session.tell(missed
+    ? `(${what}. It went off about ${Math.max(1, Math.round(late / 60000))} minutes ago while you were closed. Tell them now, in one short sentence.)`
+    : `(${what}. Tell them now, in one short sentence.)`);
+});
+$('alarm-dismiss').addEventListener('click', () => {
+  alarms.shift();
+  showAlarm();
+});
 
 // ---------- errands (GitHub) ----------
 
@@ -905,6 +983,9 @@ onLog((line) => {
   if (!s.lookVersion) updateSettings({ lookVersion: 2, theme: !s.theme || s.theme === 'night' ? 'courier' : s.theme });
 }
 applyLook(currentLook());
+renderTimers();
+setInterval(renderTimers, 1000);
+timers.start();
 fillVoices();
 applyCaptions(loadSettings().captions);
 $('screen-btn').hidden = !Vision.screenShareSupported(); // computers only

@@ -908,6 +908,76 @@ body[data-captions="off"] .captions { visibility: hidden; }
 
 .count { color: var(--muted); font-weight: 500; }
 
+/* ---------- timers and reminders ---------- */
+
+.timer-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.timer-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--hero-chip);
+  color: var(--hero-ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-chips .left { font-weight: 700; }
+.timer-chips button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--hero-muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.alarm-card {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 10px);
+  left: 12px;
+  right: 12px;
+  z-index: 25;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--card);
+  color: var(--text);
+  border: 2px solid var(--fox);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  animation: drop-in 0.3s ease-out;
+}
+
+.alarm-card[hidden] { display: none; }
+.alarm-icon { color: var(--fox); flex-shrink: 0; animation: ring 0.5s ease-in-out 4; }
+.alarm-text { flex: 1; min-width: 0; }
+.alarm-title { margin: 0; font-weight: 800; }
+.alarm-label { margin: 2px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+.captions li.notice a { color: inherit; font-weight: 700; margin-left: 6px; }
+
+@keyframes drop-in { from { transform: translateY(-20px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes ring { 0%, 100% { rotate: 0deg; } 25% { rotate: -14deg; } 75% { rotate: 14deg; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .alarm-card, .alarm-icon { animation: none; }
+}
+
 /* ---------- typing (quiet mode, or any time he's awake) ---------- */
 
 .typebar {

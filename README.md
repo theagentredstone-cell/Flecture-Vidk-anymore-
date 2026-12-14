@@ -77,6 +77,13 @@ Tips:
   Fletcher has eyebrows. It changes
   right away. **Surprise me** picks a random combo, and **Back to normal**
   undoes it all.
+- **Timers and reminders:** "set a timer for 20 minutes for the pasta", or
+  "remind me at 6:30 to feed the dog". They show under Fletcher with a
+  countdown (tap x to cancel). When one goes off, he chimes, shows a banner
+  and says it. Web pages can't run while closed, so they go off while
+  Fletcher is open; anything missed shows when you open him again. For
+  reminders later on, tap **Add to Calendar** so your iPhone reminds you even
+  when he's closed.
 - **Quiet mode** (Settings): for when you can't talk out loud. He wakes up
   with the mic off and his voice silent; you type in the box and read his
   replies in the captions. The speaker button turns his voice back on, and
@@ -226,6 +233,7 @@ app/                     the web app (this is what gets hosted)
                          npm test on pull requests, claude.yml runs Claude Code
   js/persona.js          Fletcher's personality and what he can do so far
   js/look.js             color themes and styles (the CSS is in css/app.css)
+  js/timers.js           timers and reminders, the chime, calendar (.ics) links
   js/avatar.js           his short moods (happy, thinking, satchel, delivery...);
                          the poses and animations live in css/app.css
 dev/
