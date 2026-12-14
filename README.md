@@ -137,6 +137,8 @@ Tips:
   models that can, he picks up your tone of voice, so he's calmer when you
   sound stressed and matches your energy when you're excited. If a model
   can't, he connects without it and remembers that.
+- **iPhone Shortcuts:** he can run your Shortcuts (real alarms, texts,
+  music, lights) after you tap Run. See [iPhone Shortcuts](#iphone-shortcuts).
 - **Voice:** Settings, then Voice. Puck is the default; Fenrir, Sadachbia,
   Achird and Zubenelgenubi are worth a try too.
 - **Which version do I have?** It's at the bottom of Settings. After an
@@ -194,6 +196,32 @@ Tips:
   not a lock. The Send tap is still what protects errands.
 - **Something wrong?** Open Settings, then Diagnostics, tap **Copy log**, and
   paste it to Claude.
+
+## iPhone Shortcuts
+
+Fletcher can run Shortcuts from Apple's Shortcuts app, so he can do real
+things on your phone: set real alarms, send texts, play music, turn lights
+off. Each time, a **Run** card shows what he'll run (you can change the text
+it passes) and nothing happens until you tap **Run**. Then the Shortcuts app
+opens for a moment; tap **◀ Fletcher** at the top left to come back.
+
+1. Make the shortcut in the Shortcuts app (recipes below).
+2. In Fletcher: **Settings > iPhone Shortcuts**, type its exact name (one
+   per line).
+3. Ask him: "set an alarm for 7", "text Mom I'm on my way", "lights off".
+
+Recipes (Shortcuts app, tap **+**, then **Add Action** and search for each):
+
+- **Set alarm**: *Get Dates from Input* (set it to *Shortcut Input*), then
+  *Create Alarm* with the time set to *Dates*. Name it `Set alarm`. Fletcher
+  passes the time, like "7:00 AM".
+- **Text Mom** (or anyone): *Send Message*, with the message set to
+  *Shortcut Input* and the recipient set to that person. Name it `Text Mom`.
+  It shows you the text before sending unless you turn off *Show When Run*.
+- **Lights off**: *Control Home*, pick the lights, set them off. Name it
+  `Lights off`.
+- **Play music**: *Play Music* with a playlist you like. Name it
+  `Play music`.
 
 ## Connecting GitHub (step 4)
 
