@@ -55,6 +55,11 @@ Tips:
 - **Camera:** tap the camera button and he sees what the back camera sees. The
   round-arrows button switches to the front camera. He gets one picture a
   second, and the preview shows exactly what he sees.
+- **Both cameras:** tap **Both** on the camera view and he sees the back and
+  front cameras together, as one picture with two halves (back on the left,
+  you on the right). iPhones can't run two cameras at once, so they take
+  turns every few seconds. Each half shows that camera's newest picture. Tap
+  **Both** again to go back to one camera.
 - **Screen sharing** only works on a computer (iPhones don't allow it). Open
   Fletcher in a computer browser and tap the screen button.
 - Pictures use up the free Gemini allowance faster than talking does, so turn
@@ -117,8 +122,12 @@ Tips:
   awake, his eyes follow your face using the front camera, and if you walk
   away for a while he notices when you're back. It all happens on your
   phone (Google's small BlazeFace model): the camera pictures never leave
-  it. If his camera is on and facing you, he uses that; facing away, he just
-  looks ahead.
+  it, and his brain doesn't get them either; only his eyes move. It works
+  with his camera off. If his camera is on and facing you (or Both is on),
+  he uses that; with just the back camera, he looks ahead. A line under the
+  switch in Settings says what it's doing ("He sees you", "Looking for
+  you"...). If it says no picture is coming, tap the screen once: iPhones,
+  especially in Low Power Mode, only start a video after a tap.
 - **Watch mode:** turn the camera on, point it at something, and say "tell
   me when the water boils" or "when the delivery truck shows up". A bar
   shows what he's watching for, and it keeps going after you end the chat.

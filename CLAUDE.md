@@ -41,7 +41,14 @@ has the user-facing overview and the step-by-step roadmap.
 - `app/js/vision.js` handles the camera or screen. `session.js` sends one
   JPEG snapshot a second (no bigger than 768px), sends the first snapshot
   before the "(Camera on...)" note so he can react to it, and tells him when
-  the picture stops so he never claims to see.
+  the picture stops so he never claims to see. "Both cameras" (`facing:
+  'both'`, the Both button): Safari on iPhone can't run two cameras at once
+  (the second ends the first), so vision.js takes turns (`bothTiming`, back
+  4 s / front 3 s), keeps each camera's last picture (`sidePicture`), and
+  sends one 768 px picture with labeled halves (back left, front right).
+  Swaps fire `swapstart`/`swapend`, and the session restarts the mic if iOS
+  dropped it (`visionSwapping`). The preview is split the same way: each
+  half shows its last picture with the live video on top.
 - Tools: `app/js/tools.js` declares them (Google Search runs on Google's side;
   `remember`/`forget` run on the phone against `satchel.js`). `session.js`
   answers every tool call, even unknown ones, so Gemini never waits forever.
@@ -179,8 +186,15 @@ has the user-facing overview and the step-by-step roadmap.
   tflite) on the vendored ONNX Runtime, 5 times a second on a mirrored
   128x128 center square; anchors are decoded in the worker. Own front-camera
   stream unless the main camera faces them (then it borrows that video);
-  never runs while asleep. Its own video must be in the page (`.gaze-video`,
-  2 px, nearly invisible), or iPhones stop sending its pictures. iPhones run
+  never runs while asleep. Nothing from it goes to the brain (only the
+  'back' note). Its own video is made once and kept in the page
+  (`.gaze-video`, 2 px, nearly invisible; iPhones stop sending pictures from
+  a video that isn't), and every tap calls `gaze.unlock()`, since iPhones
+  (always in Low Power Mode) only start a video from a tap. With no picture
+  for 2.5 s its status says to tap; `#gaze-status` under the Settings
+  switch shows the status or why it's resting. If iOS ends its camera
+  ('lost'), app.js reopens it (at most every 10 s). With both cameras on it
+  borrows the front `sidePicture`. iPhones run
   one camera at a time, so it steps aside while his back camera or watch
   mode has the camera (`watch.usingCamera`; `watchFor` claims the camera
   before it changes hands) and borrows watch mode's video if that's the

@@ -568,7 +568,8 @@ async function watchFor(ctx, args) {
   ctx.watch.claim?.(true);
   try {
     if (camera) await ctx.cameraOff?.();
-    await ctx.watch.start({ what, minutes, facing: camera?.facing || 'environment', video: document.getElementById('watch-video') });
+    // (With both cameras on, it watches with the back one.)
+    await ctx.watch.start({ what, minutes, facing: camera?.facing === 'user' ? 'user' : 'environment', video: document.getElementById('watch-video') });
   } catch (e) {
     return { response: { error: `Couldn't start watching: ${e.message}` } };
   } finally {

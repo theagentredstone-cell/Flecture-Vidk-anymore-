@@ -258,7 +258,12 @@
 
     <div class="viewer" id="viewer" hidden>
       <video id="viewer-video" playsinline muted autoplay></video>
+      <canvas class="both-still" id="viewer-back" aria-hidden="true"></canvas>
+      <canvas class="both-still" id="viewer-front" aria-hidden="true"></canvas>
+      <span class="both-name both-back" aria-hidden="true">Back</span>
+      <span class="both-name both-front" aria-hidden="true">Front</span>
       <span class="seeing-badge" id="seeing-badge">He can see this</span>
+      <button type="button" class="both-btn" id="both-btn" aria-pressed="false" aria-label="Use both cameras">Both</button>
       <button class="icon-btn flip" id="flip-btn" aria-label="Switch between front and back camera">
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 5V2L8 6l4 4V7a5 5 0 0 1 4.9 6h2.05A7 7 0 0 0 12 5zm0 12a5 5 0 0 1-4.9-6H5.05A7 7 0 0 0 12 19v3l4-4-4-4v3z"/></svg>
       </button>
@@ -746,6 +751,7 @@
         <label class="toggle"><input type="checkbox" id="opt-quiet"> Quiet mode: no mic and no sound; type to him and read his replies</label>
         <label class="toggle"><input type="checkbox" id="opt-tone"> He hears how you sound: your tone of voice shapes how he answers (on voice models that can)</label>
         <label class="toggle"><input type="checkbox" id="opt-gaze"> He looks at you: his eyes follow your face while he's awake (front camera; the pictures stay on this phone)</label>
+        <p class="hint gaze-status" id="gaze-status" hidden></p>
         <p class="hint">Group and quiet mode apply the next time he wakes up. Some voice models can't do group mode; if so, he says so.</p>
       </section>
 

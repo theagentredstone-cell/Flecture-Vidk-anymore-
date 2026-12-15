@@ -364,13 +364,51 @@ $('flip-btn').addEventListener('click', async () => {
     visionError(e, 'camera');
   }
 });
+$('both-btn').addEventListener('click', async () => {
+  try {
+    await session.toggleBothCameras();
+  } catch (e) {
+    visionError(e, 'camera');
+  }
+});
+
+// Both cameras: the preview is split like his picture (back left, front
+// right). Each half shows that camera's last picture, and the camera that's
+// on now plays live on top of its half (so switching never flashes black).
+function showBothPreview(live) {
+  if (live) $('viewer').dataset.live = live === 'user' ? 'front' : 'back';
+  for (const [facing, id] of [['environment', 'viewer-back'], ['user', 'viewer-front']]) {
+    const still = session.vision.sidePicture(facing);
+    const c = $(id);
+    c.width = still.width || 1;
+    c.height = still.height || 1;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    if (!still.width) continue;
+    g.save();
+    if (facing === 'user') { // the front camera shows mirrored, like a mirror
+      g.translate(c.width, 0);
+      g.scale(-1, 1);
+    }
+    g.drawImage(still, 0, 0);
+    g.restore();
+  }
+}
+session.vision?.addEventListener('swapstart', () => showBothPreview()); // the camera being left keeps its newest picture
+session.vision?.addEventListener('live', (e) => showBothPreview(e.detail.live));
 
 session.addEventListener('vision', (e) => {
   const { source, facing } = e.detail;
   body.dataset.vision = source ? 'on' : 'off';
   $('viewer').hidden = !source;
   $('viewer').classList.toggle('mirror', source === 'camera' && facing === 'user');
-  $('flip-btn').hidden = source !== 'camera';
+  const both = source === 'camera' && facing === 'both';
+  $('viewer').classList.toggle('both', both);
+  if (both) showBothPreview(session.vision.live);
+  $('flip-btn').hidden = source !== 'camera' || both;
+  $('both-btn').hidden = source !== 'camera';
+  $('both-btn').setAttribute('aria-pressed', String(both));
+  $('both-btn').setAttribute('aria-label', both ? 'Use one camera' : 'Use both cameras');
   $('seeing-badge').textContent = source === 'screen' ? 'He can see your screen' : 'He can see this';
   $('camera-btn').setAttribute('aria-pressed', String(source === 'camera'));
   $('camera-btn').setAttribute('aria-label', source === 'camera' ? 'Turn camera off' : 'Turn camera on');
@@ -1257,34 +1295,39 @@ $('watch-stop').addEventListener('click', () => watch.stop('stopped'));
 // ---------- "He looks at you" (gaze.js) ----------
 
 let gazeVision = { source: null, facing: 'environment' };
+let gazeAside = ''; // why it's not looking right now, for Settings
 
 function gazeWanted() {
   return loadSettings().gaze && ['listening', 'speaking'].includes(session.state) && document.visibilityState === 'visible';
 }
 
 // Starts or stops following their face, sharing the camera when it's on.
+// It only turns his eyes: nothing from it goes to his brain.
 async function updateGaze() {
-  if (!gazeWanted()) {
+  const stepAside = (why) => {
+    gazeAside = why;
     if (gaze.running) gaze.stop();
-    return;
-  }
+    showGazeStatus();
+  };
+  if (!gazeWanted()) return stepAside(loadSettings().gaze ? "Starts when he's awake." : '');
   // iPhones run one camera at a time: if his camera (or watch mode's) is on,
   // share its picture when it faces them, or else just look ahead.
   const { source, facing } = gazeVision;
   let borrow = null;
   if (watch.usingCamera) {
-    if (!watch.watching || watch.facing !== 'user') {
-      if (gaze.running) gaze.stop();
-      return;
-    }
+    if (!watch.watching || watch.facing !== 'user') return stepAside('Resting while watch mode uses the camera.');
     borrow = { video: $('watch-video') };
-  } else if (source === 'screen' || (source === 'camera' && facing !== 'user')) {
-    if (gaze.running) gaze.stop(); // the camera faces away from them: just look ahead
-    return;
+  } else if (source === 'screen') {
+    return stepAside('Resting while you share your screen.');
+  } else if (source === 'camera' && facing === 'both') {
+    borrow = { video: session.vision.sidePicture('user') }; // the front half of both cameras
+  } else if (source === 'camera' && facing !== 'user') {
+    return stepAside('Resting while the back camera is on.'); // it faces away from them: just look ahead
   } else if (source === 'camera') {
     borrow = { video: $('viewer-video') };
   }
-  if (gaze.running && gaze.borrowed?.video === borrow?.video) return;
+  gazeAside = '';
+  if (gaze.running && gaze.borrowed?.video === borrow?.video) return showGazeStatus();
   if (gaze.running) gaze.stop();
   try {
     await gaze.start({ borrow });
@@ -1292,7 +1335,49 @@ async function updateGaze() {
     log(`looking at you: ${e.message}`);
     if (e.name === 'NotAllowedError') flash('To look at you, Fletcher needs the camera. Allow it, or turn "He looks at you" off in Settings.');
   }
+  showGazeStatus();
 }
+
+// The line under "He looks at you" in Settings, so you can tell what it's doing.
+function showGazeStatus() {
+  const el = $('gaze-status');
+  let text = '';
+  if (loadSettings().gaze) {
+    if (gazeAside) text = gazeAside;
+    else {
+      const camera = gaze.borrowed ? ' (using the camera view)' : '';
+      text = {
+        off: '',
+        starting: 'Opening the front camera...',
+        'no-picture': "The front camera is on, but no picture is coming yet. Tap the screen once to start it.",
+        looking: `Looking for you...${camera}`,
+        seeing: `He sees you.${camera}`,
+        error: `Couldn't use the front camera: ${gaze.statusMessage}`,
+      }[gaze.status] || '';
+    }
+  }
+  el.textContent = text;
+  el.hidden = !text;
+}
+gaze.addEventListener('status', () => showGazeStatus());
+
+// iPhones only start a video from a tap (always, in Low Power Mode). Any tap
+// lets the face camera's video play from then on.
+document.addEventListener('pointerdown', () => {
+  if (loadSettings().gaze) gaze.unlock();
+}, { capture: true });
+
+// The phone took the face camera away (another camera started, or the app was
+// put away and back): open it again if it's still wanted, at most every 10 s.
+let gazeReopened = 0;
+gaze.addEventListener('lost', () => {
+  setTimeout(() => {
+    if (!gaze.running || gaze.borrowed || gaze.stream?.active || Date.now() - gazeReopened < 10000) return;
+    gazeReopened = Date.now();
+    gaze.stop();
+    updateGaze();
+  }, 1500);
+});
 
 gaze.addEventListener('look', (e) => {
   const { x, y, present } = e.detail;
@@ -1320,6 +1405,7 @@ $('opt-tone').addEventListener('change', (e) => {
 
 $('opt-gaze').addEventListener('change', (e) => {
   updateSettings({ gaze: e.target.checked });
+  if (e.target.checked) gaze.unlock();
   updateGaze(); // inside this tap, so the camera can ask for permission
 });
 

@@ -832,8 +832,10 @@ body[data-state="error"] .message { color: var(--danger-text); }
   padding: 4px 10px;
   border-radius: var(--r-pill);
   background: rgba(0, 0, 0, 0.6);
+  color: #fff; /* readable on the dark picture in every theme */
   font-size: 13px;
   font-weight: 600;
+  z-index: 2;
 }
 
 .seeing-badge::before {
@@ -856,6 +858,71 @@ body[data-state="error"] .message { color: var(--danger-text); }
 }
 
 .icon-btn.flip[hidden] { display: none; }
+
+/* Both cameras: two halves like his picture, back on the left, front on the
+   right. The camera that's on now is live in its half; the other half is
+   that camera's last picture. */
+.both-still, .both-name { display: none; }
+.viewer.both video,
+.viewer.both .both-still {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.viewer.both video { z-index: 1; background: transparent; }
+.viewer.both #viewer-back,
+.viewer.both[data-live="back"] video { left: 0; }
+.viewer.both #viewer-front,
+.viewer.both[data-live="front"] video { left: 50%; }
+.viewer.both[data-live="front"] video { transform: scaleX(-1); }
+.viewer.both::after { /* the line between the halves */
+  content: "";
+  z-index: 2;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.viewer.both .both-name {
+  display: block;
+  position: absolute;
+  z-index: 2;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.viewer.both .both-back { left: 8px; }
+.viewer.both .both-front { right: 8px; } /* not under his little picture in the middle */
+
+.both-btn {
+  position: absolute;
+  z-index: 2;
+  top: 58px;
+  right: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.both-btn[aria-pressed="true"] { background: var(--fox); color: #1b1410; }
+.both-btn[hidden] { display: none; }
+.viewer.both .both-btn { top: 6px; } /* the flip button is hidden in "both" */
+
+.gaze-status { margin: 2px 0 10px; }
 
 /* With the camera on, Fletcher shrinks to a little avatar under the picture. */
 body[data-vision="on"] .emblem-wrap {
