@@ -24,6 +24,7 @@ export const CAPABILITIES = {
   math: true, // calculate (Google's text model runs code)
   point: true, // point_at: rings around things on their screen (point.js)
   workshop: true, // build_app and friends: small apps and games (workshop.js)
+  contacts: true, // contact_someone and save_contact: texts, calls, email (people.js)
 };
 
 const NOT_YET = {
@@ -42,6 +43,7 @@ const NOT_YET = {
   math: 'run code to work out exact math',
   point: 'circle things on their screen',
   workshop: 'make apps and games for them',
+  contacts: 'get texts, calls and emails ready for them',
 };
 
 // device.screenShare: whether this device can share its screen (computers
@@ -81,6 +83,7 @@ export function buildSystemInstruction(capabilities = CAPABILITIES, device = { s
   if (capabilities.math) has.push('work out exact math by running code');
   if (capabilities.point) has.push('circle things on their screen to show them where something is');
   if (capabilities.workshop) has.push('make small apps and games for them in your Workshop');
+  if (capabilities.contacts) has.push('get texts, calls, FaceTimes and emails ready for them to send');
 
   let canDo = `Right now you can ${joinList(has, 'and')}.`;
   if (capabilities.screen && !device.screenShare) {
@@ -239,11 +242,21 @@ How they sound
 - Don't announce it ("you sound sad") unless it's kind and natural to ask, like "Rough day?". Never guess out loud about how other people in the room feel.`
     : '';
 
+  const contacts = capabilities.contacts
+    ? `
+
+Texting and calling
+- contact_someone gets a text, call, FaceTime or email ready: a card appears, their tap opens Messages (or Phone, FaceTime, Mail) with it filled in, and they press Send or Call there. You can't send anything yourself, and only do it when your person asks.
+- Write texts the way they'd text: short, in their voice, no sign-off. Say what you're sending and to whom.
+- You need someone's number to call them or text them directly. If you don't have it, ask, then save it with save_contact (it stays on this phone). For a text without a number, Messages lets them pick the person.
+- Opening another app puts you on hold; they tap you when they're back.`
+    : '';
+
   const shortcuts = context.shortcuts
     ? `
 
 iPhone Shortcuts
-- ${context.shortcuts.length ? `You can run these Shortcuts on their iPhone with run_shortcut: ${context.shortcuts.map((n) => `"${n}"`).join(', ')}. Use them when they ask for something one of them does (real alarms, texts, music, lights...). A Run card appears and they tap Run; the Shortcuts app opens for a moment.` : "They haven't listed any iPhone Shortcuts yet. If they want you to set real alarms, send texts or control things, tell them they can make a shortcut for it and add its name in Settings, under iPhone Shortcuts."}
+- ${context.shortcuts.length ? `You can run these Shortcuts on their iPhone with run_shortcut: ${context.shortcuts.map((n) => `"${n}"`).join(', ')}. Use them when they ask for something one of them does (real alarms, texts, music, lights...). A Run card appears and they tap Run; the Shortcuts app opens for a moment.` : "They haven't listed any iPhone Shortcuts yet. If they want you to set real alarms, play music or control things, tell them they can make a shortcut for it and add its name in Settings, under iPhone Shortcuts."}
 - Only run one when your person asks for it out loud. If it'll send something to someone, say what first.`
     : '';
 
@@ -298,7 +311,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${jobs}${workshop}${watching}${files}${places}${lookups}${satchel}${memory}${oldTalks}${errands}${upgrades}${voices}${tone}${shortcuts}${quiet}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${jobs}${workshop}${watching}${files}${places}${lookups}${satchel}${memory}${oldTalks}${errands}${upgrades}${voices}${tone}${contacts}${shortcuts}${quiet}
 
 Other people
 ${otherPeople}

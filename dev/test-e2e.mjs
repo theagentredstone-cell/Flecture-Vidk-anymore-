@@ -29,6 +29,7 @@ import { visemeFrom } from '../app/js/lipsync.js';
 import { FakeStorage } from './fake-storage.mjs';
 import { cleanUrl } from '../app/js/tools.js';
 import { parseBoxes, describeSpot, mirrorBox, pointPrompt } from '../app/js/point.js';
+import { cleanPhone, cleanEmail, smsUrl, telUrl, faceTimeUrl, mailUrl } from '../app/js/people.js';
 import { extractHtml, titleOf, wrapApp, sharePage, slugFor, shareUrl, shareOutdated } from '../app/js/workshop.js';
 
 // The fake phone is in Springfield, Illinois, so use its time zone (sun
@@ -84,9 +85,9 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","point_at","build_app","change_app","open_app","my_apps","share_app","send_to_app","check_app","start_job","check_jobs","read_report","watch_for","stop_watching","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","report_bug","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","point_at","build_app","change_app","open_app","my_apps","share_app","send_to_app","check_app","start_job","check_jobs","read_report","watch_for","stop_watching","contact_someone","save_contact","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","report_bug","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","point_at","build_app","change_app","open_app","my_apps","share_app","send_to_app","check_app","start_job","check_jobs","read_report","watch_for","stop_watching","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","point_at","build_app","change_app","open_app","my_apps","share_app","send_to_app","check_app","start_job","check_jobs","read_report","watch_for","stop_watching","contact_someone","save_contact","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
 {
   // point_at: reading where Google says things are.
   const keys = parseBoxes('Sure, here it is:\n```json\n[{"box_2d": [400, 100, 600, 300], "label": "keys"}]\n```');
@@ -127,6 +128,11 @@ check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ sear
     try { new Function(wrapApp('<p>hi</p>').match(/<script>([\s\S]*?)<\/script>/)[1]); return true; } catch { return false; }
   })());
 }
+check('phone numbers are tidied, and non-numbers refused', cleanPhone('(555) 123-4567') === '5551234567' && cleanPhone('+44 20 7946 0958') === '+442079460958'
+  && cleanPhone('call me maybe') === null && cleanPhone('12') === null && cleanEmail('coach@example.com') === 'coach@example.com' && cleanEmail('not an email') === null);
+check('the links that open Messages, Phone, FaceTime and Mail', smsUrl('5551234567', "I'm late!") === "sms:5551234567&body=I'm%20late!" && smsUrl('', 'hi') === 'sms:&body=hi'
+  && telUrl('5551234567') === 'tel:5551234567' && faceTimeUrl('5551234567', { audio: true }) === 'facetime-audio:5551234567'
+  && mailUrl('coach@example.com', 'Practice', 'See you & bye') === 'mailto:coach@example.com?subject=Practice&body=See%20you%20%26%20bye');
 check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
   && cleanUrl('not a link') === null && cleanUrl('javascript:alert(1)') === null);
 {
@@ -1976,6 +1982,49 @@ try {
   check('...and Cancel runs nothing', (await S(() => window.__opened.length)) === 1 && !!(await waitFor(() => cSc.texts.some((t) => /didn't run the "Lights off" shortcut/.test(t)))));
   r = await mock.callTool('run_shortcut', { name: 'Order pizza' });
   check("one that isn't in their list isn't run", /no shortcut called "Order pizza"/.test(r?.response?.error || '') && r.response.their_shortcuts.join() === 'Set alarm,Lights off');
+
+  // ---------- texting and calling: he gets it ready, they tap Send ----------
+  check('he knows how texting and calling work', /\nTexting and calling\n- contact_someone gets a text, call, FaceTime or email ready/.test(cSc.setup.systemInstruction.parts[0].text));
+  r = await mock.callTool('contact_someone', { how: 'call', who: 'Mom' });
+  check("without her number, he's told to ask for it and save it", /You don't have Mom's phone number\. Ask them for it, then save it with save_contact\./.test(r?.response?.error || ''), JSON.stringify(r?.response));
+  r = await mock.callTool('save_contact', { name: 'my Mom', phone: '(555) 123-4567' });
+  check('save_contact keeps the number on the phone, tidied', /saved: Mom \(5551234567\)/.test(r?.response?.result || '')
+    && (await S(() => JSON.parse(localStorage.getItem('fletcher.people.v1'))[0].phone)) === '5551234567' && /^Address book: Mom, 5551234567$/.test(await page.textContent('#captions li.notice >> nth=-1')));
+  const opened0 = await S(() => window.__opened.length);
+  r = await mock.callTool('contact_someone', { how: 'text', who: 'my mom', message: "I'm running late" });
+  check('contact_someone shows a card to open Messages', /waiting for them to tap Open Messages/.test(r?.response?.status || '') && !!(await waitFor(() => page.isVisible('#confirm-card')))
+    && (await page.textContent('#confirm-title')) === 'Text Mom?' && (await page.textContent('#confirm-send')) === 'Open Messages' && (await page.inputValue('#confirm-text')) === "I'm running late");
+  check('...and nothing opens before the tap', (await S(() => window.__opened.length)) === opened0);
+  await page.fill('#confirm-text', 'Running late, sorry!');
+  await page.click('#confirm-send');
+  check('the tap opens Messages to Mom with their (edited) text', (await S(() => window.__opened.at(-1))) === 'sms:5551234567&body=Running%20late%2C%20sorry!', await S(() => window.__opened.at(-1)));
+  check('...and he knows they finish it there', !!(await waitFor(() => cSc.texts.some((t) => /^\(They tapped Open Messages: it's open with everything filled in/.test(t)))));
+  await mock.callTool('contact_someone', { how: 'call', who: 'mom' });
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check('a call shows the number, not something to edit', (await page.textContent('#confirm-title')) === 'Call Mom?' && (await page.inputValue('#confirm-text')) === '5551234567' && (await page.getAttribute('#confirm-text', 'readonly')) !== null);
+  await page.click('#confirm-send');
+  check('...and the tap opens the Phone app', (await S(() => window.__opened.at(-1))) === 'tel:5551234567');
+  await mock.callTool('contact_someone', { how: 'text', who: 'Jake', message: 'yo' });
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check("texting someone without a number lets them pick in Messages", /pick Jake there/.test(await page.textContent('#confirm-repo')));
+  await page.click('#confirm-send');
+  check('...with an empty "to"', (await S(() => window.__opened.at(-1))) === 'sms:&body=yo');
+  await mock.callTool('save_contact', { name: 'Coach', email: 'coach@example.com' });
+  await mock.callTool('contact_someone', { how: 'email', who: 'coach', subject: 'Practice', message: "I'll be there" });
+  await waitFor(() => page.isVisible('#confirm-card'));
+  await page.click('#confirm-cancel');
+  check('Cancel opens nothing', (await S(() => window.__opened.at(-1))) === 'sms:&body=yo' && !!(await waitFor(() => cSc.texts.some((t) => /^\(They didn't open it: nothing went to Coach\./.test(t)))));
+  // The address book in Settings.
+  await page.click('#settings-btn');
+  check('Settings shows the address book', (await page.locator('#people-list .person').count()) === 2 && /Coach.*coach@example\.com/.test(await page.textContent('#people-list .person >> nth=0'))
+    && /Mom.*5551234567/.test(await page.textContent('#people-list .person >> nth=1')));
+  await page.fill('#person-name', 'Jake');
+  await page.fill('#person-phone', '555 987 6543');
+  await page.click('#person-add');
+  check('...where they can add someone', !!(await waitFor(async () => (await page.locator('#people-list .person').count()) === 3)) && (await page.inputValue('#person-name')) === '');
+  await page.locator('#people-list .person', { hasText: 'Coach' }).locator('button').click();
+  check('...or remove someone', !!(await waitFor(async () => (await page.locator('#people-list .person').count()) === 2)) && !/Coach/.test(await page.textContent('#people-list')));
+  await page.click('#settings .sheet-head button');
   await page.click('#wake-btn');
 
   // ---------- he catches his own bugs and offers a fix ----------

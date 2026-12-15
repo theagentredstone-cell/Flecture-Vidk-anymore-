@@ -161,6 +161,14 @@ Tips:
   games. It needs GitHub connected in Settings, and the token needs
   "Contents: Read and write" on Fletcher's repo. "Stop sharing" takes it
   down.
+- **Texting and calling:** "text Mom I'm running late", "call Jake",
+  "FaceTime Grandma", "email Coach". A card shows what he wrote (you can
+  change it); your tap opens Messages, Phone, FaceTime or Mail with it all
+  filled in, and you press Send there. He can't send anything himself. Web
+  apps can't see your iPhone contacts, so tell him a number once ("Mom's
+  number is...") and he keeps it in his address book (Settings > Address
+  book, on this phone and in backups). Opening another app puts him on
+  hold; tap him when you're back.
 - **Watch mode:** turn the camera on, point it at something, and say "tell
   me when the water boils" or "when the delivery truck shows up". A bar
   shows what he's watching for, and it keeps going after you end the chat.
@@ -421,6 +429,7 @@ app/                     the web app (this is what gets hosted)
   js/gaze.js, js/face/   "He looks at you": front camera + BlazeFace, on the phone
   js/point.js            point_at: Google finds the thing, rings drawn on a frozen picture
   js/workshop.js         the Workshop: apps Google writes, saved here, run walled off
+  js/people.js           address book + the links that open Messages, Phone, FaceTime, Mail
   js/watch.js            watch mode: notices changes, asks Google, raises the alarm
   js/bugs.js             catches his own bugs and writes fix-it reports (nothing personal)
   js/messages.js         he messages you first: the morning note and errand pings

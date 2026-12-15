@@ -19,6 +19,7 @@ import { sendNow as notifyNow } from './push.js';
 import { scheduleMorning, ensurePings, stopPings } from './messages.js';
 import { loadJobs, onJobs, onJobFinished, resumeJobs, summaryOf, forgetJob } from './jobs.js';
 import * as workshop from './workshop.js';
+import { loadPeople, savePerson, removePerson, onPeople } from './people.js';
 import { makeBackup, describeBackup, restoreBackup, backupFile, readBackupFile, backupToGitHub, readFromGitHub, backupIfDue, backupState, setBackupRepo } from './backup.js';
 import { WakeWord, learn as learnWake, loadWake, forgetWake, setSensitivity, recordClip, blip } from './wakeword.js';
 import { keepScreenOn, allowScreenOff } from './wakelock.js';
@@ -2256,7 +2257,41 @@ function renderLook() {
 $('look-surprise').addEventListener('click', () => setLook(surpriseLook(currentLook())));
 $('look-reset').addEventListener('click', () => setLook({ ...DEFAULT_LOOK }));
 
+// ---------- the address book (people.js) ----------
+
+function renderPeople() {
+  const list = $('people-list');
+  list.innerHTML = '';
+  const people = loadPeople();
+  if (!people.length) {
+    list.append(el('li', 'empty', 'Nobody yet. Tell Fletcher a number, or add someone here.'));
+    return;
+  }
+  for (const p of people) {
+    const li = el('li', 'card person');
+    const who = el('div');
+    who.append(el('strong', '', p.name), el('p', 'hint', [p.phone, p.email].filter(Boolean).join(' · ')));
+    const remove = el('button', 'btn', 'Remove');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', `Remove ${p.name}`);
+    remove.addEventListener('click', () => removePerson(p.id));
+    li.append(who, remove);
+    list.append(li);
+  }
+}
+onPeople(renderPeople);
+
+$('person-add').addEventListener('click', () => {
+  try {
+    savePerson({ name: $('person-name').value, phone: $('person-phone').value, email: $('person-email').value });
+    for (const id of ['person-name', 'person-phone', 'person-email']) $(id).value = '';
+  } catch (e) {
+    flash(e.message);
+  }
+});
+
 function openSettings() {
+  renderPeople();
   const s = loadSettings();
   $('api-key').value = s.apiKey;
   $('api-key').type = 'password';

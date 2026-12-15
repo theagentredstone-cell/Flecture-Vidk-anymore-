@@ -18,6 +18,7 @@ import { bugReport } from './bugs.js';
 import { search as searchArchive } from './archive.js';
 import { startJob, loadJobs, findJob } from './jobs.js';
 import { findThings, mirrorBox, describeSpot, canvasFromImage } from './point.js';
+import { savePerson, findPerson, cleanPhone, cleanEmail, smsUrl, telUrl, faceTimeUrl, mailUrl } from './people.js';
 import { buildApp, changeApp, undoChange, findApp, listApps, requestOpen, isWorking, openAppBridge, shareApp } from './workshop.js';
 
 const SATCHEL_TOOLS = [
@@ -390,6 +391,37 @@ const WATCH_TOOLS = [
   },
 ];
 
+const CONTACT_TOOLS = [
+  {
+    name: 'contact_someone',
+    description:
+      'Text, call, FaceTime or email someone for them: "text Mom I\'m running late", "call Jake". Shows a card; their tap opens Messages (or Phone, FaceTime, Mail) with it all filled in, and they press Send or Call there. You can\'t send anything yourself.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        how: { type: 'STRING', enum: ['text', 'call', 'facetime', 'facetime_audio', 'email'], description: 'How to reach them.' },
+        who: { type: 'STRING', description: 'A name from their address book (like "Mom"), or a phone number or email.' },
+        message: { type: 'STRING', description: 'For a text or email: the message, written the way they would write it.' },
+        subject: { type: 'STRING', description: 'For an email: the subject.' },
+      },
+      required: ['how', 'who'],
+    },
+  },
+  {
+    name: 'save_contact',
+    description: "Save someone's phone number or email in your address book (kept on this phone only), so you can text or call them later. Use it when they tell you a number.",
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        name: { type: 'STRING', description: 'What they call them, like "Mom" or "Jake".' },
+        phone: { type: 'STRING' },
+        email: { type: 'STRING' },
+      },
+      required: ['name'],
+    },
+  },
+];
+
 const SHORTCUT_TOOLS = [
   {
     name: 'run_shortcut',
@@ -425,7 +457,7 @@ const MEMORY_TOOLS = [
 // The `tools` list for the voice brain's setup.
 export function buildTools({ search, github = true, voices = true }) {
   const declarations = [
-    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...POINT_TOOLS, ...WORKSHOP_TOOLS, ...JOB_TOOLS, ...WATCH_TOOLS, ...SHORTCUT_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
+    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...POINT_TOOLS, ...WORKSHOP_TOOLS, ...JOB_TOOLS, ...WATCH_TOOLS, ...CONTACT_TOOLS, ...SHORTCUT_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
     ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : []),
   ];
   const tools = [{ functionDeclarations: declarations }];
@@ -463,6 +495,8 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'start_job': return startJobTool(ctx, args);
     case 'watch_for': return watchFor(ctx, args);
     case 'run_shortcut': return runShortcut(ctx, args);
+    case 'contact_someone': return contactSomeone(ctx, args);
+    case 'save_contact': return saveContact(args);
     case 'stop_watching': return stopWatching(ctx);
     case 'check_jobs': return checkJobs();
     case 'read_report': return readReport(args);
@@ -759,6 +793,75 @@ function checkAppTool() {
       picture: 'If the app can show its screen, a picture of it arrives in a moment with a note.',
     },
   };
+}
+
+// ---------- texting and calling (people.js) ----------
+
+function saveContact(args) {
+  try {
+    const p = savePerson({ name: args.name, phone: args.phone, email: args.email });
+    const what = [p.phone, p.email].filter(Boolean).join(', ');
+    return { response: { result: `saved: ${p.name} (${what})` }, notice: `Address book: ${p.name}, ${what}` };
+  } catch (e) {
+    return { response: { error: e.message } };
+  }
+}
+
+function contactSomeone(ctx, args) {
+  const how = String(args.how || '');
+  const who = String(args.who || '').trim();
+  if (!['text', 'call', 'facetime', 'facetime_audio', 'email'].includes(how)) return { response: { error: 'How: text, call, facetime, facetime_audio or email.' } };
+  if (!who) return { response: { error: 'Who should it go to?' } };
+  // A number or email said out loud, or someone in the address book.
+  const person = findPerson(who);
+  const phone = cleanPhone(who) || person?.phone || '';
+  const email = cleanEmail(who) || person?.email || '';
+  const name = person?.name || who;
+  const ask = (what) => ({ response: { error: `You don't have ${name}'s ${what}. Ask them for it, then save it with save_contact.` } });
+  const message = String(args.message || '').trim();
+  let card;
+  if (how === 'text') {
+    card = {
+      title: `Text ${name}?`,
+      subtitle: phone ? 'Opens Messages with this (you can change it). You tap Send there.' : `Opens Messages with this; pick ${name} there and tap Send.`,
+      text: message,
+      action: 'Open Messages',
+      url: (text) => smsUrl(phone, text),
+    };
+  } else if (how === 'call') {
+    if (!phone) return ask('phone number');
+    card = { title: `Call ${name}?`, subtitle: 'Opens your Phone app to call them.', text: phone, readOnly: true, action: 'Call', url: () => telUrl(phone) };
+  } else if (how === 'email') {
+    card = {
+      title: `Email ${name}${args.subject ? `: ${String(args.subject).slice(0, 80)}` : ''}?`,
+      subtitle: email ? 'Opens Mail with this (you can change it). You tap Send there.' : `Opens Mail with this; add ${name}'s address there.`,
+      text: message,
+      action: 'Open Mail',
+      url: (text) => mailUrl(email, String(args.subject || ''), text),
+    };
+  } else {
+    const address = phone || email;
+    if (!address) return ask('phone number or email');
+    const audio = how === 'facetime_audio';
+    card = { title: `FaceTime${audio ? ' audio' : ''} ${name}?`, subtitle: 'Opens FaceTime to call them.', text: address, readOnly: true, action: 'FaceTime', url: () => faceTimeUrl(address, { audio }) };
+  }
+  // Nothing leaves the phone without their tap, and even then they send it.
+  ctx.confirm({
+    kind: 'contact',
+    title: card.title,
+    subtitle: card.subtitle,
+    text: card.text,
+    readOnly: !!card.readOnly,
+    allowEmpty: true,
+    action: card.action,
+    // The other app has to open right in the tap.
+    onSend: (text) => ctx.openUrl?.(card.url(card.readOnly ? '' : text)),
+  }).then((sent) => {
+    ctx.note(sent === null
+      ? `(They didn't open it: nothing went to ${name}.)`
+      : `(They tapped ${card.action}: it's open with everything filled in, and they finish it there. When they're back, you're on hold until they tap you.)`);
+  });
+  return { response: { status: `waiting for them to tap ${card.action}`, note: 'A card is on their screen.' } };
 }
 
 // ---------- iPhone Shortcuts ----------

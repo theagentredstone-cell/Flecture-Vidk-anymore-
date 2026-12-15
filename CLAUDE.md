@@ -277,6 +277,16 @@ has the user-facing overview and the step-by-step roadmap.
   card, tap required) or `report_bug`. **Fletcher's repo is public**:
   `safeLog` strips tool answers, quoted text, emails and key-like strings,
   and reports never include conversations, notes or names. Keep it that way.
+- Texting and calling (`people.js`, `contact_someone`/`save_contact`): web
+  apps can't read iPhone contacts, so names map to numbers/emails he saved
+  (`fletcher.people.v1`, in backups' `KEYS`, Settings > Address book).
+  **He never sends anything:** `contact_someone` always shows a card
+  (`kind: 'contact'`; texts/emails editable, calls read-only) and its
+  `onSend` opens `sms:<n>&body=` / `tel:` / `facetime(-audio):` /
+  `mailto:` synchronously in the tap through `ctx.openUrl` (tests replace
+  `window.__fletcher.openUrl`); they press Send in Messages. A text with no
+  number opens Messages to pick the person; calls without a number ask him
+  to get it and `save_contact` it.
 - iPhone Shortcuts: `run_shortcut` only for names in `settings.shortcuts`
   (if any are listed), always behind the Run card (`kind: 'shortcut'`,
   editable input). The card's `onSend` opens `shortcuts://run-shortcut?...`
