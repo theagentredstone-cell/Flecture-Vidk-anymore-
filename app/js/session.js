@@ -143,6 +143,16 @@ export class FletcherSession extends EventTarget {
     return true;
   }
 
+  // A picture from a Workshop app (Fletcher.show): it goes to him like a
+  // camera snapshot, with a note. Returns false if he isn't connected.
+  showPicture(jpegBase64, note) {
+    if (!this.brain?.connected) return false;
+    this.sharePauseUntil = Date.now() + 4000; // so a camera frame doesn't replace it right away
+    this.brain.sendVideo(jpegBase64);
+    this.brain.sendText(withTime(note));
+    return true;
+  }
+
   // A picture or file from the + button (attach.js). Pictures go to him like
   // a camera snapshot; documents are read by Google's text model first.
   // Returns false if he isn't connected.
@@ -666,6 +676,7 @@ export class FletcherSession extends EventTarget {
       shared: () => this.lastShared || null, // the last picture or file from the + button
       still: (opts) => this.vision?.still(opts) || null, // what the camera sees now (point_at)
       showMarks: (marks) => this.#emit('marks', marks), // rings on their screen (point_at)
+      sharedGame: (game) => this.#emit('sharedgame', game), // a link to a Workshop game (share_app)
       // Shows a Send/Cancel card; resolves to the (maybe edited) text, or null.
       confirm: (card) => new Promise((resolve) => this.#emit('confirm', { ...card, resolve })),
       // Tells Fletcher something later, e.g. once they tap Send.

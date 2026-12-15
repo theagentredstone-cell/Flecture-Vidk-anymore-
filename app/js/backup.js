@@ -29,6 +29,7 @@ const KEYS = [
   'fletcher.wake.v1',
   'fletcher.errands.v1',
   'fletcher.github.seen.v1',
+  'fletcher.people.v1', // his address book (people.js)
 ];
 
 // Settings that are secret, or only about this phone: never backed up, and

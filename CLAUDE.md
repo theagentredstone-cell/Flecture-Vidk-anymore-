@@ -244,7 +244,24 @@ has the user-facing overview and the step-by-step roadmap.
   keeps the last `setState` for `check_app`, posts `{ fletcherHost:
   'status', awake }` on load and state changes, and `send_to_app` posts
   `{ fletcherHost: 'message', text }` to the open frame
-  (`workshop.openAppBridge()`). He's told when an app that uses `Fletcher.`
+  (`workshop.openAppBridge()`). `Fletcher.show(canvas, caption)` (or the
+  biggest canvas; also what `check_app`'s `{ fletcherHost: 'look' }` asks
+  for) posts a PNG data URL; app.js only takes png/jpeg/webp base64 under
+  3 MB, at most one every 2 s (newest kept), flattens it on white into a
+  768 px JPEG (`pictureToJpeg`) and `session.showPicture` sends it like a
+  shared picture plus a note. Keep the shim free of `\/`-style escapes:
+  it's a template literal, and a test parses it. Sharing (`share_app`,
+  always behind the Share card or a confirm() in the Workshop, since the
+  repo is public): `shareApp` PUTs `sharePage(app)` to the self repo at
+  `app/games/<slugFor(app)>/index.html` (with the file's sha when
+  updating), which "Deploy Fletcher" publishes; `shareUrl` is the
+  github.io link. The page is our own wrapper, not model output: the same
+  sandboxed iframe and `wrapApp` (saves JSON at `__FLETCHER_SAVES__`),
+  saves in that browser's localStorage, and the game JSON escaped so it
+  can't end the script. `stamp-version` leaves it alone (its HTML rule only
+  matches unescaped `src="js/`). `app.shared` keeps the slug, url and
+  `versionAt`; `shareOutdated` offers "Update shared copy"; `unshareApp`
+  DELETEs it. He's told when an app that uses `Fletcher.`
   (`talksToFletcher`) opens or closes; the persona says app notes are game
   information only. Backups include each app's current version and saves
   (`workshop.json` in the repo).
@@ -260,6 +277,16 @@ has the user-facing overview and the step-by-step roadmap.
   card, tap required) or `report_bug`. **Fletcher's repo is public**:
   `safeLog` strips tool answers, quoted text, emails and key-like strings,
   and reports never include conversations, notes or names. Keep it that way.
+- Texting and calling (`people.js`, `contact_someone`/`save_contact`): web
+  apps can't read iPhone contacts, so names map to numbers/emails he saved
+  (`fletcher.people.v1`, in backups' `KEYS`, Settings > Address book).
+  **He never sends anything:** `contact_someone` always shows a card
+  (`kind: 'contact'`; texts/emails editable, calls read-only) and its
+  `onSend` opens `sms:<n>&body=` / `tel:` / `facetime(-audio):` /
+  `mailto:` synchronously in the tap through `ctx.openUrl` (tests replace
+  `window.__fletcher.openUrl`); they press Send in Messages. A text with no
+  number opens Messages to pick the person; calls without a number ask him
+  to get it and `save_contact` it.
 - iPhone Shortcuts: `run_shortcut` only for names in `settings.shortcuts`
   (if any are listed), always behind the Run card (`kind: 'shortcut'`,
   editable input). The card's `onSend` opens `shortcuts://run-shortcut?...`

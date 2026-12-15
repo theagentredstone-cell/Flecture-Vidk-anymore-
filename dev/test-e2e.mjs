@@ -29,7 +29,8 @@ import { visemeFrom } from '../app/js/lipsync.js';
 import { FakeStorage } from './fake-storage.mjs';
 import { cleanUrl } from '../app/js/tools.js';
 import { parseBoxes, describeSpot, mirrorBox, pointPrompt } from '../app/js/point.js';
-import { extractHtml, titleOf, wrapApp } from '../app/js/workshop.js';
+import { cleanPhone, cleanEmail, smsUrl, telUrl, faceTimeUrl, mailUrl } from '../app/js/people.js';
+import { extractHtml, titleOf, wrapApp, sharePage, slugFor, shareUrl, shareOutdated } from '../app/js/workshop.js';
 
 // The fake phone is in Springfield, Illinois, so use its time zone (sun
 // times and clock checks depend on it).
@@ -84,9 +85,9 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","point_at","build_app","change_app","open_app","my_apps","send_to_app","check_app","start_job","check_jobs","read_report","watch_for","stop_watching","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","report_bug","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","point_at","build_app","change_app","open_app","my_apps","share_app","send_to_app","check_app","start_job","check_jobs","read_report","watch_for","stop_watching","contact_someone","save_contact","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","report_bug","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","point_at","build_app","change_app","open_app","my_apps","send_to_app","check_app","start_job","check_jobs","read_report","watch_for","stop_watching","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","point_at","build_app","change_app","open_app","my_apps","share_app","send_to_app","check_app","start_job","check_jobs","read_report","watch_for","stop_watching","contact_someone","save_contact","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
 {
   // point_at: reading where Google says things are.
   const keys = parseBoxes('Sure, here it is:\n```json\n[{"box_2d": [400, 100, 600, 300], "label": "keys"}]\n```');
@@ -114,7 +115,24 @@ check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ sear
     && wrapped.indexOf('fletcherApp') < wrapped.indexOf('<title>'), wrapped.slice(0, 200));
   check("...and their saves can't break out of the script", !wrapped.includes('</script><b>') && wrapped.includes('\\u003c/script>'));
   check('...even without a <head>', /^<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy"/.test(wrapApp('<p>hi</p>')));
+  const shareable = { id: 'a1b2c3d4', name: 'Fox <Dodge>', versions: [{ html: '<!DOCTYPE html><html><head><title>Fox</title></head><body><p>hi</p></body></html>', at: 5 }] };
+  const shared = sharePage(shareable);
+  const outer = [...shared.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  check('a shared game page runs the game in the same walled-off frame, with no way out of its script', outer.length === 1
+    && /<iframe id="game" sandbox="allow-scripts allow-forms allow-modals"/.test(shared) && !/allow-same-origin/.test(shared) && shared.includes('<title>Fox &lt;Dodge&gt;</title>')
+    && (() => { try { new Function(outer[0][1]); return true; } catch { return false; } })());
+  check('...at a link on their GitHub Pages site', slugFor(shareable) === 'fox-dodge-c3d4' && shareUrl('fox-owner/fletcher', 'x-1') === 'https://fox-owner.github.io/fletcher/games/x-1/'
+    && shareUrl('Fox-Owner/fox-owner.github.io', 'x-1') === 'https://fox-owner.github.io/games/x-1/');
+  check('...and knows when the shared copy is older than the app', shareOutdated({ ...shareable, shared: { versionAt: 4 } }) && !shareOutdated({ ...shareable, shared: { versionAt: 5 } }) && !shareOutdated(shareable));
+  check("...and the helper that goes into every app is valid JavaScript", (() => {
+    try { new Function(wrapApp('<p>hi</p>').match(/<script>([\s\S]*?)<\/script>/)[1]); return true; } catch { return false; }
+  })());
 }
+check('phone numbers are tidied, and non-numbers refused', cleanPhone('(555) 123-4567') === '5551234567' && cleanPhone('+44 20 7946 0958') === '+442079460958'
+  && cleanPhone('call me maybe') === null && cleanPhone('12') === null && cleanEmail('coach@example.com') === 'coach@example.com' && cleanEmail('not an email') === null);
+check('the links that open Messages, Phone, FaceTime and Mail', smsUrl('5551234567', "I'm late!") === "sms:5551234567&body=I'm%20late!" && smsUrl('', 'hi') === 'sms:&body=hi'
+  && telUrl('5551234567') === 'tel:5551234567' && faceTimeUrl('5551234567', { audio: true }) === 'facetime-audio:5551234567'
+  && mailUrl('coach@example.com', 'Practice', 'See you & bye') === 'mailto:coach@example.com?subject=Practice&body=See%20you%20%26%20bye');
 check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
   && cleanUrl('not a link') === null && cleanUrl('javascript:alert(1)') === null);
 {
@@ -369,8 +387,20 @@ await context.route('https://api.github.com/**', async (route) => {
     return list.length ? reply(200, list) : reply(404, { message: dir ? 'Not Found' : 'This repository is empty.' });
   }
   if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/)) && req.method() === 'GET' && gh.files[`${m[1]}:${m[2]}`]) {
-    // Backups are read back "raw" (the file itself, not wrapped in JSON).
-    return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: gh.files[`${m[1]}:${m[2]}`].text });
+    // Backups are read back "raw" (the file itself, not wrapped in JSON);
+    // otherwise GitHub answers with the file's details, like its sha.
+    const f = gh.files[`${m[1]}:${m[2]}`];
+    if (!/raw/.test(req.headers().accept || '')) return reply(200, { path: m[2], sha: f.sha, type: 'file' });
+    return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: f.text });
+  }
+  if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/)) && req.method() === 'DELETE') {
+    const key = `${m[1]}:${m[2]}`;
+    const body = req.postDataJSON();
+    if (!gh.files[key]) return reply(404, { message: 'Not Found' });
+    if (body.sha !== gh.files[key].sha) return reply(409, { message: 'sha does not match' });
+    delete gh.files[key];
+    (gh.deletes ||= []).push({ repo: m[1], path: m[2], ...body });
+    return reply(200, { commit: {} });
   }
   if ((m = p.match(/^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/)) && req.method() === 'PUT') {
     if (m[1] === 'fox-owner/old-thing') return reply(403, { message: 'Resource not accessible by personal access token' });
@@ -447,8 +477,18 @@ fetch('https://example.com/steal?k=1').then(function () { document.getElementByI
 </script></body></html>`;
 // A game the fake helper "makes" for "tic tac toe against Fletcher": it talks to him.
 const gameHtml = `<!DOCTYPE html><html><head><title>Tic Tac Toe</title></head><body>
-<button id="go">X in 1</button><button id="spam">Spam</button><p id="got">-</p><p id="awake">?</p>
+<button id="go">X in 1</button><button id="spam">Spam</button><button id="show">Show</button><p id="got">-</p><p id="awake">?</p>
+<canvas id="pic" width="200" height="120"></canvas>
 <script>
+var pic = document.getElementById('pic').getContext('2d');
+pic.fillStyle = 'red';
+pic.fillRect(20, 20, 80, 60);
+document.getElementById('show').addEventListener('click', function () {
+  var c = document.getElementById('pic');
+  Fletcher.show(c, 'Guess what I drew (a square?)');
+  Fletcher.show(c, 'again');
+  Fletcher.show(c, 'third');
+});
 Fletcher.onMessage(function (t) { document.getElementById('got').textContent = 'Fletcher played: ' + t; Fletcher.setState('Board: X in 1, O in ' + t + '. Their turn.'); });
 document.getElementById('go').addEventListener('click', function () {
   Fletcher.setState('Board: X in 1. Waiting for Fletcher.');
@@ -1781,6 +1821,27 @@ try {
   await waitFor(() => spam().includes('spam 10'), 9000);
   await sleep(1500);
   check('...and only the newest few get through', spam().slice(-5).join() === 'spam 6,spam 7,spam 8,spam 9,spam 10' && spam().length <= 6, JSON.stringify(spam()));
+  // He sees games too: a picture of the screen, then a note.
+  const v0 = cWs.counts.video;
+  await game.locator('#show').click();
+  check('a game can show him its screen: a picture, then a note', !!(await waitFor(() => cWs.texts.some((t) => /^\(Their Workshop app "Tic Tac Toe" shows you its screen: Guess what I drew \[a square\?\]\. It's the picture you see now\./.test(t))))
+    && cWs.counts.video === v0 + 1 && /^\/9j\//.test(cWs.lastVideo || ''), `${cWs.counts.video - v0}`);
+  check("...it's the game's picture (a red square, see-through parts on white)", await S(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/jpeg;base64,${b64}`;
+    await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const [r1, g1, b1] = g.getImageData(60, 50, 1, 1).data;
+    const [r2, g2, b2] = g.getImageData(160, 100, 1, 1).data;
+    return img.width === 200 && r1 > 200 && g1 < 60 && b1 < 60 && r2 > 230 && g2 > 230 && b2 > 230;
+  }, cWs.lastVideo));
+  check('...at most one picture every 2 seconds, keeping the newest', !!(await waitFor(() => cWs.texts.some((t) => /shows you its screen: third\./.test(t)), 5000))
+    && cWs.counts.video === v0 + 2 && !cWs.texts.some((t) => /shows you its screen: again/.test(t)), `${cWs.counts.video - v0}`);
+  r = await mock.callTool('check_app', {});
+  check('check_app also asks the game for a picture of its screen', /picture of it arrives/.test(r?.response?.picture || '')
+    && !!(await waitFor(() => cWs.texts.some((t) => /shows you its screen: what it looks like right now\./.test(t)), 5000)));
   await shot(page, '21-workshop-game');
   await page.click('#app-close');
   check('closing it tells him', !!(await waitFor(() => cWs.texts.some((t) => /^\(They closed their Workshop app "Tic Tac Toe"\./.test(t)))));
@@ -1792,6 +1853,44 @@ try {
   check("an app that wasn't made to talk can't hear him, and he's told how to add it", /wasn't made to talk with you\. change_app can add that/.test(r?.response?.error || ''), JSON.stringify(r?.response));
   check("...and opening it didn't send him a note", !cWs.texts.some((t) => /They opened their Workshop app "Tap Counter"/.test(t)));
   await page.click('#app-close');
+  // Sharing a game: a link friends can open, only after a tap.
+  const putsBeforeShare = gh.puts.length;
+  r = await mock.callTool('share_app', { app: 'tap counter' });
+  check('share_app shows a Share card first', r?.response?.status === 'waiting for them to tap Share' && !!(await waitFor(() => page.isVisible('#confirm-card')))
+    && (await page.textContent('#confirm-title')) === 'Share "Tap Counter"?' && (await page.textContent('#confirm-send')) === 'Share' && /public GitHub project/.test(await page.textContent('#confirm-repo')));
+  check('...and nothing goes to GitHub before the tap', gh.puts.length === putsBeforeShare);
+  await page.click('#confirm-send');
+  check('tapping Share puts the game on their GitHub project', !!(await waitFor(() => gh.puts.length === putsBeforeShare + 1))
+    && /^app\/games\/tap-counter-[a-z0-9]{4}\/index\.html$/.test(gh.puts.at(-1).path) && gh.puts.at(-1).repo === 'fox-owner/fletcher' && gh.puts.at(-1).message === 'Share a Workshop game: Tap Counter', JSON.stringify(gh.puts.at(-1)?.path));
+  const sharedPath = gh.puts.at(-1).path;
+  const slug = sharedPath.split('/')[2];
+  check('...he is told the link is on their screen', !!(await waitFor(() => cWs.texts.some((t) => /^\(They shared "Tap Counter"\. The link is on their screen/.test(t)))));
+  await S(() => { window.__sharedLink = null; navigator.share = async (d) => { window.__sharedLink = d; }; });
+  await page.click('#captions li.notice >> nth=-1 >> button');
+  check('"Send link" opens the share sheet with the link', (await S(() => window.__sharedLink?.url)) === `https://fox-owner.github.io/fletcher/games/${slug}/`, JSON.stringify(await S(() => window.__sharedLink)));
+  // The shared page, opened the way a friend would.
+  const sharedFile = path.join(SITE, 'games', slug, 'index.html');
+  mkdirSync(path.dirname(sharedFile), { recursive: true });
+  writeFileSync(sharedFile, gh.files[`fox-owner/fletcher:${sharedPath}`].text);
+  const friend = await context.newPage();
+  await friend.goto(`http://localhost:${WEB_PORT}/games/${slug}/`);
+  check('a friend opening the link gets the game, starting fresh', !!(await waitFor(async () => (await friend.frameLocator('#game').locator('#n').textContent().catch(() => '')) === 'Count: 0')));
+  await friend.frameLocator('#game').locator('#b').click();
+  check('...walled off there too (no storage, no internet)', (await friend.frameLocator('#game').locator('#secret').textContent()) === 'blocked'
+    && !!(await waitFor(async () => (await friend.frameLocator('#game').locator('#net').textContent()) === 'offline')) && exampleHits.length === 0);
+  await sleep(500);
+  await friend.reload();
+  check('...and their saves stay in their browser', !!(await waitFor(async () => (await friend.frameLocator('#game').locator('#n').textContent().catch(() => '')) === 'Count: 1')));
+  await friend.close();
+  // In the Workshop: the link, and Stop sharing.
+  await page.click('#workshop-btn');
+  const tapCard = page.locator('#app-list li', { hasText: 'Tap Counter' }).first();
+  check('the Workshop shows the shared link', !!(await waitFor(async () => (await tapCard.locator('.shared-link a').getAttribute('href').catch(() => '')) === `https://fox-owner.github.io/fletcher/games/${slug}/`)));
+  await tapCard.locator('button', { hasText: 'Stop sharing' }).click();
+  check('Stop sharing takes the game off GitHub', !!(await waitFor(() => (gh.deletes || []).some((d) => d.path === sharedPath))) && !gh.files[`fox-owner/fletcher:${sharedPath}`]);
+  check('...and the Workshop offers Share again', !!(await waitFor(async () => (await tapCard.locator('button', { hasText: /^Share$/ }).count()) === 1)));
+  await page.click('#workshop .sheet-head button');
+
   // A build cut off when the app closed gets made on the next start.
   google.buildDelay = 4000;
   await mock.callTool('build_app', { idea: 'a tiny drum pad' });
@@ -1883,6 +1982,49 @@ try {
   check('...and Cancel runs nothing', (await S(() => window.__opened.length)) === 1 && !!(await waitFor(() => cSc.texts.some((t) => /didn't run the "Lights off" shortcut/.test(t)))));
   r = await mock.callTool('run_shortcut', { name: 'Order pizza' });
   check("one that isn't in their list isn't run", /no shortcut called "Order pizza"/.test(r?.response?.error || '') && r.response.their_shortcuts.join() === 'Set alarm,Lights off');
+
+  // ---------- texting and calling: he gets it ready, they tap Send ----------
+  check('he knows how texting and calling work', /\nTexting and calling\n- contact_someone gets a text, call, FaceTime or email ready/.test(cSc.setup.systemInstruction.parts[0].text));
+  r = await mock.callTool('contact_someone', { how: 'call', who: 'Mom' });
+  check("without her number, he's told to ask for it and save it", /You don't have Mom's phone number\. Ask them for it, then save it with save_contact\./.test(r?.response?.error || ''), JSON.stringify(r?.response));
+  r = await mock.callTool('save_contact', { name: 'my Mom', phone: '(555) 123-4567' });
+  check('save_contact keeps the number on the phone, tidied', /saved: Mom \(5551234567\)/.test(r?.response?.result || '')
+    && (await S(() => JSON.parse(localStorage.getItem('fletcher.people.v1'))[0].phone)) === '5551234567' && /^Address book: Mom, 5551234567$/.test(await page.textContent('#captions li.notice >> nth=-1')));
+  const opened0 = await S(() => window.__opened.length);
+  r = await mock.callTool('contact_someone', { how: 'text', who: 'my mom', message: "I'm running late" });
+  check('contact_someone shows a card to open Messages', /waiting for them to tap Open Messages/.test(r?.response?.status || '') && !!(await waitFor(() => page.isVisible('#confirm-card')))
+    && (await page.textContent('#confirm-title')) === 'Text Mom?' && (await page.textContent('#confirm-send')) === 'Open Messages' && (await page.inputValue('#confirm-text')) === "I'm running late");
+  check('...and nothing opens before the tap', (await S(() => window.__opened.length)) === opened0);
+  await page.fill('#confirm-text', 'Running late, sorry!');
+  await page.click('#confirm-send');
+  check('the tap opens Messages to Mom with their (edited) text', (await S(() => window.__opened.at(-1))) === 'sms:5551234567&body=Running%20late%2C%20sorry!', await S(() => window.__opened.at(-1)));
+  check('...and he knows they finish it there', !!(await waitFor(() => cSc.texts.some((t) => /^\(They tapped Open Messages: it's open with everything filled in/.test(t)))));
+  await mock.callTool('contact_someone', { how: 'call', who: 'mom' });
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check('a call shows the number, not something to edit', (await page.textContent('#confirm-title')) === 'Call Mom?' && (await page.inputValue('#confirm-text')) === '5551234567' && (await page.getAttribute('#confirm-text', 'readonly')) !== null);
+  await page.click('#confirm-send');
+  check('...and the tap opens the Phone app', (await S(() => window.__opened.at(-1))) === 'tel:5551234567');
+  await mock.callTool('contact_someone', { how: 'text', who: 'Jake', message: 'yo' });
+  await waitFor(() => page.isVisible('#confirm-card'));
+  check("texting someone without a number lets them pick in Messages", /pick Jake there/.test(await page.textContent('#confirm-repo')));
+  await page.click('#confirm-send');
+  check('...with an empty "to"', (await S(() => window.__opened.at(-1))) === 'sms:&body=yo');
+  await mock.callTool('save_contact', { name: 'Coach', email: 'coach@example.com' });
+  await mock.callTool('contact_someone', { how: 'email', who: 'coach', subject: 'Practice', message: "I'll be there" });
+  await waitFor(() => page.isVisible('#confirm-card'));
+  await page.click('#confirm-cancel');
+  check('Cancel opens nothing', (await S(() => window.__opened.at(-1))) === 'sms:&body=yo' && !!(await waitFor(() => cSc.texts.some((t) => /^\(They didn't open it: nothing went to Coach\./.test(t)))));
+  // The address book in Settings.
+  await page.click('#settings-btn');
+  check('Settings shows the address book', (await page.locator('#people-list .person').count()) === 2 && /Coach.*coach@example\.com/.test(await page.textContent('#people-list .person >> nth=0'))
+    && /Mom.*5551234567/.test(await page.textContent('#people-list .person >> nth=1')));
+  await page.fill('#person-name', 'Jake');
+  await page.fill('#person-phone', '555 987 6543');
+  await page.click('#person-add');
+  check('...where they can add someone', !!(await waitFor(async () => (await page.locator('#people-list .person').count()) === 3)) && (await page.inputValue('#person-name')) === '');
+  await page.locator('#people-list .person', { hasText: 'Coach' }).locator('button').click();
+  check('...or remove someone', !!(await waitFor(async () => (await page.locator('#people-list .person').count()) === 2)) && !/Coach/.test(await page.textContent('#people-list')));
+  await page.click('#settings .sheet-head button');
   await page.click('#wake-btn');
 
   // ---------- he catches his own bugs and offers a fix ----------

@@ -929,6 +929,12 @@ body[data-state="error"] .message { color: var(--danger-text); }
 
 #workshop-idea { margin-bottom: 8px; resize: vertical; }
 #app-list .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#app-list .shared-link { overflow-wrap: anywhere; }
+.people-add { display: grid; gap: 8px; margin-top: 8px; }
+#people-list .person { display: flex; align-items: center; gap: 10px; }
+#people-list .person div { flex: 1; min-width: 0; }
+#people-list .person .hint { margin: 2px 0 0; overflow-wrap: anywhere; }
+#app-list .shared-link a { color: var(--fox); }
 
 /* A Workshop app, full screen. */
 .app-runner {
@@ -1591,6 +1597,8 @@ body[data-captions="off"] .captions { visibility: hidden; }
 .sheet input[type="password"],
 .sheet input[type="text"],
 .sheet input[type="url"],
+.sheet input[type="tel"],
+.sheet input[type="email"],
 .sheet textarea#shortcut-names,
 .sheet textarea#workshop-idea,
 .sheet select {
