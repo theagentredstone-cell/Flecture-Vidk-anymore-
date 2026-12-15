@@ -144,6 +144,12 @@ Tips:
   games and tools. They run on your phone, offline, walled off: they can't
   see your key, token or his memory, and can't use the internet. Their saves
   are kept, and backups include them.
+- **Play games with him:** Workshop apps can talk to Fletcher while they're
+  open. Ask for "tic-tac-toe against Fletcher" or "a quiz show that
+  Fletcher hosts" and he takes his turns, asks the questions, keeps score
+  and cheers (or trash-talks). For a game you already have, say "let
+  Fletcher play against me". The app only sends him game news, at most
+  about one note a second, and he can only send the app his moves.
 - **Watch mode:** turn the camera on, point it at something, and say "tell
   me when the water boils" or "when the delivery truck shows up". A bar
   shows what he's watching for, and it keeps going after you end the chat.
