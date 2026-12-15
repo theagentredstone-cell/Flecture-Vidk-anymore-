@@ -332,7 +332,7 @@ const WORKSHOP_TOOLS = [
   },
   {
     name: 'check_app',
-    description: "What's happening in the Workshop app open on their screen (score, level, whose turn, the board), as the app reports it.",
+    description: "What's happening in the Workshop app open on their screen (score, level, whose turn, the board), as the app reports it, and a picture of its screen if it has one.",
     parameters: { type: 'OBJECT', properties: {} },
   },
 ];
@@ -709,10 +709,12 @@ function checkAppTool() {
   const app = openAppBridge();
   if (!app) return { response: { error: 'No Workshop app is open on their screen.' } };
   const state = app.state();
+  app.look?.(); // apps with a canvas send a picture of it
   return {
     response: {
       app: app.name,
-      state: state || (app.talks ? "It hasn't reported anything yet." : "This app doesn't report what's happening, and you can't see it."),
+      state: state || (app.talks ? "It hasn't reported anything yet." : "This app doesn't report what's happening in words."),
+      picture: 'If the app can show its screen, a picture of it arrives in a moment with a note.',
     },
   };
 }

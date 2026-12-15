@@ -278,6 +278,7 @@ const FLETCHER_API = `Fletcher is the voice assistant they talk to while the app
 - Fletcher.tell(text): tells him something worth reacting to, in plain words, like "They won round 2, 3 to 1" or "Your turn. Board: ... Reply with send_to_app and a square number 1-9." Only for moments that matter (a few times a minute at most). He answers out loud.
 - Fletcher.setState(text): the current state in plain words (score, level, whose turn, the board), so he can check it when they ask. Call it whenever it changes; it doesn't interrupt him.
 - Fletcher.onMessage(function (text) { ... }): what he sends back with send_to_app (his move, an answer, a quiz question). Treat it as plain text, check that a move is allowed, and if it isn't, Fletcher.tell him why and ask again.
+- Fletcher.show(canvas, caption): shows him a picture of a canvas, like a drawing for him to guess or rate, or the game screen when they want his help. At most once every few seconds. With no canvas, it shows the biggest canvas on the page; when he asks to look, that's what he sees, so draw the main view on a canvas if he should be able to see it.
 - Fletcher.isAwake(): true while he's listening. If he's asleep, play without him (for example a computer player), or show "Wake Fletcher to play against him".
 When he's a player, Fletcher.tell him exactly what to send back, show "Fletcher is thinking..." while waiting, and after 25 seconds with no answer let them carry on (for example a computer move). Only use the Fletcher object if it makes the app better.`;
 
@@ -436,12 +437,37 @@ const SHIM = `(function () {
       else stateTimer = setTimeout(sendState, wait);
     },
     onMessage: function (fn) { if (typeof fn === 'function') handlers.push(fn); },
-    isAwake: function () { return awake; }
+    isAwake: function () { return awake; },
+    // Shows him a picture: a canvas (the biggest one on the page if none is
+    // given) or a data:image URL. PNG keeps see-through parts; Fletcher puts
+    // them on white.
+    show: function (source, caption) {
+      var url = null;
+      try {
+        if (typeof source === 'string' && source.indexOf('data:image') === 0 && source.indexOf(';base64,') > 0) url = source;
+        else {
+          var c = source && source.toDataURL ? source : biggestCanvas();
+          if (c && c.width && c.height) url = c.toDataURL('image/png');
+        }
+      } catch (e) { return false; }
+      if (!url) return false;
+      parent.postMessage({ fletcherApp: 'show', image: url, caption: String(caption || '').slice(0, 300) }, '*');
+      return true;
+    }
   };
+  function biggestCanvas() {
+    var best = null;
+    var all = document.getElementsByTagName('canvas');
+    for (var i = 0; i < all.length; i++) {
+      if (!best || all[i].width * all[i].height > best.width * best.height) best = all[i];
+    }
+    return best;
+  }
   window.addEventListener('message', function (e) {
     var m = e.data;
     if (e.source !== parent || !m || !m.fletcherHost) return;
     if (m.fletcherHost === 'status') awake = !!m.awake;
+    if (m.fletcherHost === 'look') window.Fletcher.show(null, 'what it looks like right now');
     if (m.fletcherHost === 'message') {
       handlers.forEach(function (fn) {
         try { fn(String(m.text)); } catch (err) { setTimeout(function () { throw err; }); }
@@ -452,7 +478,7 @@ const SHIM = `(function () {
 
 // Does this app talk to Fletcher? (Then he's told when it opens.)
 export function talksToFletcher(html) {
-  return /\bFletcher\.(tell|setState|onMessage|isAwake)\b/.test(String(html || ''));
+  return /\bFletcher\.(tell|setState|onMessage|isAwake|show)\b/.test(String(html || ''));
 }
 
 // The app's page with the wall around it: the content policy and the
