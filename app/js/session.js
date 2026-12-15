@@ -143,6 +143,16 @@ export class FletcherSession extends EventTarget {
     return true;
   }
 
+  // A picture from a Workshop app (Fletcher.show): it goes to him like a
+  // camera snapshot, with a note. Returns false if he isn't connected.
+  showPicture(jpegBase64, note) {
+    if (!this.brain?.connected) return false;
+    this.sharePauseUntil = Date.now() + 4000; // so a camera frame doesn't replace it right away
+    this.brain.sendVideo(jpegBase64);
+    this.brain.sendText(withTime(note));
+    return true;
+  }
+
   // A picture or file from the + button (attach.js). Pictures go to him like
   // a camera snapshot; documents are read by Google's text model first.
   // Returns false if he isn't connected.

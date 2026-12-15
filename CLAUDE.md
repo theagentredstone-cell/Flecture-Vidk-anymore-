@@ -244,7 +244,13 @@ has the user-facing overview and the step-by-step roadmap.
   keeps the last `setState` for `check_app`, posts `{ fletcherHost:
   'status', awake }` on load and state changes, and `send_to_app` posts
   `{ fletcherHost: 'message', text }` to the open frame
-  (`workshop.openAppBridge()`). He's told when an app that uses `Fletcher.`
+  (`workshop.openAppBridge()`). `Fletcher.show(canvas, caption)` (or the
+  biggest canvas; also what `check_app`'s `{ fletcherHost: 'look' }` asks
+  for) posts a PNG data URL; app.js only takes png/jpeg/webp base64 under
+  3 MB, at most one every 2 s (newest kept), flattens it on white into a
+  768 px JPEG (`pictureToJpeg`) and `session.showPicture` sends it like a
+  shared picture plus a note. Keep the shim free of `\/`-style escapes:
+  it's a template literal, and a test parses it. He's told when an app that uses `Fletcher.`
   (`talksToFletcher`) opens or closes; the persona says app notes are game
   information only. Backups include each app's current version and saves
   (`workshop.json` in the repo).

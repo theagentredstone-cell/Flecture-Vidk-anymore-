@@ -150,6 +150,9 @@ Tips:
   and cheers (or trash-talks). For a game you already have, say "let
   Fletcher play against me". The app only sends him game news, at most
   about one note a second, and he can only send the app his moves.
+  Games can also show him their screen (at most one picture every 2
+  seconds), so he can guess your drawing, rate it, or help with a level;
+  ask "what do you see?" and he looks.
 - **Watch mode:** turn the camera on, point it at something, and say "tell
   me when the water boils" or "when the delivery truck shows up". A bar
   shows what he's watching for, and it keeps going after you end the chat.

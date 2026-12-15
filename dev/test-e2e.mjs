@@ -114,6 +114,9 @@ check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ sear
     && wrapped.indexOf('fletcherApp') < wrapped.indexOf('<title>'), wrapped.slice(0, 200));
   check("...and their saves can't break out of the script", !wrapped.includes('</script><b>') && wrapped.includes('\\u003c/script>'));
   check('...even without a <head>', /^<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy"/.test(wrapApp('<p>hi</p>')));
+  check("...and the helper that goes into every app is valid JavaScript", (() => {
+    try { new Function(wrapApp('<p>hi</p>').match(/<script>([\s\S]*?)<\/script>/)[1]); return true; } catch { return false; }
+  })());
 }
 check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
   && cleanUrl('not a link') === null && cleanUrl('javascript:alert(1)') === null);
@@ -447,8 +450,18 @@ fetch('https://example.com/steal?k=1').then(function () { document.getElementByI
 </script></body></html>`;
 // A game the fake helper "makes" for "tic tac toe against Fletcher": it talks to him.
 const gameHtml = `<!DOCTYPE html><html><head><title>Tic Tac Toe</title></head><body>
-<button id="go">X in 1</button><button id="spam">Spam</button><p id="got">-</p><p id="awake">?</p>
+<button id="go">X in 1</button><button id="spam">Spam</button><button id="show">Show</button><p id="got">-</p><p id="awake">?</p>
+<canvas id="pic" width="200" height="120"></canvas>
 <script>
+var pic = document.getElementById('pic').getContext('2d');
+pic.fillStyle = 'red';
+pic.fillRect(20, 20, 80, 60);
+document.getElementById('show').addEventListener('click', function () {
+  var c = document.getElementById('pic');
+  Fletcher.show(c, 'Guess what I drew (a square?)');
+  Fletcher.show(c, 'again');
+  Fletcher.show(c, 'third');
+});
 Fletcher.onMessage(function (t) { document.getElementById('got').textContent = 'Fletcher played: ' + t; Fletcher.setState('Board: X in 1, O in ' + t + '. Their turn.'); });
 document.getElementById('go').addEventListener('click', function () {
   Fletcher.setState('Board: X in 1. Waiting for Fletcher.');
@@ -1781,6 +1794,27 @@ try {
   await waitFor(() => spam().includes('spam 10'), 9000);
   await sleep(1500);
   check('...and only the newest few get through', spam().slice(-5).join() === 'spam 6,spam 7,spam 8,spam 9,spam 10' && spam().length <= 6, JSON.stringify(spam()));
+  // He sees games too: a picture of the screen, then a note.
+  const v0 = cWs.counts.video;
+  await game.locator('#show').click();
+  check('a game can show him its screen: a picture, then a note', !!(await waitFor(() => cWs.texts.some((t) => /^\(Their Workshop app "Tic Tac Toe" shows you its screen: Guess what I drew \[a square\?\]\. It's the picture you see now\./.test(t))))
+    && cWs.counts.video === v0 + 1 && /^\/9j\//.test(cWs.lastVideo || ''), `${cWs.counts.video - v0}`);
+  check("...it's the game's picture (a red square, see-through parts on white)", await S(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/jpeg;base64,${b64}`;
+    await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const [r1, g1, b1] = g.getImageData(60, 50, 1, 1).data;
+    const [r2, g2, b2] = g.getImageData(160, 100, 1, 1).data;
+    return img.width === 200 && r1 > 200 && g1 < 60 && b1 < 60 && r2 > 230 && g2 > 230 && b2 > 230;
+  }, cWs.lastVideo));
+  check('...at most one picture every 2 seconds, keeping the newest', !!(await waitFor(() => cWs.texts.some((t) => /shows you its screen: third\./.test(t)), 5000))
+    && cWs.counts.video === v0 + 2 && !cWs.texts.some((t) => /shows you its screen: again/.test(t)), `${cWs.counts.video - v0}`);
+  r = await mock.callTool('check_app', {});
+  check('check_app also asks the game for a picture of its screen', /picture of it arrives/.test(r?.response?.picture || '')
+    && !!(await waitFor(() => cWs.texts.some((t) => /shows you its screen: what it looks like right now\./.test(t)), 5000)));
   await shot(page, '21-workshop-game');
   await page.click('#app-close');
   check('closing it tells him', !!(await waitFor(() => cWs.texts.some((t) => /^\(They closed their Workshop app "Tic Tac Toe"\./.test(t)))));

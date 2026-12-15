@@ -1175,7 +1175,7 @@ async function openApp(id, { reload = false } = {}) {
   $('app-name').textContent = app.name;
   $('app-error').hidden = true;
   $('app-runner').hidden = false;
-  workshop.setOpenApp(id, { name: app.name, talks: runner.talks, send: sendToApp, state: () => runner.state });
+  workshop.setOpenApp(id, { name: app.name, talks: runner.talks, send: sendToApp, state: () => runner.state, look: askAppToShow });
   showRunnerStatus();
   if (runner.talks && !reload) {
     session.tell(`(They opened their Workshop app "${app.name}". It can talk to you: its notes start with "From their Workshop app". Say a few words at most.)`);
@@ -1210,7 +1210,58 @@ window.addEventListener('message', (e) => {
   else if (m.fletcherApp === 'error' && id === runner.id) showAppError(String(m.message || 'Something broke'));
   else if (m.fletcherApp === 'tell' && id === runner.id) queueTell(String(m.text || ''));
   else if (m.fletcherApp === 'state' && id === runner.id) runner.state = String(m.text || '').slice(0, 2000);
+  else if (m.fletcherApp === 'show' && id === runner.id && typeof m.image === 'string'
+    && m.image.length < 3e6 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(m.image)) {
+    queueShow(m.image, String(m.caption || ''));
+  }
 });
+
+// The app shows him its screen (Fletcher.show, or when he checks on it):
+// at most one picture every 2 s, the newest one if several come.
+let lastShow = 0;
+let pendingShow = null;
+let showTimer = null;
+function askAppToShow() {
+  runner.frame?.contentWindow?.postMessage({ fletcherHost: 'look' }, '*');
+}
+function queueShow(image, caption) {
+  pendingShow = { image, caption };
+  if (showTimer) return;
+  const wait = 2000 - (Date.now() - lastShow);
+  if (wait <= 0) sendShow();
+  else showTimer = setTimeout(sendShow, wait);
+}
+async function sendShow() {
+  showTimer = null;
+  const item = pendingShow;
+  pendingShow = null;
+  if (!item || !runner.id) return;
+  lastShow = Date.now();
+  const name = runner.name;
+  let jpeg;
+  try {
+    jpeg = await pictureToJpeg(item.image);
+  } catch {
+    return; // not a picture after all
+  }
+  const caption = item.caption.slice(0, 300).replace(/[()]/g, (c) => (c === '(' ? '[' : ']')).trim();
+  session.showPicture(jpeg, `(Their Workshop app "${name}" shows you its screen${caption ? `: ${caption}` : ''}. It's the picture you see now.)`);
+}
+// Any picture -> a JPEG no bigger than 768 px, see-through parts on white.
+async function pictureToJpeg(dataUrl) {
+  const img = new Image();
+  img.src = dataUrl;
+  await img.decode();
+  const scale = Math.min(1, 768 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+}
 
 // Talking with the open app (games he plays, quizzes he hosts).
 function sendAppStatus() {
