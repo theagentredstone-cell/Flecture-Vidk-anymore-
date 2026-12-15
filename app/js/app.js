@@ -1152,35 +1152,44 @@ workshop.onWorkshop(() => {
 
 // The runner: the app full screen in a sandboxed frame (no origin of its own,
 // no network), so it can't touch Fletcher's key, memory or anything else.
-let runner = { id: null, frame: null };
+let runner = { id: null, frame: null, name: '', state: '', talks: false };
 const appFrames = new Map(); // frame window -> app id, for the saves they send
 
-async function openApp(id) {
+// reload: the same app again with its new version (no notes to him).
+async function openApp(id, { reload = false } = {}) {
   const app = await workshop.getApp(id);
   if (!app?.versions.length) return;
   if (workshopDialog.open) workshopDialog.close();
-  closeApp();
+  closeApp({ reload: true });
+  const html = app.versions.at(-1).html;
   const frame = document.createElement('iframe');
   frame.setAttribute('sandbox', workshop.APP_SANDBOX);
   frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'");
   frame.title = app.name;
-  frame.srcdoc = workshop.wrapApp(app.versions.at(-1).html, app.data);
+  frame.srcdoc = workshop.wrapApp(html, app.data);
+  frame.addEventListener('load', () => sendAppStatus()); // so it knows if he's awake
   $('app-frame').append(frame);
   appFrames.set(frame.contentWindow, id);
-  runner = { id, frame };
+  // talks: the app was made to talk with him (games he plays, quizzes he hosts).
+  runner = { id, frame, name: app.name, state: '', talks: workshop.talksToFletcher(html) };
   $('app-name').textContent = app.name;
   $('app-error').hidden = true;
   $('app-runner').hidden = false;
-  workshop.setOpenApp(id);
+  workshop.setOpenApp(id, { name: app.name, talks: runner.talks, send: sendToApp, state: () => runner.state });
   showRunnerStatus();
+  if (runner.talks && !reload) {
+    session.tell(`(They opened their Workshop app "${app.name}". It can talk to you: its notes start with "From their Workshop app". Say a few words at most.)`);
+  }
 }
 
-function closeApp() {
-  const { frame } = runner;
-  runner = { id: null, frame: null };
+function closeApp({ reload = false } = {}) {
+  const { frame, talks, name } = runner;
+  runner = { id: null, frame: null, name: '', state: '', talks: false };
+  tellQueue.length = 0;
   $('app-runner').hidden = true;
   workshop.setOpenApp(null);
   if (!frame) return;
+  if (talks && !reload) session.tell(`(They closed their Workshop app "${name}". No need to say anything.)`);
   // A moment for its last save to arrive before the frame goes (hidden meanwhile).
   frame.hidden = true;
   const win = frame.contentWindow;
@@ -1199,7 +1208,46 @@ window.addEventListener('message', (e) => {
   const m = e.data || {};
   if (m.fletcherApp === 'save') workshop.saveAppData(id, m.data);
   else if (m.fletcherApp === 'error' && id === runner.id) showAppError(String(m.message || 'Something broke'));
+  else if (m.fletcherApp === 'tell' && id === runner.id) queueTell(String(m.text || ''));
+  else if (m.fletcherApp === 'state' && id === runner.id) runner.state = String(m.text || '').slice(0, 2000);
 });
+
+// Talking with the open app (games he plays, quizzes he hosts).
+function sendAppStatus() {
+  const awake = ['listening', 'speaking'].includes(session.state);
+  runner.frame?.contentWindow?.postMessage({ fletcherHost: 'status', awake }, '*');
+}
+session.addEventListener('state', () => sendAppStatus());
+
+// His move or answer (send_to_app) goes to the app.
+function sendToApp(text) {
+  if (!runner.frame) return false;
+  runner.frame.contentWindow.postMessage({ fletcherHost: 'message', text: String(text).slice(0, 500) }, '*');
+  return true;
+}
+
+// The app's notes go to him one at a time, at most one every 1.2 s, keeping
+// only the newest few, so a chatty app can't flood him (or the free limits).
+// Brackets instead of parentheses, so a note can't pass itself off as one of
+// the app's own "(...)" notes to him.
+const tellQueue = [];
+let tellTimer = null;
+function queueTell(text) {
+  const clean = text.slice(0, 500).replace(/[()]/g, (c) => (c === '(' ? '[' : ']')).trim();
+  if (!clean) return;
+  if (tellQueue.length >= 5) tellQueue.shift();
+  tellQueue.push(clean);
+  if (!tellTimer) drainTells();
+}
+function drainTells() {
+  const text = tellQueue.shift();
+  if (!text) {
+    tellTimer = null;
+    return;
+  }
+  if (runner.id) session.tell(`(From their Workshop app "${runner.name}": ${text})`);
+  tellTimer = setTimeout(drainTells, 1200);
+}
 
 let lastAppError = '';
 function showAppError(message) {
@@ -1231,7 +1279,7 @@ session.addEventListener('state', () => showRunnerStatus());
 workshop.onAppFinished(({ app, kind, ok, error }) => {
   const isOpen = runner.id === app.id;
   if (ok) {
-    if (isOpen) openApp(app.id).then(() => showRunnerStatus('Updated!')); // the new version, right away
+    if (isOpen) openApp(app.id, { reload: true }).then(() => showRunnerStatus('Updated!')); // the new version, right away
     addCaptionLine('notice', (li) => {
       li.textContent = kind === 'build' ? `App ready: ${app.name}` : `Updated: ${app.name}`;
       if (isOpen) return;

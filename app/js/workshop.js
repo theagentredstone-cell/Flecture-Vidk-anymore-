@@ -147,10 +147,18 @@ export function requestOpen(id) {
   events.dispatchEvent(new CustomEvent('open', { detail: { id } }));
 }
 
-// app.js says which app is on screen, so "make it faster" means that one.
-export function setOpenApp(id) {
+// app.js says which app is on screen, so "make it faster" means that one,
+// and how to reach it: bridge = { send(text) -> sent?, state() -> text }.
+let bridge = null;
+export function setOpenApp(id, link = null) {
   openId = id;
+  bridge = id ? link : null;
   if (id) update(id, (app) => ({ ...app, opened: Date.now() }), { quiet: true });
+}
+
+// For send_to_app and check_app: null when no app is open.
+export function openAppBridge() {
+  return openId && bridge ? bridge : null;
 }
 
 export function openAppId() {
@@ -265,6 +273,14 @@ const RULES = `- Everything inside the one file: HTML, CSS and JavaScript. No ou
 - Plain JavaScript in normal <script> tags (no imports or modules). Don't use alert, confirm or prompt: show messages in the page.
 - Never ask for passwords or personal details, and never pretend to be a real company's app or website.`;
 
+// How an app can talk to Fletcher while it's open (the shim provides it).
+const FLETCHER_API = `Fletcher is the voice assistant they talk to while the app is open. Games and apps he could join in (playing against them, hosting a quiz, cheering, keeping score) can talk to him with the global Fletcher object, which is always there:
+- Fletcher.tell(text): tells him something worth reacting to, in plain words, like "They won round 2, 3 to 1" or "Your turn. Board: ... Reply with send_to_app and a square number 1-9." Only for moments that matter (a few times a minute at most). He answers out loud.
+- Fletcher.setState(text): the current state in plain words (score, level, whose turn, the board), so he can check it when they ask. Call it whenever it changes; it doesn't interrupt him.
+- Fletcher.onMessage(function (text) { ... }): what he sends back with send_to_app (his move, an answer, a quiz question). Treat it as plain text, check that a move is allowed, and if it isn't, Fletcher.tell him why and ask again.
+- Fletcher.isAwake(): true while he's listening. If he's asleep, play without him (for example a computer player), or show "Wake Fletcher to play against him".
+When he's a player, Fletcher.tell him exactly what to send back, show "Fletcher is thinking..." while waiting, and after 25 seconds with no answer let them carry on (for example a computer move). Only use the Fletcher object if it makes the app better.`;
+
 export function buildPrompt(idea) {
   return `You make small apps and games for Fletcher's person, a teenager, to use on their iPhone. They asked for:
 
@@ -274,6 +290,8 @@ Write it as ONE complete HTML file, ready to run:
 ${RULES}
 - Make it look polished and fun: a clear title, nice colors, short instructions on screen, and for games a start screen, a score and a way to play again.
 - Put a short, fun name for it in the <title>.
+
+${FLETCHER_API}
 
 Reply with only the HTML file, in one \`\`\`html code block.`;
 }
@@ -290,6 +308,8 @@ Change it like this: "${change}"
 Keep everything else working the same, and keep its localStorage keys so their saves still work. Keep following the same rules:
 ${RULES}
 - Keep a short, fun name in the <title> (a new one only if they asked).
+
+${FLETCHER_API}
 
 Reply with only the whole updated HTML file, in one \`\`\`html code block.`;
 }
@@ -393,7 +413,47 @@ const SHIM = `(function () {
   window.addEventListener('error', function (e) {
     parent.postMessage({ fletcherApp: 'error', message: String(e.message || 'Something broke').slice(0, 300) }, '*');
   });
+  // Talking with Fletcher (see FLETCHER_API): notes to him, the app's state
+  // for when he checks, and his messages back (moves, answers).
+  var awake = false;
+  var handlers = [];
+  var stateTimer = null;
+  var lastState = null;
+  var stateSent = 0;
+  function sendState() {
+    stateTimer = null;
+    stateSent = Date.now();
+    parent.postMessage({ fletcherApp: 'state', text: lastState }, '*');
+  }
+  window.Fletcher = {
+    tell: function (text) { parent.postMessage({ fletcherApp: 'tell', text: String(text).slice(0, 500) }, '*'); },
+    // Right away, but at most 5 times a second (a game might call it every frame).
+    setState: function (text) {
+      lastState = String(text).slice(0, 2000);
+      if (stateTimer) return;
+      var wait = 200 - (Date.now() - stateSent);
+      if (wait <= 0) sendState();
+      else stateTimer = setTimeout(sendState, wait);
+    },
+    onMessage: function (fn) { if (typeof fn === 'function') handlers.push(fn); },
+    isAwake: function () { return awake; }
+  };
+  window.addEventListener('message', function (e) {
+    var m = e.data;
+    if (e.source !== parent || !m || !m.fletcherHost) return;
+    if (m.fletcherHost === 'status') awake = !!m.awake;
+    if (m.fletcherHost === 'message') {
+      handlers.forEach(function (fn) {
+        try { fn(String(m.text)); } catch (err) { setTimeout(function () { throw err; }); }
+      });
+    }
+  });
 })();`;
+
+// Does this app talk to Fletcher? (Then he's told when it opens.)
+export function talksToFletcher(html) {
+  return /\bFletcher\.(tell|setState|onMessage|isAwake)\b/.test(String(html || ''));
+}
 
 // The app's page with the wall around it: the content policy and the
 // storage shim go first in <head>, before any of the app's own code.

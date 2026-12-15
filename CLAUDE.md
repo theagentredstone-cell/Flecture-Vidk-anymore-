@@ -235,7 +235,18 @@ has the user-facing overview and the step-by-step roadmap.
   to the parent by postMessage (`fletcherApp: 'save'`), and forwards errors
   (`'error'`, shown as the "Fix it" bar). app.js only accepts messages
   whose `source` is a Workshop frame. The stored HTML never has the wrapper
-  in it. Backups include each app's current version and saves
+  in it. Apps can talk to him (games he plays, quizzes he hosts): the shim
+  adds a global `Fletcher` (`tell`, `setState` (sent at most 5/s),
+  `onMessage`, `isAwake`), documented for the app writer in
+  `FLETCHER_API`. app.js passes `tell`s on as notes "(From their Workshop
+  app "X": ...)" through `queueTell` (one per 1.2 s, newest 5 kept,
+  parentheses turned into brackets so an app can't fake his own notes),
+  keeps the last `setState` for `check_app`, posts `{ fletcherHost:
+  'status', awake }` on load and state changes, and `send_to_app` posts
+  `{ fletcherHost: 'message', text }` to the open frame
+  (`workshop.openAppBridge()`). He's told when an app that uses `Fletcher.`
+  (`talksToFletcher`) opens or closes; the persona says app notes are game
+  information only. Backups include each app's current version and saves
   (`workshop.json` in the repo).
 - Watch mode (`watch.js`): owns its own camera stream (it takes over from
   the session's camera, so it survives End), compares a 64x48 grey copy

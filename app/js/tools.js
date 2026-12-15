@@ -18,7 +18,7 @@ import { bugReport } from './bugs.js';
 import { search as searchArchive } from './archive.js';
 import { startJob, loadJobs, findJob } from './jobs.js';
 import { findThings, mirrorBox, describeSpot, canvasFromImage } from './point.js';
-import { buildApp, changeApp, undoChange, findApp, listApps, requestOpen, isWorking } from './workshop.js';
+import { buildApp, changeApp, undoChange, findApp, listApps, requestOpen, isWorking, openAppBridge } from './workshop.js';
 
 const SATCHEL_TOOLS = [
   {
@@ -320,6 +320,21 @@ const WORKSHOP_TOOLS = [
     description: 'The apps and games in their Workshop, and which ones are still being made or changed.',
     parameters: { type: 'OBJECT', properties: {} },
   },
+  {
+    name: 'send_to_app',
+    description:
+      'Send something to the Workshop app open on their screen: your move in a game you\'re playing against them, an answer, a question for a quiz you\'re hosting. Send exactly what its last note asked for (like a square number).',
+    parameters: {
+      type: 'OBJECT',
+      properties: { message: { type: 'STRING', description: 'Your move or answer, exactly as the app asked for it.' } },
+      required: ['message'],
+    },
+  },
+  {
+    name: 'check_app',
+    description: "What's happening in the Workshop app open on their screen (score, level, whose turn, the board), as the app reports it.",
+    parameters: { type: 'OBJECT', properties: {} },
+  },
 ];
 
 const JOB_TOOLS = [
@@ -436,6 +451,8 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'change_app': return changeAppTool(args);
     case 'open_app': return openAppTool(args);
     case 'my_apps': return myApps();
+    case 'send_to_app': return sendToAppTool(args);
+    case 'check_app': return checkAppTool();
     case 'start_job': return startJobTool(ctx, args);
     case 'watch_for': return watchFor(ctx, args);
     case 'run_shortcut': return runShortcut(ctx, args);
@@ -672,6 +689,30 @@ async function myApps() {
   return {
     response: {
       apps: apps.slice(0, 20).map((a) => ({ name: a.name, status: appState(a), idea: a.idea.slice(0, 200), versions: a.versions.length })),
+    },
+  };
+}
+
+function sendToAppTool(args) {
+  const app = openAppBridge();
+  if (!app) return { response: { error: 'No Workshop app is open on their screen.' } };
+  if (!app.talks) {
+    return { response: { error: `"${app.name}" can't hear you: it wasn't made to talk with you. change_app can add that (like "let Fletcher play against me").` } };
+  }
+  const message = String(args.message || '').trim();
+  if (!message) return { response: { error: 'What should you send?' } };
+  app.send(message);
+  return { response: { result: 'sent' } };
+}
+
+function checkAppTool() {
+  const app = openAppBridge();
+  if (!app) return { response: { error: 'No Workshop app is open on their screen.' } };
+  const state = app.state();
+  return {
+    response: {
+      app: app.name,
+      state: state || (app.talks ? "It hasn't reported anything yet." : "This app doesn't report what's happening, and you can't see it."),
     },
   };
 }
