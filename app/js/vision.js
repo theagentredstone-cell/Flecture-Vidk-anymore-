@@ -97,6 +97,32 @@ export class Vision extends EventTarget {
     this.source = null;
   }
 
+  // A copy of what he sees right now, up to 1024 px, for point_at. With both
+  // cameras on, camera ('environment' | 'user') picks the half.
+  // Returns { canvas, mirrored } (the front camera shows mirrored), or null.
+  still({ camera = 'environment' } = {}) {
+    if (!this.source) return null;
+    let src;
+    let facing;
+    if (this.both) {
+      src = this.sides[camera] || this.sides.environment;
+      facing = camera;
+      if (!src.width) return null;
+    } else {
+      src = this.video;
+      if (!this.stream || src.readyState < 2 || !src.videoWidth) return null;
+      facing = this.source === 'camera' ? this.facing : 'screen';
+    }
+    const w = src.videoWidth || src.width;
+    const h = src.videoHeight || src.height;
+    const scale = Math.min(1, 1024 / Math.max(w, h));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    canvas.getContext('2d').drawImage(src, 0, 0, canvas.width, canvas.height);
+    return { canvas, mirrored: facing === 'user' };
+  }
+
   // A camera's last picture in "both" mode (a canvas that stays the same
   // object; empty until there's a picture). "He looks at you" uses the front one.
   sidePicture(facing) {

@@ -10,6 +10,7 @@ import { pushOn, pushSupported, isInstalled, loadPush, onPushChange, prepare as 
 import { whereAmI } from './places.js';
 import { prepareFile, ACCEPT as ATTACH_ACCEPT } from './attach.js';
 import { Gaze } from './gaze.js';
+import { drawMarks } from './point.js';
 import { LipSync } from './lipsync.js';
 import { Watch } from './watch.js';
 import { watchForBugs, onBug, bugReport } from './bugs.js';
@@ -398,6 +399,7 @@ session.vision?.addEventListener('swapstart', () => showBothPreview()); // the c
 session.vision?.addEventListener('live', (e) => showBothPreview(e.detail.live));
 
 session.addEventListener('vision', (e) => {
+  hideMarks(); // a frozen picture from before the change no longer fits
   const { source, facing } = e.detail;
   body.dataset.vision = source ? 'on' : 'off';
   $('viewer').hidden = !source;
@@ -415,6 +417,59 @@ session.addEventListener('vision', (e) => {
   $('screen-btn').setAttribute('aria-pressed', String(source === 'screen'));
   $('screen-btn').setAttribute('aria-label', source === 'screen' ? 'Stop sharing screen' : 'Share screen');
 });
+
+// point_at (point.js): a frozen copy of the picture he looked at, with rings
+// around the thing, over the camera view. A tap (or a few seconds) goes back.
+// For a shared picture with the camera off, the view opens just for this.
+let marksTimer = null;
+let marksOpenedViewer = false;
+
+function showMarks({ canvas, marks, mirrored, what }) {
+  hideMarks();
+  const viewer = $('viewer');
+  if (viewer.hidden) {
+    marksOpenedViewer = true;
+    viewer.hidden = false;
+    body.dataset.vision = 'on';
+  }
+  const photo = $('marked-photo');
+  const rings = $('marked-rings');
+  photo.width = rings.width = canvas.width;
+  photo.height = rings.height = canvas.height;
+  const g = photo.getContext('2d');
+  g.save();
+  if (mirrored) { // the front camera shows mirrored, like the live view
+    g.translate(canvas.width, 0);
+    g.scale(-1, 1);
+  }
+  g.drawImage(canvas, 0, 0);
+  g.restore();
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--fox').trim() || '#f28c38';
+  drawMarks(rings.getContext('2d'), canvas.width, canvas.height, marks, color);
+  $('marked-note').textContent = `Here: ${what.length > 40 ? `${what.slice(0, 40)}...` : what}. Tap to go back.`;
+  viewer.classList.add('marked');
+  avatar.react('nod', 900);
+  marksTimer = setTimeout(hideMarks, window.__fletcher.markMs || 10000);
+}
+
+function hideMarks() {
+  clearTimeout(marksTimer);
+  marksTimer = null;
+  const viewer = $('viewer');
+  if (!viewer.classList.contains('marked')) return;
+  viewer.classList.remove('marked');
+  if (marksOpenedViewer) {
+    marksOpenedViewer = false;
+    if (!session.vision?.source) {
+      viewer.hidden = true;
+      body.dataset.vision = 'off';
+    }
+  }
+}
+
+session.addEventListener('marks', (e) => showMarks(e.detail));
+$('marked-view').addEventListener('click', hideMarks);
+$('marked-view').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') hideMarks(); });
 
 // The ring and head move with whoever is talking.
 let level = 0;

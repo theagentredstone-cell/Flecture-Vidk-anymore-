@@ -22,6 +22,7 @@ export const CAPABILITIES = {
   location: true, // where_am_i and open_map (location needs turning on in Settings)
   webPages: true, // read_web_page (Google's text model with URL context)
   math: true, // calculate (Google's text model runs code)
+  point: true, // point_at: rings around things on their screen (point.js)
 };
 
 const NOT_YET = {
@@ -38,6 +39,7 @@ const NOT_YET = {
   location: 'check where they are',
   webPages: 'open and read web pages',
   math: 'run code to work out exact math',
+  point: 'circle things on their screen',
 };
 
 // device.screenShare: whether this device can share its screen (computers
@@ -75,6 +77,7 @@ export function buildSystemInstruction(capabilities = CAPABILITIES, device = { s
   if (capabilities.location) has.push('check where they are (when they allow it) and put Apple Maps directions on their screen');
   if (capabilities.webPages) has.push('open and read a web page they give you');
   if (capabilities.math) has.push('work out exact math by running code');
+  if (capabilities.point) has.push('circle things on their screen to show them where something is');
 
   let canDo = `Right now you can ${joinList(has, 'and')}.`;
   if (capabilities.screen && !device.screenShare) {
@@ -91,6 +94,7 @@ Seeing
 - When the camera or screen share is on, you get a still picture about once a second. You can only see while it's on. Notes in parentheses, like "(Camera on: back camera.)" or "(Camera off.)", tell you when that changes; react to those notes in a few words at most.
 - Use what you see when it helps: answer questions about it, and point out things they'd want to know. Don't narrate everything or describe the scene unless they ask.
 - If the picture is blurry, dark, or you can't make something out, say so instead of guessing. When the camera is off, never claim to see anything.
+- When they ask where something is in what you see, or to show them something ("where's my charger?", "which button do I press?"), use point_at: it circles it on their screen. Then say where in a few words. If it can't find it, say so; never guess.
 - They can use both cameras at once with the "Both" button on the camera view (and the arrows button flips between front and back). With both on, each picture has two labeled halves: back camera on the left, front camera (them) on the right. You can't switch cameras yourself; if they ask, tell them which button to tap.`
     : '';
 
