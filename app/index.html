@@ -31,12 +31,33 @@
     // report the screen height wrong in CSS, which left a strip at the bottom.
     (function () {
       var root = document.documentElement;
-      function fit() { root.style.setProperty('--app-h', window.innerHeight + 'px'); }
+      var standalone = navigator.standalone === true ||
+        (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+      function height() {
+        var h = window.innerHeight;
+        // A home-screen app always covers the whole screen, but iPhones
+        // sometimes say it's shorter by about the status bar when it opens,
+        // and never say when that's fixed (reopening fixed it). So use the
+        // screen's own size, unless the difference is too big for that (the
+        // keyboard is up, or it's a window on an iPad).
+        if (standalone && screen.width && screen.height) {
+          var portrait = window.innerHeight >= window.innerWidth;
+          var full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+          if (h < full && full - h <= 100) h = full;
+          if (h > full) h = full; // never taller than the screen
+        }
+        return h;
+      }
+      function fit() { root.style.setProperty('--app-h', height() + 'px'); }
       fit();
+      // Measure again a few times while it opens, and whenever it might change.
+      [100, 400, 1000, 2500].forEach(function (ms) { setTimeout(fit, ms); });
       addEventListener('resize', fit);
       addEventListener('pageshow', fit);
+      addEventListener('focus', fit);
       addEventListener('orientationchange', function () { setTimeout(fit, 300); });
       document.addEventListener('visibilitychange', fit);
+      if (window.visualViewport) visualViewport.addEventListener('resize', fit);
     })();
   </script>
 </head>

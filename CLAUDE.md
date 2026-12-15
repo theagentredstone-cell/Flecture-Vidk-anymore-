@@ -242,6 +242,11 @@ has the user-facing overview and the step-by-step roadmap.
   `window.innerHeight`, and the CSS sizes the page, Fletcher, the sheets and
   the scenery from it instead of `dvh`. iPhone home-screen apps can get
   `dvh` wrong by about the status bar, which left a strip at the bottom.
+  As a home-screen app (`navigator.standalone`), `innerHeight` itself is
+  sometimes short by the status bar at launch with no resize event, so it
+  uses the screen's size when the gap is 100 px or less (a bigger gap is
+  the keyboard or an iPad window), never more than the screen, and measures
+  again at 0.1/0.4/1/2.5 s and on resize, focus, pageshow and visibility.
 - Typing: `session.say(text)` sends typed messages as `realtimeInput.text`.
   Quiet mode wakes with the mic off (no permission prompt) and the player's
   volume at 0. The player measures his voice *before* the volume, so his

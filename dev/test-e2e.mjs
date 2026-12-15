@@ -554,6 +554,23 @@ try {
   check('when the window size changes, the app follows', !!(await waitFor(async () => (await appH()) === '797px')) && (await fits()), await appH());
   await page.setViewportSize({ width: 390, height: 844 });
   await waitFor(async () => (await appH()) === '844px');
+  // As a home-screen app, iPhones sometimes report the screen short by the
+  // status bar when it opens, and never say when it's fixed.
+  const pwa = await browser.newContext({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 } });
+  await pwa.addInitScript(() => {
+    window.__fakeH = 797;
+    Object.defineProperty(navigator, 'standalone', { get: () => true });
+    Object.defineProperty(window, 'innerHeight', { get: () => window.__fakeH, configurable: true });
+  });
+  const app = await pwa.newPage();
+  await app.goto(`http://localhost:${WEB_PORT}/`);
+  const pwaH = () => app.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--app-h').trim());
+  check('as a home-screen app, a screen reported short by the status bar still fills the screen', (await pwaH()) === '844px', await pwaH());
+  await app.evaluate(() => { window.__fakeH = 500; dispatchEvent(new Event('resize')); });
+  check('...but a much shorter window (keyboard up) is followed', (await pwaH()) === '500px', await pwaH());
+  await app.evaluate(() => { window.__fakeH = 900; dispatchEvent(new Event('resize')); });
+  check('...and it is never taller than the screen', (await pwaH()) === '844px', await pwaH());
+  await pwa.close();
   await shot(page, '01-first-run');
 
   // Add the key through the settings sheet.
