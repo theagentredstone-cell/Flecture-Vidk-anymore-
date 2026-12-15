@@ -18,6 +18,7 @@ import { bugReport } from './bugs.js';
 import { search as searchArchive } from './archive.js';
 import { startJob, loadJobs, findJob } from './jobs.js';
 import { findThings, mirrorBox, describeSpot, canvasFromImage } from './point.js';
+import { buildApp, changeApp, undoChange, findApp, listApps, requestOpen, isWorking } from './workshop.js';
 
 const SATCHEL_TOOLS = [
   {
@@ -283,6 +284,44 @@ const POINT_TOOLS = [
   },
 ];
 
+const WORKSHOP_TOOLS = [
+  {
+    name: 'build_app',
+    description:
+      'Make them a small app or game in your Workshop: "a game where a fox dodges arrows", "a workout tracker", "a quiz about the planets", "a study timer". Your workshop helper writes it in about a minute; keep talking meanwhile, and you get a note when it\'s ready. It runs on their phone, offline.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        idea: { type: 'STRING', description: 'Everything they asked for, plus details that would make it great (how it plays or works, what it looks like, what it saves).' },
+      },
+      required: ['idea'],
+    },
+  },
+  {
+    name: 'change_app',
+    description:
+      'Change one of their Workshop apps: "make the fox faster", "add a high score", "make it purple", or fix something that\'s broken (describe what goes wrong). Takes about a minute; the old version works until the new one is ready. undo: true goes back to the version before the last change instead.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        change: { type: 'STRING', description: 'What to change, as clearly as you can.' },
+        app: { type: 'STRING', description: "Words from the app's name, or empty for the one that's open (or else the latest)." },
+        undo: { type: 'BOOLEAN', description: 'True to go back to the version before the last change.' },
+      },
+    },
+  },
+  {
+    name: 'open_app',
+    description: 'Open one of their Workshop apps full screen.',
+    parameters: { type: 'OBJECT', properties: { app: { type: 'STRING', description: "Words from the app's name, or empty for the latest." } } },
+  },
+  {
+    name: 'my_apps',
+    description: 'The apps and games in their Workshop, and which ones are still being made or changed.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+];
+
 const JOB_TOOLS = [
   {
     name: 'start_job',
@@ -365,7 +404,7 @@ const MEMORY_TOOLS = [
 // The `tools` list for the voice brain's setup.
 export function buildTools({ search, github = true, voices = true }) {
   const declarations = [
-    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...POINT_TOOLS, ...JOB_TOOLS, ...WATCH_TOOLS, ...SHORTCUT_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
+    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...POINT_TOOLS, ...WORKSHOP_TOOLS, ...JOB_TOOLS, ...WATCH_TOOLS, ...SHORTCUT_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
     ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : []),
   ];
   const tools = [{ functionDeclarations: declarations }];
@@ -393,6 +432,10 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'search_old_talks': return searchOldTalks(args);
     case 'look_closer': return lookCloser(ctx, args);
     case 'point_at': return pointAt(ctx, args);
+    case 'build_app': return buildAppTool(args);
+    case 'change_app': return changeAppTool(args);
+    case 'open_app': return openAppTool(args);
+    case 'my_apps': return myApps();
     case 'start_job': return startJobTool(ctx, args);
     case 'watch_for': return watchFor(ctx, args);
     case 'run_shortcut': return runShortcut(ctx, args);
@@ -572,6 +615,63 @@ async function pointAt(ctx, args) {
       found: shown.length,
       where: shown.map((m) => `${m.label ? `${m.label}: ` : ''}${describeSpot(m.box)}`),
       note: "Rings are on their screen around it now. Tell them where it is in a few words, like \"right there, by the lamp\". Don't talk about the rings.",
+    },
+  };
+}
+
+// ---------- the Workshop (workshop.js) ----------
+
+function appState(app) {
+  if (isWorking(app.id) || app.pending) return app.versions.length ? 'being changed' : 'being made';
+  if (!app.versions.length) return `didn't work (${app.error || 'unknown problem'})`;
+  return app.error ? `ready (the last change didn't work: ${app.error})` : 'ready';
+}
+
+async function buildAppTool(args) {
+  const idea = String(args.idea || '').trim();
+  if (!idea) return { response: { error: 'What should the app be?' } };
+  const app = await buildApp(idea, { apiKey: loadSettings().apiKey });
+  return {
+    response: { status: 'being made', note: "Tell them you're on it and it takes about a minute. You'll get a note when it's ready; keep talking meanwhile." },
+    notice: `Workshop: making ${app.name}...`,
+  };
+}
+
+async function changeAppTool(args) {
+  const app = await findApp(args.app);
+  if (!app) return { response: { error: args.app ? `There's no app like "${args.app}" in their Workshop.` : 'Their Workshop is empty. Make one with build_app.' } };
+  if (args.undo) {
+    const back = await undoChange(app.id);
+    if (!back) return { response: { error: `"${app.name}" has no earlier version to go back to (or it's being worked on).` } };
+    return { response: { result: `"${back.name}" is back to the version before the last change.` }, notice: `Workshop: undid the last change to ${back.name}` };
+  }
+  const change = String(args.change || '').trim();
+  if (!change) return { response: { error: 'What should change?' } };
+  try {
+    await changeApp(app.id, change, { apiKey: loadSettings().apiKey });
+  } catch (e) {
+    return { response: { error: e.message } };
+  }
+  return {
+    response: { status: 'being changed', app: app.name, note: "Tell them it takes about a minute and the old version works until then. You'll get a note when it's done." },
+    notice: `Workshop: changing ${app.name}...`,
+  };
+}
+
+async function openAppTool(args) {
+  const app = await findApp(args.app);
+  if (!app) return { response: { error: args.app ? `There's no app like "${args.app}" in their Workshop.` : 'Their Workshop is empty.' } };
+  if (!app.versions.length) return { response: { error: `"${app.name}" isn't ready: it's ${appState(app)}.` } };
+  requestOpen(app.id);
+  return { response: { result: `"${app.name}" is open on their screen. They tap "Fletcher" at the top to come back.` } };
+}
+
+async function myApps() {
+  const apps = await listApps();
+  if (!apps.length) return { response: { apps: [], note: 'Their Workshop is empty.' } };
+  return {
+    response: {
+      apps: apps.slice(0, 20).map((a) => ({ name: a.name, status: appState(a), idea: a.idea.slice(0, 200), versions: a.versions.length })),
     },
   };
 }

@@ -18,6 +18,7 @@ import { upgradeMyself } from './tools.js';
 import { sendNow as notifyNow } from './push.js';
 import { scheduleMorning, ensurePings, stopPings } from './messages.js';
 import { loadJobs, onJobs, onJobFinished, resumeJobs, summaryOf, forgetJob } from './jobs.js';
+import * as workshop from './workshop.js';
 import { makeBackup, describeBackup, restoreBackup, backupFile, readBackupFile, backupToGitHub, readFromGitHub, backupIfDue, backupState, setBackupRepo } from './backup.js';
 import { WakeWord, learn as learnWake, loadWake, forgetWake, setSensitivity, recordClip, blip } from './wakeword.js';
 import { keepScreenOn, allowScreenOff } from './wakelock.js';
@@ -1065,6 +1066,199 @@ onJobFinished(({ job }) => {
   }
 });
 
+// ---------- the Workshop: apps and games he makes (workshop.js) ----------
+
+const workshopDialog = $('workshop');
+let unseenApps = 0;
+window.__fletcher.workshop = workshop;
+
+function setWorkshopBadge() {
+  $('workshop-badge').hidden = !unseenApps;
+  $('workshop-badge').textContent = String(unseenApps);
+}
+
+$('workshop-btn').addEventListener('click', () => {
+  unseenApps = 0;
+  setWorkshopBadge();
+  renderApps();
+  workshopDialog.showModal();
+});
+
+$('workshop-make').addEventListener('click', async () => {
+  const idea = $('workshop-idea').value.trim();
+  if (!idea) return;
+  const apiKey = loadSettings().apiKey;
+  if (!apiKey) {
+    flash('Add your Gemini key in Settings first.');
+    return;
+  }
+  $('workshop-idea').value = '';
+  await workshop.buildApp(idea, { apiKey });
+  session.tell(`(They typed an idea into the Workshop, and it's being made now: "${idea.slice(0, 300)}". Nothing to do; you'll get a note when it's ready.)`);
+});
+
+async function renderApps() {
+  const list = $('app-list');
+  const apps = await workshop.listApps();
+  list.innerHTML = '';
+  if (!apps.length) {
+    list.append(el('li', 'empty', 'Nothing here yet. Ask Fletcher to make you a game or a tool.'));
+    return;
+  }
+  const button = (text, primary, fn) => {
+    const b = el('button', primary ? 'btn primary' : 'btn', text);
+    b.type = 'button';
+    b.addEventListener('click', fn);
+    return b;
+  };
+  for (const a of apps) {
+    const li = el('li', 'card app-card');
+    li.dataset.app = a.id;
+    li.append(el('strong', '', a.name));
+    const working = workshop.isWorking(a.id) || !!a.pending;
+    const when = new Date(a.updated).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    let status;
+    if (working) status = a.versions.length ? 'Being changed...' : 'Being made... (about a minute)';
+    else if (!a.versions.length) status = `Didn't work: ${a.error || 'something went wrong'}`;
+    else status = `${a.error ? `The last change didn't work: ${a.error} · ` : ''}${when}`;
+    li.append(el('p', 'hint', status));
+    const row = el('div', 'row');
+    if (a.versions.length) row.append(button('Open', true, () => openApp(a.id)));
+    if (a.versions.length > 1 && !working) {
+      row.append(button('Undo last change', false, async () => {
+        const back = await workshop.undoChange(a.id);
+        if (back) flash(`${back.name} is back to how it was before.`);
+      }));
+    }
+    if (!a.versions.length && !working) {
+      row.append(button('Try again', true, async () => {
+        await workshop.deleteApp(a.id);
+        await workshop.buildApp(a.idea, { apiKey: loadSettings().apiKey });
+      }));
+    }
+    if (!working) {
+      row.append(button('Delete', false, async () => {
+        if (confirm(`Delete "${a.name}"? Its saves go too.`)) await workshop.deleteApp(a.id);
+      }));
+    }
+    li.append(row);
+    list.append(li);
+  }
+}
+workshop.onWorkshop(() => {
+  if (workshopDialog.open) renderApps();
+  showRunnerStatus();
+});
+
+// The runner: the app full screen in a sandboxed frame (no origin of its own,
+// no network), so it can't touch Fletcher's key, memory or anything else.
+let runner = { id: null, frame: null };
+const appFrames = new Map(); // frame window -> app id, for the saves they send
+
+async function openApp(id) {
+  const app = await workshop.getApp(id);
+  if (!app?.versions.length) return;
+  if (workshopDialog.open) workshopDialog.close();
+  closeApp();
+  const frame = document.createElement('iframe');
+  frame.setAttribute('sandbox', workshop.APP_SANDBOX);
+  frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'");
+  frame.title = app.name;
+  frame.srcdoc = workshop.wrapApp(app.versions.at(-1).html, app.data);
+  $('app-frame').append(frame);
+  appFrames.set(frame.contentWindow, id);
+  runner = { id, frame };
+  $('app-name').textContent = app.name;
+  $('app-error').hidden = true;
+  $('app-runner').hidden = false;
+  workshop.setOpenApp(id);
+  showRunnerStatus();
+}
+
+function closeApp() {
+  const { frame } = runner;
+  runner = { id: null, frame: null };
+  $('app-runner').hidden = true;
+  workshop.setOpenApp(null);
+  if (!frame) return;
+  // A moment for its last save to arrive before the frame goes (hidden meanwhile).
+  frame.hidden = true;
+  const win = frame.contentWindow;
+  setTimeout(() => {
+    frame.remove();
+    appFrames.delete(win);
+  }, 400);
+}
+
+$('app-close').addEventListener('click', closeApp);
+workshop.onOpenRequest((id) => openApp(id));
+
+window.addEventListener('message', (e) => {
+  const id = appFrames.get(e.source);
+  if (!id) return; // only messages from a Workshop app's own frame
+  const m = e.data || {};
+  if (m.fletcherApp === 'save') workshop.saveAppData(id, m.data);
+  else if (m.fletcherApp === 'error' && id === runner.id) showAppError(String(m.message || 'Something broke'));
+});
+
+let lastAppError = '';
+function showAppError(message) {
+  lastAppError = message.slice(0, 300);
+  $('app-error-text').textContent = `This app hit a problem: ${lastAppError}`;
+  $('app-error').hidden = false;
+}
+
+$('app-fix').addEventListener('click', async () => {
+  const id = runner.id;
+  if (!id) return;
+  $('app-error').hidden = true;
+  try {
+    await workshop.changeApp(id, `It shows this error: "${lastAppError}". Find what causes it and fix it.`, { apiKey: loadSettings().apiKey });
+  } catch (e) {
+    flash(e.message);
+  }
+});
+
+async function showRunnerStatus(text) {
+  if (!runner.id) return;
+  const app = await workshop.getApp(runner.id);
+  const working = workshop.isWorking(runner.id) || !!app?.pending;
+  const awake = ['listening', 'speaking'].includes(session.state);
+  $('app-status').textContent = text || (working ? 'Changing it...' : awake ? 'Say what to change' : '');
+}
+session.addEventListener('state', () => showRunnerStatus());
+
+workshop.onAppFinished(({ app, kind, ok, error }) => {
+  const isOpen = runner.id === app.id;
+  if (ok) {
+    if (isOpen) openApp(app.id).then(() => showRunnerStatus('Updated!')); // the new version, right away
+    addCaptionLine('notice', (li) => {
+      li.textContent = kind === 'build' ? `App ready: ${app.name}` : `Updated: ${app.name}`;
+      if (isOpen) return;
+      const open = el('button', 'notice-btn', 'Open');
+      open.type = 'button';
+      open.addEventListener('click', () => openApp(app.id));
+      li.append(open);
+    });
+    if (kind === 'build') {
+      avatar.react('delivery', 1800);
+      runDelivery();
+    }
+    const told = session.tell(kind === 'build'
+      ? `(Your Workshop app "${app.name}" is ready. Tell them in a sentence; they can tap Open on screen or ask you to open it.)`
+      : `(The change to "${app.name}" is done${isOpen ? ', and the new version is on their screen' : ''}. Tell them briefly.)`);
+    if (!told) {
+      unseenApps++;
+      setWorkshopBadge();
+      flash(kind === 'build' ? `App ready: ${app.name}. It's in the Workshop.` : `Updated: ${app.name}`);
+    }
+  } else {
+    addCaptionLine('notice', (li) => { li.textContent = kind === 'build' ? `Couldn't make the app: ${error}` : `Couldn't change ${app.name}: ${error}`; });
+    session.tell(`(${kind === 'build' ? `Making the app "${app.idea.slice(0, 200)}"` : `Changing "${app.name}"`} didn't work: ${error} Tell them briefly.)`);
+    if (isOpen) showRunnerStatus("The change didn't work");
+  }
+});
+
 // ---------- backups (backup.js) ----------
 
 let readyBackup = null; // made when Settings opens, so saving happens right in the tap
@@ -2010,6 +2204,7 @@ syncLetters(() => timers.list());
 setTimeout(() => { refreshMorning(); refreshPings(); }, 4000); // after the weather and GitHub have had a moment
 maybeListen(); // "Hey Fletcher", if it's on (asks for one tap first)
 resumeJobs(loadSettings().apiKey); // jobs that were running when the app closed
+workshop.resumeWorkshop(loadSettings().apiKey); // Workshop apps that were being made
 applyWeather(cachedWeather()); // right away from last time, then fresh
 refreshWeather();
 updateNight();

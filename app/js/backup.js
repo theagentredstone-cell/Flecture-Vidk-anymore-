@@ -9,6 +9,7 @@
 // this phone (notifications, rough location, timers, today's usage).
 
 import { allTalks, saveTalks } from './archive.js';
+import { listApps, addApps } from './workshop.js';
 import { loadSettings, updateSettings } from './settings.js';
 import { VERSION } from './version.js';
 
@@ -16,6 +17,7 @@ const FORMAT = 'fletcher-backup';
 const STATE_KEY = 'fletcher.backup.v1';
 const MAIN_FILE = 'fletcher.json';
 const TALKS_DIR = 'talks';
+const APPS_FILE = 'workshop.json'; // Workshop apps (current version and saves)
 export const DAILY_MS = 20 * 3600e3; // "once a day", give or take
 
 // What's kept in localStorage that belongs in a backup.
@@ -49,13 +51,18 @@ export async function makeBackup(now = Date.now()) {
     for (const k of LOCAL_SETTINGS) delete s[k];
     data['fletcher.settings.v1'] = s;
   }
-  return { format: FORMAT, version: 1, made: now, app: VERSION, data, talks: await allTalks() };
+  // Workshop apps: each one's current version and its saves.
+  const apps = (await listApps())
+    .filter((a) => a.versions.length)
+    .map((a) => ({ ...a, versions: a.versions.slice(-1), pending: null, error: null }));
+  return { format: FORMAT, version: 1, made: now, app: VERSION, data, talks: await allTalks(), apps };
 }
 
 export function describeBackup(b) {
   const when = new Date(b.made).toLocaleString('en-US', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const notes = (b.data?.['fletcher.satchel.v1'] || []).length;
-  return `the backup from ${when} (${b.talks?.length || 0} talks, ${notes} satchel notes)`;
+  const apps = b.apps?.length ? `, ${b.apps.length} Workshop app${b.apps.length === 1 ? '' : 's'}` : '';
+  return `the backup from ${when} (${b.talks?.length || 0} talks, ${notes} satchel notes${apps})`;
 }
 
 // Puts a backup in place of what's on this phone. The page should reload
@@ -74,6 +81,7 @@ export async function restoreBackup(b) {
     }
   }
   await saveTalks(b.talks || []);
+  await addApps(b.apps || []);
   localStorage.setItem('fletcher.archive.copied', '1');
 }
 
@@ -118,8 +126,10 @@ function splitForRepo(b) {
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     (months[key] ||= []).push(t);
   }
-  const files = { [MAIN_FILE]: JSON.stringify({ ...b, talks: undefined, talkFiles: Object.keys(months).sort() }, null, 1) };
+  const hasApps = !!b.apps?.length;
+  const files = { [MAIN_FILE]: JSON.stringify({ ...b, talks: undefined, apps: undefined, talkFiles: Object.keys(months).sort(), appsFile: hasApps ? APPS_FILE : undefined }, null, 1) };
   for (const [m, talks] of Object.entries(months)) files[`${TALKS_DIR}/${m}.json`] = JSON.stringify(talks);
+  if (hasApps) files[APPS_FILE] = JSON.stringify(b.apps);
   return files;
 }
 
@@ -186,7 +196,8 @@ export async function readFromGitHub(gh, repo) {
   if (main?.format !== FORMAT) throw new Error(`${repo} doesn't have a Fletcher backup in it.`);
   const talks = [];
   for (const m of main.talkFiles || []) talks.push(...(await raw(`${TALKS_DIR}/${m}.json`)));
-  return { ...main, talks };
+  const apps = main.appsFile ? await raw(APPS_FILE) : [];
+  return { ...main, talks, apps };
 }
 
 // Once a day, if a backup repo is set and GitHub is connected.

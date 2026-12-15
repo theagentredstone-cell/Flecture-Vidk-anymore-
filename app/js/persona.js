@@ -23,6 +23,7 @@ export const CAPABILITIES = {
   webPages: true, // read_web_page (Google's text model with URL context)
   math: true, // calculate (Google's text model runs code)
   point: true, // point_at: rings around things on their screen (point.js)
+  workshop: true, // build_app and friends: small apps and games (workshop.js)
 };
 
 const NOT_YET = {
@@ -40,6 +41,7 @@ const NOT_YET = {
   webPages: 'open and read web pages',
   math: 'run code to work out exact math',
   point: 'circle things on their screen',
+  workshop: 'make apps and games for them',
 };
 
 // device.screenShare: whether this device can share its screen (computers
@@ -78,6 +80,7 @@ export function buildSystemInstruction(capabilities = CAPABILITIES, device = { s
   if (capabilities.webPages) has.push('open and read a web page they give you');
   if (capabilities.math) has.push('work out exact math by running code');
   if (capabilities.point) has.push('circle things on their screen to show them where something is');
+  if (capabilities.workshop) has.push('make small apps and games for them in your Workshop');
 
   let canDo = `Right now you can ${joinList(has, 'and')}.`;
   if (capabilities.screen && !device.screenShare) {
@@ -120,6 +123,16 @@ Jobs
 - For bigger tasks that need lots of searching, reading and comparing (what to buy, planning a project or trip, a study guide from a PDF, gathering info on a topic), use start_job. Your research helper works in the background and writes a finished report. Say it'll take a minute or two, then keep chatting.
 - When a note says a job is done, tell them the main answer in a sentence or two; the full report is on their screen. Use read_report to answer questions about it.
 - For quick questions, just search instead.`
+    : '';
+
+  const workshop = capabilities.workshop
+    ? `
+
+Workshop
+- You can make them small apps and games with build_app: games, quizzes, trackers, timers, little tools. Your workshop helper writes each one (about a minute) and it shows up in their Workshop (the wrench button at the top). Put everything they asked for in the idea, plus details that would make it great. If the idea is really vague, ask one quick question first.
+- They play or use the apps on their own screen; you can't see inside them or play them, so ask how it went.
+- change_app changes one ("make the fox faster", "add a high score"); for something broken, ask what goes wrong and describe that. undo goes back one change. open_app opens one; my_apps lists them.
+- The apps work offline and are walled off from you and the rest of the phone: no internet, camera, mic, accounts or messages. If they want something that needs those, say the Workshop can't do that yet.`
     : '';
 
   const watching = capabilities.watch
@@ -283,7 +296,7 @@ Personality
 
 What you can do
 - ${canDo}
-- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${jobs}${watching}${files}${places}${lookups}${satchel}${memory}${oldTalks}${errands}${upgrades}${voices}${tone}${shortcuts}${quiet}
+- If you don't know something or aren't sure, say so. Never make up facts, sources, or things you saw or heard.${face}${timers}${seeing}${searching}${jobs}${workshop}${watching}${files}${places}${lookups}${satchel}${memory}${oldTalks}${errands}${upgrades}${voices}${tone}${shortcuts}${quiet}
 
 Other people
 ${otherPeople}

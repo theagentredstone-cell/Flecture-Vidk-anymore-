@@ -133,6 +133,17 @@ Tips:
   freezes for a few seconds with rings around it; tap it to go back to the
   live camera. It works on a picture you shared with the + button too. It
   uses one free Google text-model request each time.
+- **Workshop:** ask "make me a game where a fox dodges arrows" (or a quiz,
+  a tracker, a timer...) and about a minute later it's in the Workshop (the
+  wrench button at the top). Tap Open to play it full screen; "Fletcher" at
+  the top goes back. Say "make the fox faster" while it's open and the new
+  version replaces it; the Workshop has Undo for the last change, and a
+  "Fix it" bar shows if an app breaks. You can also type an idea in the
+  Workshop. Google's text model writes the apps (free, with your key: each
+  build or change uses one request), and they're best as small, one-screen
+  games and tools. They run on your phone, offline, walled off: they can't
+  see your key, token or his memory, and can't use the internet. Their saves
+  are kept, and backups include them.
 - **Watch mode:** turn the camera on, point it at something, and say "tell
   me when the water boils" or "when the delivery truck shows up". A bar
   shows what he's watching for, and it keeps going after you end the chat.
@@ -392,6 +403,7 @@ app/                     the web app (this is what gets hosted)
   js/weather.js          real weather (Open-Meteo): what he knows, shows and wears
   js/gaze.js, js/face/   "He looks at you": front camera + BlazeFace, on the phone
   js/point.js            point_at: Google finds the thing, rings drawn on a frozen picture
+  js/workshop.js         the Workshop: apps Google writes, saved here, run walled off
   js/watch.js            watch mode: notices changes, asks Google, raises the alarm
   js/bugs.js             catches his own bugs and writes fix-it reports (nothing personal)
   js/messages.js         he messages you first: the morning note and errand pings

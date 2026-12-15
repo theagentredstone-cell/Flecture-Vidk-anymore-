@@ -217,6 +217,26 @@ has the user-facing overview and the step-by-step roadmap.
   `object-fit: contain` so they line up. A tap, 10 s (`__fletcher.markMs`
   in tests) or any camera change closes it; for a shared picture with the
   camera off the viewer opens just for it.
+- Workshop (`workshop.js`, tools `build_app`/`change_app`/`open_app`/
+  `my_apps`): a text model (`job: 'build'`, `prefer: 'smart'`, 32k tokens)
+  writes one self-contained HTML file per app (`buildPrompt`/`changePrompt`
+  share `RULES`: no network or outside files, touch, localStorage saves, no
+  alert/prompt). `extractHtml` takes it out of the reply and spots cut-off
+  answers. Apps live in IndexedDB `fletcher-workshop` (last 5 versions,
+  `data` = its saves, `pending` = a build/change in progress, resumed on the
+  next start, two tries). All read-modify-writes go through `update()` (one
+  transaction), so a save from a running app can't undo a new version.
+  **Apps run walled off; keep it that way:** app.js puts them in an iframe
+  with `sandbox="allow-scripts allow-forms allow-modals"` (never
+  allow-same-origin: github.io pages share one origin, so an app with it
+  could read the Gemini key and GitHub token), and `wrapApp` puts a CSP
+  (`connect-src 'none'`, no outside loads) and the storage shim first in
+  <head>. The shim gives the app a localStorage (a Proxy) whose changes go
+  to the parent by postMessage (`fletcherApp: 'save'`), and forwards errors
+  (`'error'`, shown as the "Fix it" bar). app.js only accepts messages
+  whose `source` is a Workshop frame. The stored HTML never has the wrapper
+  in it. Backups include each app's current version and saves
+  (`workshop.json` in the repo).
 - Watch mode (`watch.js`): owns its own camera stream (it takes over from
   the session's camera, so it survives End), compares a 64x48 grey copy
   every second, and only on a change (or every 90 s) sends a 640 px JPEG to
