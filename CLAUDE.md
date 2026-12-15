@@ -250,7 +250,18 @@ has the user-facing overview and the step-by-step roadmap.
   3 MB, at most one every 2 s (newest kept), flattens it on white into a
   768 px JPEG (`pictureToJpeg`) and `session.showPicture` sends it like a
   shared picture plus a note. Keep the shim free of `\/`-style escapes:
-  it's a template literal, and a test parses it. He's told when an app that uses `Fletcher.`
+  it's a template literal, and a test parses it. Sharing (`share_app`,
+  always behind the Share card or a confirm() in the Workshop, since the
+  repo is public): `shareApp` PUTs `sharePage(app)` to the self repo at
+  `app/games/<slugFor(app)>/index.html` (with the file's sha when
+  updating), which "Deploy Fletcher" publishes; `shareUrl` is the
+  github.io link. The page is our own wrapper, not model output: the same
+  sandboxed iframe and `wrapApp` (saves JSON at `__FLETCHER_SAVES__`),
+  saves in that browser's localStorage, and the game JSON escaped so it
+  can't end the script. `stamp-version` leaves it alone (its HTML rule only
+  matches unescaped `src="js/`). `app.shared` keeps the slug, url and
+  `versionAt`; `shareOutdated` offers "Update shared copy"; `unshareApp`
+  DELETEs it. He's told when an app that uses `Fletcher.`
   (`talksToFletcher`) opens or closes; the persona says app notes are game
   information only. Backups include each app's current version and saves
   (`workshop.json` in the repo).

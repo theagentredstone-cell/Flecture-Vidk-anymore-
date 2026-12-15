@@ -1122,6 +1122,15 @@ async function renderApps() {
     else if (!a.versions.length) status = `Didn't work: ${a.error || 'something went wrong'}`;
     else status = `${a.error ? `The last change didn't work: ${a.error} · ` : ''}${when}`;
     li.append(el('p', 'hint', status));
+    if (a.shared) {
+      const line = el('p', 'hint shared-link', 'Shared: ');
+      const link = el('a', '', a.shared.url);
+      link.href = a.shared.url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      line.append(link);
+      li.append(line);
+    }
     const row = el('div', 'row');
     if (a.versions.length) row.append(button('Open', true, () => openApp(a.id)));
     if (a.versions.length > 1 && !working) {
@@ -1129,6 +1138,14 @@ async function renderApps() {
         const back = await workshop.undoChange(a.id);
         if (back) flash(`${back.name} is back to how it was before.`);
       }));
+    }
+    if (a.versions.length && !working) {
+      if (!a.shared) row.append(button('Share', false, () => shareFromSheet(a)));
+      else {
+        row.append(button('Send link', false, () => passLink(a.name, a.shared.url)));
+        if (workshop.shareOutdated(a)) row.append(button('Update shared copy', false, () => shareFromSheet(a, { update: true })));
+        row.append(button('Stop sharing', false, () => unshareFromSheet(a)));
+      }
     }
     if (!a.versions.length && !working) {
       row.append(button('Try again', true, async () => {
@@ -1149,6 +1166,68 @@ workshop.onWorkshop(() => {
   if (workshopDialog.open) renderApps();
   showRunnerStatus();
 });
+
+// Sharing a game (workshop.shareApp): a page on their GitHub project that
+// friends can open. Always behind a tap, since the project is public.
+async function selfProject() {
+  if (!github.connected) throw new Error('Connect GitHub in Settings first: the game goes on your GitHub project so friends can open it.');
+  await github.loadRepos();
+  const self = github.selfRepo();
+  if (!self) throw new Error("Fletcher can't find his own project on GitHub. Check \"Fletcher's own repo\" in Settings, under GitHub.");
+  return self.full_name;
+}
+
+async function shareFromSheet(a, { update = false } = {}) {
+  const ask = update
+    ? `Update the shared copy of "${a.name}" to this version?`
+    : `Share "${a.name}"? Anyone with the link can play it. It goes in your public GitHub project, so leave out anything private.`;
+  if (!confirm(ask)) return;
+  try {
+    const url = await workshop.shareApp(a.id, { gh: github.client(), repo: await selfProject() });
+    showSharedNotice(a.name, url);
+  } catch (e) {
+    flash(`Couldn't share it: ${e.message}`);
+  }
+}
+
+async function unshareFromSheet(a) {
+  if (!confirm(`Stop sharing "${a.name}"? The link stops working in a couple of minutes.`)) return;
+  try {
+    await workshop.unshareApp(a.id, { gh: github.client() });
+    flash(`${a.name} isn't shared any more.`);
+  } catch (e) {
+    flash(`Couldn't stop sharing it: ${e.message}`);
+  }
+}
+
+function showSharedNotice(name, url) {
+  addCaptionLine('notice', (li) => {
+    li.textContent = `Shared: ${name}. The link works in about 2 minutes.`;
+    const send = el('button', 'notice-btn', 'Send link');
+    send.type = 'button';
+    send.addEventListener('click', () => passLink(name, url));
+    li.append(send);
+  });
+}
+session.addEventListener('sharedgame', (e) => showSharedNotice(e.detail.name, e.detail.url));
+
+// The iPhone share sheet (Messages, AirDrop...), or else copy the link.
+async function passLink(name, url) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: name, text: `Play ${name}! (made with Fletcher)`, url });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return; // they closed the share sheet
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    flash('Link copied.');
+  } catch {
+    flash(url);
+  }
+}
 
 // The runner: the app full screen in a sandboxed frame (no origin of its own,
 // no network), so it can't touch Fletcher's key, memory or anything else.

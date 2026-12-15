@@ -676,6 +676,7 @@ export class FletcherSession extends EventTarget {
       shared: () => this.lastShared || null, // the last picture or file from the + button
       still: (opts) => this.vision?.still(opts) || null, // what the camera sees now (point_at)
       showMarks: (marks) => this.#emit('marks', marks), // rings on their screen (point_at)
+      sharedGame: (game) => this.#emit('sharedgame', game), // a link to a Workshop game (share_app)
       // Shows a Send/Cancel card; resolves to the (maybe edited) text, or null.
       confirm: (card) => new Promise((resolve) => this.#emit('confirm', { ...card, resolve })),
       // Tells Fletcher something later, e.g. once they tap Send.

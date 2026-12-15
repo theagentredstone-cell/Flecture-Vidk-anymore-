@@ -929,6 +929,8 @@ body[data-state="error"] .message { color: var(--danger-text); }
 
 #workshop-idea { margin-bottom: 8px; resize: vertical; }
 #app-list .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#app-list .shared-link { overflow-wrap: anywhere; }
+#app-list .shared-link a { color: var(--fox); }
 
 /* A Workshop app, full screen. */
 .app-runner {
