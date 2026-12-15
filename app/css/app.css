@@ -925,6 +925,56 @@ body[data-state="error"] .message { color: var(--danger-text); }
 
 .gaze-status { margin: 2px 0 10px; }
 
+/* ---------- the Workshop (workshop.js) ---------- */
+
+#workshop-idea { margin-bottom: 8px; resize: vertical; }
+#app-list .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+/* A Workshop app, full screen. */
+.app-runner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-h, 100%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.app-runner[hidden] { display: none; }
+.app-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(env(safe-area-inset-top) + 4px) 10px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.app-back {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--fox);
+  color: #1b1410;
+  font-weight: 700;
+}
+.app-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-status { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.app-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--stop) 22%, var(--bg));
+  font-size: 14px;
+}
+.app-error[hidden] { display: none; }
+.app-error span { flex: 1; }
+.app-frame { flex: 1; min-height: 0; padding-bottom: env(safe-area-inset-bottom); background: #fff; }
+.app-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+.app-frame iframe[hidden] { display: none; }
+
 /* point_at: a frozen copy of the picture with rings around the thing. */
 .marked-view {
   display: none;
@@ -1542,6 +1592,7 @@ body[data-captions="off"] .captions { visibility: hidden; }
 .sheet input[type="text"],
 .sheet input[type="url"],
 .sheet textarea#shortcut-names,
+.sheet textarea#workshop-idea,
 .sheet select {
   width: 100%;
   min-width: 0;
