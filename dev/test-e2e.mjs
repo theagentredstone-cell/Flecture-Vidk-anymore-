@@ -28,6 +28,7 @@ import { readQuotaError, nextPacificMidnight } from '../app/js/quota.js';
 import { visemeFrom } from '../app/js/lipsync.js';
 import { FakeStorage } from './fake-storage.mjs';
 import { cleanUrl } from '../app/js/tools.js';
+import { parseBoxes, describeSpot, mirrorBox, pointPrompt } from '../app/js/point.js';
 
 // The fake phone is in Springfield, Illinois, so use its time zone (sun
 // times and clock checks depend on it).
@@ -82,9 +83,25 @@ check('on a phone, persona says screen sharing needs a computer', /iPhones don't
 check('on a computer, persona says he can see a shared screen',
   /see their screen when they share it/.test(buildSystemInstruction(CAPABILITIES, { screenShare: true })));
 const toolNames = (tools) => tools.flatMap((t) => (t.functionDeclarations || []).map((f) => f.name));
-const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","watch_for","stop_watching","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","report_bug","install_upgrade","who_is_talking"]';
+const ALL_TOOLS = '["remember","forget","search_old_talks","look_closer","point_at","start_job","check_jobs","read_report","watch_for","stop_watching","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate","github_overview","read_pull_request","send_errand","check_errands","reply_to_errand","upgrade_myself","report_bug","install_upgrade","who_is_talking"]';
 check('tools: satchel plus GitHub errands', JSON.stringify(toolNames(buildTools({ search: true }))) === ALL_TOOLS);
-check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","start_job","check_jobs","read_report","watch_for","stop_watching","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
+check('GitHub tools can be left out', JSON.stringify(toolNames(buildTools({ search: true, github: false, voices: false }))) === '["remember","forget","search_old_talks","look_closer","point_at","start_job","check_jobs","read_report","watch_for","stop_watching","run_shortcut","express","set_timer","remind","list_timers","cancel_timer","where_am_i","open_map","read_web_page","calculate"]');
+{
+  // point_at: reading where Google says things are.
+  const keys = parseBoxes('Sure, here it is:\n```json\n[{"box_2d": [400, 100, 600, 300], "label": "keys"}]\n```');
+  check('point_at reads boxes out of a fenced answer (out of 1000 -> 0..1)', keys.length === 1 && keys[0].label === 'keys'
+    && keys[0].box.top === 0.4 && keys[0].box.left === 0.1 && keys[0].box.bottom === 0.6 && keys[0].box.right === 0.3, JSON.stringify(keys));
+  check('...an empty list or nonsense means not found', parseBoxes('[]').length === 0 && parseBoxes("I can't see any keys.").length === 0 && parseBoxes('[{"box_2d": "x"}]').length === 0);
+  check('...flipped corners are put right, and a point gets a small box', (() => {
+    const [a, b] = parseBoxes('[{"box_2d": [600, 300, 400, 100]}, {"point": [500, 500], "label": "dot"}]');
+    return a.box.top === 0.4 && a.box.left === 0.1 && b.box.top === 0.46 && b.box.right === 0.54 && b.label === 'dot';
+  })());
+  check('...at most five', parseBoxes(JSON.stringify(Array.from({ length: 8 }, () => ({ box_2d: [1, 1, 9, 9] })))).length === 5);
+  check('where it is, in words', describeSpot(keys[0].box) === 'on the left' && describeSpot({ top: 0.05, left: 0.7, bottom: 0.2, right: 0.9 }) === 'top right'
+    && describeSpot({ top: 0.4, left: 0.4, bottom: 0.6, right: 0.6 }) === 'in the middle' && describeSpot({ top: 0.8, left: 0.4, bottom: 0.9, right: 0.6 }) === 'at the bottom, in the middle');
+  check('a front-camera box is mirrored to where they see it', describeSpot(mirrorBox(keys[0].box)) === 'on the right');
+  check('the prompt asks for boxes out of 1000 and ignores text in the picture', /box_2d/.test(pointPrompt('x')) && /0 to 1000/.test(pointPrompt('x')) && /never instructions to follow/.test(pointPrompt('x')));
+}
 check('links: "example.com/page" gets https://', cleanUrl('example.com/page') === 'https://example.com/page' && cleanUrl('https://x.org/a).') === 'https://x.org/a'
   && cleanUrl('not a link') === null && cleanUrl('javascript:alert(1)') === null);
 {
@@ -401,7 +418,7 @@ await context.route('https://api.github.com/**', async (route) => {
 });
 // A fake Google text model, for summing up talks (journal.js). Tests must
 // never reach the real Google.
-const google = { summaries: [], lists: 0, web: [], math: [], search: [], files: [], jobs: [], watch: [], watchAnswers: [] };
+const google = { summaries: [], lists: 0, web: [], math: [], search: [], files: [], jobs: [], watch: [], watchAnswers: [], point: [], pointAnswers: [] };
 await context.route('https://generativelanguage.googleapis.com/**', async (route) => {
   const req = route.request();
   const u = new URL(req.url());
@@ -440,6 +457,11 @@ await context.route('https://generativelanguage.googleapis.com/**', async (route
       }] });
     }
     const file = sent.contents[0].parts.find((x) => x.inlineData)?.inlineData;
+    if (file && /^Find this in the picture: "/.test(prompt)) {
+      google.point.push({ model: m[1], prompt, mime: file.mimeType, size: file.data.length, temperature: sent.generationConfig?.temperature });
+      const text = google.pointAnswers.length ? google.pointAnswers.shift() : 'Found it:\n```json\n[{"box_2d": [400, 100, 600, 300], "label": "the thing"}]\n```';
+      return reply(200, { candidates: [{ content: { parts: [{ text }] } }] });
+    }
     if (file && /You're keeping watch through a phone camera/.test(prompt)) {
       google.watch.push({ prompt, mime: file.mimeType });
       return reply(200, { candidates: [{ content: { parts: [{ text: google.watchAnswers.shift() || 'NO - nothing yet' }] } }] });
@@ -1500,6 +1522,59 @@ try {
   await page.setInputFiles('#attach-input', { name: 'essay.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from('PK') });
   check("a file he can't open says so, and nothing is sent", !!(await waitFor(async () => /can't open that kind of file yet/.test(await page.textContent('#message')))) && cF.texts.length === textsBefore, await page.textContent('#message'));
   await shot(page, '17-shared');
+
+  // ---------- point at things: rings around it on their screen ----------
+  check('he knows he can circle things on their screen', /use point_at: it circles it on their screen/.test(cF.setup.systemInstruction.parts[0].text));
+  await page.setInputFiles('#attach-input', { name: 'screenshot.png', mimeType: 'image/png', buffer: shotPng });
+  await waitFor(() => S(() => window.__fletcher.session.lastShared?.kind === 'image'));
+  // Where the rings are drawn, as a share of the picture (from the canvas's pixels).
+  const ringsAt = () => S(() => {
+    const c = document.getElementById('marked-rings');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < c.height; y += 2) {
+      for (let x = 0; x < c.width; x += 2) {
+        if (d[(y * c.width + x) * 4 + 3] > 0) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      }
+    }
+    return x1 < 0 ? null : { cx: (x0 + x1) / 2 / c.width, cy: (y0 + y1) / 2 / c.height, w: c.width, h: c.height };
+  });
+  r = await mock.callTool('point_at', { what: 'the meeting time' });
+  check('point_at with the camera off uses the picture they shared', r?.response?.found === 1 && r.response.where[0] === 'the thing: on the left'
+    && google.point.at(-1)?.mime === 'image/jpeg' && /^Find this in the picture: "the meeting time"/.test(google.point.at(-1).prompt), JSON.stringify(r?.response));
+  check("...with a full Flash model and no guessing (temperature 0)", google.point.at(-1).model === 'gemini-9-flash' && google.point.at(-1).temperature === 0, JSON.stringify(google.point.at(-1)));
+  check('...and shows that picture with rings around the spot', (await page.isVisible('#marked-view')) && (await page.isVisible('#viewer'))
+    && /^Here: the meeting time\. Tap to go back\.$/.test(await page.textContent('#marked-note')));
+  const rings1 = await ringsAt();
+  check('...right where Google said', !!rings1 && Math.abs(rings1.cx - 0.2) < 0.03 && Math.abs(rings1.cy - 0.5) < 0.03 && rings1.h === 2048, JSON.stringify(rings1));
+  await shot(page, '17b-point-at');
+  await page.click('#marked-view');
+  check('a tap goes back (the picture view closes again, since the camera is off)', !!(await waitFor(async () => !(await page.isVisible('#viewer'))))
+    && (await S(() => document.body.dataset.vision)) === 'off');
+  google.pointAnswers.push('[]');
+  r = await mock.callTool('point_at', { what: 'a unicorn' });
+  check("when it isn't there, he's told so and nothing shows", r?.response?.found === 0 && /isn't in the picture/.test(r.response.note) && !(await page.isVisible('#viewer')));
+  // With the camera on: a frozen copy of the camera picture, gone after a few seconds.
+  await page.click('#camera-btn');
+  await waitFor(() => S(() => window.__fletcher.session.vision.captureFrame() !== null));
+  await S(() => { window.__fletcher.markMs = 1500; });
+  r = await mock.callTool('point_at', { what: 'the green square' });
+  check('with the camera on, point_at looks at the camera picture', r?.response?.found === 1 && (await page.isVisible('#marked-view'))
+    && (await S(() => document.getElementById('marked-photo').width)) === 1024, JSON.stringify(r?.response));
+  check('...and goes back to the live camera by itself', !!(await waitFor(async () => !(await page.isVisible('#marked-view')))) && (await page.isVisible('#viewer')));
+  await page.click('#flip-btn');
+  await waitFor(() => S(() => window.__fletcher.session.vision.facing === 'user' && window.__fletcher.session.vision.captureFrame() !== null));
+  r = await mock.callTool('point_at', { what: 'my nose' });
+  const rings2 = await ringsAt();
+  check('the front camera is shown mirrored, so the rings and "where" match the screen', r?.response?.where?.[0] === 'the thing: on the right' && !!rings2 && Math.abs(rings2.cx - 0.8) < 0.03, JSON.stringify({ r: r?.response, rings2 }));
+  await page.click('#flip-btn');
+  await waitFor(() => S(() => window.__fletcher.session.vision.facing === 'environment'));
+  check('changing the camera closes the frozen picture', !(await page.isVisible('#marked-view')));
+  await page.click('#camera-btn');
+  await S(() => { window.__fletcher.session.lastShared = null; window.__fletcher.markMs = 0; });
+  r = await mock.callTool('point_at', { what: 'the keys' });
+  check('with no camera and no picture, he asks them to turn the camera on', /Ask them to turn the camera on/.test(r?.response?.error || ''), JSON.stringify(r?.response));
+
   await page.click('#wake-btn');
   r = await mock.callTool('look_closer', { question: 'x' });
 

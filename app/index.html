@@ -285,6 +285,12 @@
       <span class="both-name both-front" aria-hidden="true">Front</span>
       <span class="seeing-badge" id="seeing-badge">He can see this</span>
       <button type="button" class="both-btn" id="both-btn" aria-pressed="false" aria-label="Use both cameras">Both</button>
+      <!-- point_at: a frozen copy of the picture with rings around the thing -->
+      <div class="marked-view" id="marked-view" role="button" tabindex="0" aria-label="Back to the camera">
+        <canvas id="marked-photo"></canvas>
+        <canvas id="marked-rings"></canvas>
+        <span class="marked-note" id="marked-note"></span>
+      </div>
       <button class="icon-btn flip" id="flip-btn" aria-label="Switch between front and back camera">
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 5V2L8 6l4 4V7a5 5 0 0 1 4.9 6h2.05A7 7 0 0 0 12 5zm0 12a5 5 0 0 1-4.9-6H5.05A7 7 0 0 0 12 19v3l4-4-4-4v3z"/></svg>
       </button>

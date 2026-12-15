@@ -17,6 +17,7 @@ import { pushOn } from './push.js';
 import { bugReport } from './bugs.js';
 import { search as searchArchive } from './archive.js';
 import { startJob, loadJobs, findJob } from './jobs.js';
+import { findThings, mirrorBox, describeSpot, canvasFromImage } from './point.js';
 
 const SATCHEL_TOOLS = [
   {
@@ -265,6 +266,23 @@ const FILE_TOOLS = [
   },
 ];
 
+const POINT_TOOLS = [
+  {
+    name: 'point_at',
+    description:
+      'Circle something on their screen so they can see where it is: "where are my keys?", "which one is the power button?", "show me the cheapest one". Finds it in the camera picture (or the last picture they shared) and draws rings around it. Takes a few seconds. Then tell them where it is in a few words.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        what: { type: 'STRING', description: 'What to find, as exactly as you can, like "the black car keys" or "the round power button".' },
+        on: { type: 'STRING', enum: ['camera', 'shared'], description: 'The camera picture (the default, when it is on) or the last picture they shared.' },
+        camera: { type: 'STRING', enum: ['back', 'front'], description: 'Only with both cameras on: which half to look in (default back).' },
+      },
+      required: ['what'],
+    },
+  },
+];
+
 const JOB_TOOLS = [
   {
     name: 'start_job',
@@ -347,7 +365,7 @@ const MEMORY_TOOLS = [
 // The `tools` list for the voice brain's setup.
 export function buildTools({ search, github = true, voices = true }) {
   const declarations = [
-    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...JOB_TOOLS, ...WATCH_TOOLS, ...SHORTCUT_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
+    ...SATCHEL_TOOLS, ...MEMORY_TOOLS, ...FILE_TOOLS, ...POINT_TOOLS, ...JOB_TOOLS, ...WATCH_TOOLS, ...SHORTCUT_TOOLS, ...FACE_TOOLS, ...TIMER_TOOLS, ...PLACE_TOOLS, ...LOOKUP_TOOLS,
     ...(github ? GITHUB_TOOLS : []), ...(voices ? VOICE_TOOLS : []),
   ];
   const tools = [{ functionDeclarations: declarations }];
@@ -374,6 +392,7 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'calculate': return calculate(args);
     case 'search_old_talks': return searchOldTalks(args);
     case 'look_closer': return lookCloser(ctx, args);
+    case 'point_at': return pointAt(ctx, args);
     case 'start_job': return startJobTool(ctx, args);
     case 'watch_for': return watchFor(ctx, args);
     case 'run_shortcut': return runShortcut(ctx, args);
@@ -514,6 +533,47 @@ Answer in plain spoken English, under 120 words, no formatting. Quote any text e
   } catch (e) {
     return { response: { error: `Couldn't look closer: ${e.message}` } };
   }
+}
+
+// ---------- point at things (point.js) ----------
+
+async function pointAt(ctx, args) {
+  const what = String(args.what || '').trim().slice(0, 200);
+  if (!what) return { response: { error: 'What should you point at?' } };
+  let still = null;
+  if (args.on !== 'shared') still = ctx.still?.({ camera: args.camera === 'front' ? 'user' : 'environment' }) || null;
+  let from = 'camera';
+  if (!still) {
+    const item = ctx.shared?.();
+    if (item?.kind === 'image') {
+      still = { canvas: await canvasFromImage(item.close), mirrored: false };
+      from = 'shared';
+    }
+  }
+  if (!still) {
+    return { response: { error: args.on === 'shared'
+      ? "They haven't shared a picture in this talk. They can use the + button by the typing box."
+      : "Their camera is off and they haven't shared a picture. Ask them to turn the camera on and point it at it." } };
+  }
+  let marks;
+  try {
+    marks = await findThings({ apiKey: loadSettings().apiKey, picture: still.canvas, what });
+  } catch (e) {
+    return { response: { error: `Couldn't look for it: ${e.message}` } };
+  }
+  if (!marks.length) {
+    return { response: { found: 0, note: `"${what}" isn't in the picture, or it's too hard to make out. Say so in a few words; maybe ask them to move the camera or get closer.` } };
+  }
+  // Where it is as they see it (the front camera shows mirrored).
+  const shown = still.mirrored ? marks.map((m) => ({ ...m, box: mirrorBox(m.box) })) : marks;
+  ctx.showMarks?.({ canvas: still.canvas, mirrored: still.mirrored, marks: shown, what, from });
+  return {
+    response: {
+      found: shown.length,
+      where: shown.map((m) => `${m.label ? `${m.label}: ` : ''}${describeSpot(m.box)}`),
+      note: "Rings are on their screen around it now. Tell them where it is in a few words, like \"right there, by the lamp\". Don't talk about the rings.",
+    },
+  };
 }
 
 // ---------- iPhone Shortcuts ----------

@@ -925,6 +925,43 @@ body[data-state="error"] .message { color: var(--danger-text); }
 
 .gaze-status { margin: 2px 0 10px; }
 
+/* point_at: a frozen copy of the picture with rings around the thing. */
+.marked-view {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #000;
+  cursor: pointer;
+}
+.viewer.marked .marked-view { display: block; }
+.marked-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain; /* both canvases fit the same way, so the rings line up */
+}
+#marked-rings { animation: ring-pulse 0.9s ease-in-out 6 alternate; }
+@keyframes ring-pulse { from { opacity: 1; } to { opacity: 0.35; } }
+.marked-note {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  #marked-rings { animation: none; }
+}
+
 /* With the camera on, Fletcher shrinks to a little avatar under the picture. */
 body[data-vision="on"] .emblem-wrap {
   width: 84px;

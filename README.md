@@ -128,6 +128,11 @@ Tips:
   switch in Settings says what it's doing ("He sees you", "Looking for
   you"...). If it says no picture is coming, tap the screen once: iPhones,
   especially in Low Power Mode, only start a video after a tap.
+- **Point at things:** with the camera on, ask "where's my charger?" or
+  "which button do I press?" and he circles it on your screen. The picture
+  freezes for a few seconds with rings around it; tap it to go back to the
+  live camera. It works on a picture you shared with the + button too. It
+  uses one free Google text-model request each time.
 - **Watch mode:** turn the camera on, point it at something, and say "tell
   me when the water boils" or "when the delivery truck shows up". A bar
   shows what he's watching for, and it keeps going after you end the chat.
@@ -386,6 +391,7 @@ app/                     the web app (this is what gets hosted)
   js/jobs.js             bigger jobs done in the background, and their reports
   js/weather.js          real weather (Open-Meteo): what he knows, shows and wears
   js/gaze.js, js/face/   "He looks at you": front camera + BlazeFace, on the phone
+  js/point.js            point_at: Google finds the thing, rings drawn on a frozen picture
   js/watch.js            watch mode: notices changes, asks Google, raises the alarm
   js/bugs.js             catches his own bugs and writes fix-it reports (nothing personal)
   js/messages.js         he messages you first: the morning note and errand pings

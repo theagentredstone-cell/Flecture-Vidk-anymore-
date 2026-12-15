@@ -204,6 +204,19 @@ has the user-facing overview and the step-by-step roadmap.
   head tilt; look-* fidgets pause), and a 'back' note after 30 s
   away, at most every 2 min. Camera pictures never leave the phone. The
   e2e test feeds it the astronaut fixture (NASA, public domain).
+- Point at things (`point.js`, `point_at`): `vision.still()` copies the
+  camera picture (up to 1024 px; with both cameras, the half asked for) or,
+  with the camera off or `on: 'shared'`, the last shared picture's close
+  copy. It goes to a text model (`job: 'point'`, `prefer: 'smart'`,
+  temperature 0) asking for `box_2d` [ymin, xmin, ymax, xmax] out of 1000;
+  `parseBoxes` copes with fences, extra words and `point` answers (at most
+  5). Front-camera boxes are mirrored (`mirrorBox`) so they match the
+  mirrored preview, and `describeSpot` gives him "on the left" etc. The
+  session's 'marks' event makes app.js show `#marked-view` over the viewer:
+  the frozen picture plus `#marked-rings` (`drawMarks`, theme `--fox`), both
+  `object-fit: contain` so they line up. A tap, 10 s (`__fletcher.markMs`
+  in tests) or any camera change closes it; for a shared picture with the
+  camera off the viewer opens just for it.
 - Watch mode (`watch.js`): owns its own camera stream (it takes over from
   the session's camera, so it survives End), compares a 64x48 grey copy
   every second, and only on a change (or every 90 s) sends a 640 px JPEG to
