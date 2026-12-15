@@ -1122,6 +1122,15 @@ async function renderApps() {
     else if (!a.versions.length) status = `Didn't work: ${a.error || 'something went wrong'}`;
     else status = `${a.error ? `The last change didn't work: ${a.error} · ` : ''}${when}`;
     li.append(el('p', 'hint', status));
+    if (a.shared) {
+      const line = el('p', 'hint shared-link', 'Shared: ');
+      const link = el('a', '', a.shared.url);
+      link.href = a.shared.url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      line.append(link);
+      li.append(line);
+    }
     const row = el('div', 'row');
     if (a.versions.length) row.append(button('Open', true, () => openApp(a.id)));
     if (a.versions.length > 1 && !working) {
@@ -1129,6 +1138,14 @@ async function renderApps() {
         const back = await workshop.undoChange(a.id);
         if (back) flash(`${back.name} is back to how it was before.`);
       }));
+    }
+    if (a.versions.length && !working) {
+      if (!a.shared) row.append(button('Share', false, () => shareFromSheet(a)));
+      else {
+        row.append(button('Send link', false, () => passLink(a.name, a.shared.url)));
+        if (workshop.shareOutdated(a)) row.append(button('Update shared copy', false, () => shareFromSheet(a, { update: true })));
+        row.append(button('Stop sharing', false, () => unshareFromSheet(a)));
+      }
     }
     if (!a.versions.length && !working) {
       row.append(button('Try again', true, async () => {
@@ -1149,6 +1166,68 @@ workshop.onWorkshop(() => {
   if (workshopDialog.open) renderApps();
   showRunnerStatus();
 });
+
+// Sharing a game (workshop.shareApp): a page on their GitHub project that
+// friends can open. Always behind a tap, since the project is public.
+async function selfProject() {
+  if (!github.connected) throw new Error('Connect GitHub in Settings first: the game goes on your GitHub project so friends can open it.');
+  await github.loadRepos();
+  const self = github.selfRepo();
+  if (!self) throw new Error("Fletcher can't find his own project on GitHub. Check \"Fletcher's own repo\" in Settings, under GitHub.");
+  return self.full_name;
+}
+
+async function shareFromSheet(a, { update = false } = {}) {
+  const ask = update
+    ? `Update the shared copy of "${a.name}" to this version?`
+    : `Share "${a.name}"? Anyone with the link can play it. It goes in your public GitHub project, so leave out anything private.`;
+  if (!confirm(ask)) return;
+  try {
+    const url = await workshop.shareApp(a.id, { gh: github.client(), repo: await selfProject() });
+    showSharedNotice(a.name, url);
+  } catch (e) {
+    flash(`Couldn't share it: ${e.message}`);
+  }
+}
+
+async function unshareFromSheet(a) {
+  if (!confirm(`Stop sharing "${a.name}"? The link stops working in a couple of minutes.`)) return;
+  try {
+    await workshop.unshareApp(a.id, { gh: github.client() });
+    flash(`${a.name} isn't shared any more.`);
+  } catch (e) {
+    flash(`Couldn't stop sharing it: ${e.message}`);
+  }
+}
+
+function showSharedNotice(name, url) {
+  addCaptionLine('notice', (li) => {
+    li.textContent = `Shared: ${name}. The link works in about 2 minutes.`;
+    const send = el('button', 'notice-btn', 'Send link');
+    send.type = 'button';
+    send.addEventListener('click', () => passLink(name, url));
+    li.append(send);
+  });
+}
+session.addEventListener('sharedgame', (e) => showSharedNotice(e.detail.name, e.detail.url));
+
+// The iPhone share sheet (Messages, AirDrop...), or else copy the link.
+async function passLink(name, url) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: name, text: `Play ${name}! (made with Fletcher)`, url });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return; // they closed the share sheet
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    flash('Link copied.');
+  } catch {
+    flash(url);
+  }
+}
 
 // The runner: the app full screen in a sandboxed frame (no origin of its own,
 // no network), so it can't touch Fletcher's key, memory or anything else.
@@ -1175,7 +1254,7 @@ async function openApp(id, { reload = false } = {}) {
   $('app-name').textContent = app.name;
   $('app-error').hidden = true;
   $('app-runner').hidden = false;
-  workshop.setOpenApp(id, { name: app.name, talks: runner.talks, send: sendToApp, state: () => runner.state });
+  workshop.setOpenApp(id, { name: app.name, talks: runner.talks, send: sendToApp, state: () => runner.state, look: askAppToShow });
   showRunnerStatus();
   if (runner.talks && !reload) {
     session.tell(`(They opened their Workshop app "${app.name}". It can talk to you: its notes start with "From their Workshop app". Say a few words at most.)`);
@@ -1210,7 +1289,58 @@ window.addEventListener('message', (e) => {
   else if (m.fletcherApp === 'error' && id === runner.id) showAppError(String(m.message || 'Something broke'));
   else if (m.fletcherApp === 'tell' && id === runner.id) queueTell(String(m.text || ''));
   else if (m.fletcherApp === 'state' && id === runner.id) runner.state = String(m.text || '').slice(0, 2000);
+  else if (m.fletcherApp === 'show' && id === runner.id && typeof m.image === 'string'
+    && m.image.length < 3e6 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(m.image)) {
+    queueShow(m.image, String(m.caption || ''));
+  }
 });
+
+// The app shows him its screen (Fletcher.show, or when he checks on it):
+// at most one picture every 2 s, the newest one if several come.
+let lastShow = 0;
+let pendingShow = null;
+let showTimer = null;
+function askAppToShow() {
+  runner.frame?.contentWindow?.postMessage({ fletcherHost: 'look' }, '*');
+}
+function queueShow(image, caption) {
+  pendingShow = { image, caption };
+  if (showTimer) return;
+  const wait = 2000 - (Date.now() - lastShow);
+  if (wait <= 0) sendShow();
+  else showTimer = setTimeout(sendShow, wait);
+}
+async function sendShow() {
+  showTimer = null;
+  const item = pendingShow;
+  pendingShow = null;
+  if (!item || !runner.id) return;
+  lastShow = Date.now();
+  const name = runner.name;
+  let jpeg;
+  try {
+    jpeg = await pictureToJpeg(item.image);
+  } catch {
+    return; // not a picture after all
+  }
+  const caption = item.caption.slice(0, 300).replace(/[()]/g, (c) => (c === '(' ? '[' : ']')).trim();
+  session.showPicture(jpeg, `(Their Workshop app "${name}" shows you its screen${caption ? `: ${caption}` : ''}. It's the picture you see now.)`);
+}
+// Any picture -> a JPEG no bigger than 768 px, see-through parts on white.
+async function pictureToJpeg(dataUrl) {
+  const img = new Image();
+  img.src = dataUrl;
+  await img.decode();
+  const scale = Math.min(1, 768 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+}
 
 // Talking with the open app (games he plays, quizzes he hosts).
 function sendAppStatus() {

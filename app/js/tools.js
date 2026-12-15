@@ -18,7 +18,7 @@ import { bugReport } from './bugs.js';
 import { search as searchArchive } from './archive.js';
 import { startJob, loadJobs, findJob } from './jobs.js';
 import { findThings, mirrorBox, describeSpot, canvasFromImage } from './point.js';
-import { buildApp, changeApp, undoChange, findApp, listApps, requestOpen, isWorking, openAppBridge } from './workshop.js';
+import { buildApp, changeApp, undoChange, findApp, listApps, requestOpen, isWorking, openAppBridge, shareApp } from './workshop.js';
 
 const SATCHEL_TOOLS = [
   {
@@ -321,6 +321,12 @@ const WORKSHOP_TOOLS = [
     parameters: { type: 'OBJECT', properties: {} },
   },
   {
+    name: 'share_app',
+    description:
+      'Make a link to one of their Workshop apps that friends can open and play on their own phones. Shows a Share card: nothing is shared until they tap it. It goes into their public GitHub project, so it needs GitHub connected in Settings.',
+    parameters: { type: 'OBJECT', properties: { app: { type: 'STRING', description: "Words from the app's name, or empty for the one that's open (or the latest)." } } },
+  },
+  {
     name: 'send_to_app',
     description:
       'Send something to the Workshop app open on their screen: your move in a game you\'re playing against them, an answer, a question for a quiz you\'re hosting. Send exactly what its last note asked for (like a square number).',
@@ -332,7 +338,7 @@ const WORKSHOP_TOOLS = [
   },
   {
     name: 'check_app',
-    description: "What's happening in the Workshop app open on their screen (score, level, whose turn, the board), as the app reports it.",
+    description: "What's happening in the Workshop app open on their screen (score, level, whose turn, the board), as the app reports it, and a picture of its screen if it has one.",
     parameters: { type: 'OBJECT', properties: {} },
   },
 ];
@@ -451,6 +457,7 @@ export async function runTool(name, args = {}, ctx = {}) {
     case 'change_app': return changeAppTool(args);
     case 'open_app': return openAppTool(args);
     case 'my_apps': return myApps();
+    case 'share_app': return shareAppTool(ctx, args);
     case 'send_to_app': return sendToAppTool(args);
     case 'check_app': return checkAppTool();
     case 'start_job': return startJobTool(ctx, args);
@@ -693,6 +700,41 @@ async function myApps() {
   };
 }
 
+async function shareAppTool(ctx, args) {
+  const app = await findApp(args.app);
+  if (!app) return { response: { error: args.app ? `There's no app like "${args.app}" in their Workshop.` : 'Their Workshop is empty.' } };
+  if (!app.versions.length) return { response: { error: `"${app.name}" isn't ready yet.` } };
+  const github = ctx.github;
+  if (!github?.connected) return { response: { error: 'Sharing needs GitHub: they connect it in Settings, under GitHub. The game is put on their GitHub project so friends can open it.' } };
+  await github.loadRepos();
+  const self = github.selfRepo();
+  if (!self) return { response: { error: "I can't find the Fletcher project on GitHub with this token. In Settings, under GitHub, check \"Fletcher's own repo\"." } };
+  // Their GitHub project is public: nothing goes there without their tap.
+  ctx.confirm({
+    kind: 'share',
+    title: `Share "${app.name}"?`,
+    subtitle: 'Anyone with the link can play it. It goes in your public GitHub project, so leave out anything private.',
+    text: app.idea,
+    readOnly: true,
+    allowEmpty: true,
+    action: 'Share',
+  }).then(async (ok) => {
+    if (ok === null) {
+      ctx.note(`(They didn't share "${app.name}".)`);
+      return;
+    }
+    try {
+      const url = await shareApp(app.id, { gh: github.client(), repo: self.full_name });
+      ctx.sharedGame?.({ name: app.name, url });
+      ctx.note(`(They shared "${app.name}". The link is on their screen; it starts working in about two minutes, once GitHub publishes it.)`);
+    } catch (e) {
+      ctx.notice(`Couldn't share ${app.name}: ${e.message}`);
+      ctx.note(`(Sharing "${app.name}" didn't work: ${e.message} Tell them briefly.)`);
+    }
+  });
+  return { response: { status: 'waiting for them to tap Share', note: 'A Share card is on their screen.' } };
+}
+
 function sendToAppTool(args) {
   const app = openAppBridge();
   if (!app) return { response: { error: 'No Workshop app is open on their screen.' } };
@@ -709,10 +751,12 @@ function checkAppTool() {
   const app = openAppBridge();
   if (!app) return { response: { error: 'No Workshop app is open on their screen.' } };
   const state = app.state();
+  app.look?.(); // apps with a canvas send a picture of it
   return {
     response: {
       app: app.name,
-      state: state || (app.talks ? "It hasn't reported anything yet." : "This app doesn't report what's happening, and you can't see it."),
+      state: state || (app.talks ? "It hasn't reported anything yet." : "This app doesn't report what's happening in words."),
+      picture: 'If the app can show its screen, a picture of it arrives in a moment with a note.',
     },
   };
 }

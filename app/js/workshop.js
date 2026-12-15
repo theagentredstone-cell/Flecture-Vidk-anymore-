@@ -278,6 +278,7 @@ const FLETCHER_API = `Fletcher is the voice assistant they talk to while the app
 - Fletcher.tell(text): tells him something worth reacting to, in plain words, like "They won round 2, 3 to 1" or "Your turn. Board: ... Reply with send_to_app and a square number 1-9." Only for moments that matter (a few times a minute at most). He answers out loud.
 - Fletcher.setState(text): the current state in plain words (score, level, whose turn, the board), so he can check it when they ask. Call it whenever it changes; it doesn't interrupt him.
 - Fletcher.onMessage(function (text) { ... }): what he sends back with send_to_app (his move, an answer, a quiz question). Treat it as plain text, check that a move is allowed, and if it isn't, Fletcher.tell him why and ask again.
+- Fletcher.show(canvas, caption): shows him a picture of a canvas, like a drawing for him to guess or rate, or the game screen when they want his help. At most once every few seconds. With no canvas, it shows the biggest canvas on the page; when he asks to look, that's what he sees, so draw the main view on a canvas if he should be able to see it.
 - Fletcher.isAwake(): true while he's listening. If he's asleep, play without him (for example a computer player), or show "Wake Fletcher to play against him".
 When he's a player, Fletcher.tell him exactly what to send back, show "Fletcher is thinking..." while waiting, and after 25 seconds with no answer let them carry on (for example a computer move). Only use the Fletcher object if it makes the app better.`;
 
@@ -436,12 +437,37 @@ const SHIM = `(function () {
       else stateTimer = setTimeout(sendState, wait);
     },
     onMessage: function (fn) { if (typeof fn === 'function') handlers.push(fn); },
-    isAwake: function () { return awake; }
+    isAwake: function () { return awake; },
+    // Shows him a picture: a canvas (the biggest one on the page if none is
+    // given) or a data:image URL. PNG keeps see-through parts; Fletcher puts
+    // them on white.
+    show: function (source, caption) {
+      var url = null;
+      try {
+        if (typeof source === 'string' && source.indexOf('data:image') === 0 && source.indexOf(';base64,') > 0) url = source;
+        else {
+          var c = source && source.toDataURL ? source : biggestCanvas();
+          if (c && c.width && c.height) url = c.toDataURL('image/png');
+        }
+      } catch (e) { return false; }
+      if (!url) return false;
+      parent.postMessage({ fletcherApp: 'show', image: url, caption: String(caption || '').slice(0, 300) }, '*');
+      return true;
+    }
   };
+  function biggestCanvas() {
+    var best = null;
+    var all = document.getElementsByTagName('canvas');
+    for (var i = 0; i < all.length; i++) {
+      if (!best || all[i].width * all[i].height > best.width * best.height) best = all[i];
+    }
+    return best;
+  }
   window.addEventListener('message', function (e) {
     var m = e.data;
     if (e.source !== parent || !m || !m.fletcherHost) return;
     if (m.fletcherHost === 'status') awake = !!m.awake;
+    if (m.fletcherHost === 'look') window.Fletcher.show(null, 'what it looks like right now');
     if (m.fletcherHost === 'message') {
       handlers.forEach(function (fn) {
         try { fn(String(m.text)); } catch (err) { setTimeout(function () { throw err; }); }
@@ -452,13 +478,14 @@ const SHIM = `(function () {
 
 // Does this app talk to Fletcher? (Then he's told when it opens.)
 export function talksToFletcher(html) {
-  return /\bFletcher\.(tell|setState|onMessage|isAwake)\b/.test(String(html || ''));
+  return /\bFletcher\.(tell|setState|onMessage|isAwake|show)\b/.test(String(html || ''));
 }
 
 // The app's page with the wall around it: the content policy and the
 // storage shim go first in <head>, before any of the app's own code.
-export function wrapApp(html, data = {}) {
-  const json = JSON.stringify(data || {}).replace(/</g, '\\u003c'); // no </script> can end it early
+// dataJson: the saves as JSON text instead (shared pages put a placeholder there).
+export function wrapApp(html, data = {}, dataJson = null) {
+  const json = dataJson ?? JSON.stringify(data || {}).replace(/</g, '\\u003c'); // no </script> can end it early
   const head = `<meta http-equiv="Content-Security-Policy" content="${APP_CSP}">`
     + '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">'
     + `<script>${SHIM.replace('__DATA__', () => json)}</script>`;
@@ -476,3 +503,117 @@ export function wrapApp(html, data = {}) {
 // The sandbox for the app's frame: scripts and forms run, but with no origin
 // of its own (no allow-same-origin), no popups and no way to steer Fletcher.
 export const APP_SANDBOX = 'allow-scripts allow-forms allow-modals';
+
+// ---------- sharing a game: a link anyone can open ----------
+//
+// The game goes into Fletcher's own GitHub project as app/games/<slug>/,
+// which the "Deploy Fletcher" workflow publishes with the rest of the site.
+// The page is a plain wrapper (written here, not by the model) that runs
+// the game in the same walled-off frame as in the Workshop, and keeps its
+// saves in that browser. Sharing always needs a tap: the project is public.
+
+const SAVES_SPOT = '__FLETCHER_SAVES__';
+
+export function slugFor(app) {
+  const base = String(app.name || 'game').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'game';
+  return `${base}-${String(app.id).slice(-4).toLowerCase().replace(/[^a-z0-9]/g, '0')}`;
+}
+
+export function sharePath(slug) {
+  return `app/games/${slug}/index.html`;
+}
+
+// Where GitHub Pages puts it: https://<owner>.github.io/<repo>/games/<slug>/
+export function shareUrl(repo, slug) {
+  const [owner, name] = String(repo).split('/');
+  const host = `${owner.toLowerCase()}.github.io`;
+  const base = name.toLowerCase() === host ? `https://${host}/` : `https://${host}/${name}/`;
+  return `${base}games/${slug}/`;
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// The shared page for the app's current version.
+export function sharePage(app, slug = slugFor(app)) {
+  const page = wrapApp(app.versions.at(-1).html, null, SAVES_SPOT);
+  const pageJson = JSON.stringify(page).replace(/</g, '\\u003c'); // no </script> can end it early
+  const name = escapeHtml(app.name);
+  return String.raw`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>${name}</title>
+<style>html, body { margin: 0; height: 100%; background: #fff; } iframe { display: block; border: 0; width: 100%; height: 100%; }</style>
+</head>
+<body>
+<iframe id="game" sandbox="allow-scripts allow-forms allow-modals" title="${name}"></iframe>
+<script>
+// A game made in Fletcher's Workshop. It runs walled off in the frame (no
+// internet, nothing from this site), and its saves stay in this browser.
+(function () {
+  var KEY = 'fletcher-shared-game:${slug}';
+  var page = ${pageJson};
+  var saves = '{}';
+  try {
+    var kept = localStorage.getItem(KEY);
+    if (kept && typeof JSON.parse(kept) === 'object') saves = kept;
+  } catch (e) {}
+  var frame = document.getElementById('game');
+  frame.srcdoc = page.replace('${SAVES_SPOT}', function () { return saves.replace(/</g, '\\u003c'); });
+  addEventListener('message', function (e) {
+    var m = e.data;
+    if (e.source !== frame.contentWindow || !m || m.fletcherApp !== 'save' || typeof m.data !== 'object') return;
+    try { localStorage.setItem(KEY, JSON.stringify(m.data)); } catch (err) {}
+  });
+})();
+</script>
+</body>
+</html>
+`;
+}
+
+// Is the shared copy older than the app now?
+export function shareOutdated(app) {
+  return !!app.shared && app.shared.versionAt !== app.versions.at(-1)?.at;
+}
+
+// Puts (or updates) the shared page in the project. gh: the GitHub client.
+// Returns the link. It works once "Deploy Fletcher" has published it.
+export async function shareApp(id, { gh, repo }) {
+  const app = await getApp(id);
+  if (!app?.versions.length) throw new Error("That app isn't ready to share.");
+  const slug = app.shared?.slug || slugFor(app);
+  const path = sharePath(slug);
+  let sha;
+  try {
+    sha = (await gh.request('GET', `/repos/${repo}/contents/${path}`))?.sha;
+  } catch (e) {
+    if (e.status !== 404) throw e; // not shared before: fine
+  }
+  await gh.request('PUT', `/repos/${repo}/contents/${path}`, {
+    message: `Share a Workshop game: ${app.name}`,
+    content: btoa(unescape(encodeURIComponent(sharePage(app, slug)))),
+    ...(sha ? { sha } : {}),
+  });
+  const url = shareUrl(repo, slug);
+  await update(id, (a) => ({ ...a, shared: { slug, url, repo, versionAt: a.versions.at(-1)?.at, at: Date.now() } }));
+  return url;
+}
+
+// Takes the shared page down. The link stops working after the next publish.
+export async function unshareApp(id, { gh }) {
+  const app = await getApp(id);
+  if (!app?.shared) return;
+  const path = sharePath(app.shared.slug);
+  try {
+    const { sha } = await gh.request('GET', `/repos/${app.shared.repo}/contents/${path}`);
+    await gh.request('DELETE', `/repos/${app.shared.repo}/contents/${path}`, { message: `Stop sharing a Workshop game: ${app.name}`, sha });
+  } catch (e) {
+    if (e.status !== 404) throw e; // already gone: fine
+  }
+  await update(id, (a) => ({ ...a, shared: null }));
+}
