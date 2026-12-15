@@ -220,7 +220,8 @@ button { font: inherit; color: inherit; }
   top: 0;
   left: 0;
   right: 0;
-  height: var(--app-h, 100%); /* all the way down, even when the screen size is reported wrong */
+  bottom: 0;
+  min-height: var(--app-h, 100%); /* all the way down, even when the screen size is reported wrong */
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
